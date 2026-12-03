@@ -48,6 +48,7 @@ src/
     controller.ts             ViewAssistController (Lit reactive controller)
     timers.ts                 Upcoming timer selection + countdown formatting
     status-items.ts           VA status bar items (status_icons/menu) -> icons + actions
+    placeholders.ts           {va:path} placeholders in embedded card configs
   layouts/
     index.ts                  Layout registry, normalizeLayout(), DEFAULT_LAYOUT
     types.ts                  LayoutConfig, LayoutDefinition
@@ -189,6 +190,18 @@ widgets:
   header/body, never via CSS `url()`, so config never reaches CSS. While an image is shown, the card
   switches `--primary/secondary-text-color` to light values (`--va-background-text-color` etc.),
   and all card text must use those variables to stay readable.
+- **VA placeholders in embedded cards**: `{va:<dot.path>}` anywhere in a `card` item's `card:`
+  config (`viewassist/placeholders.ts`). Whole-value placeholders keep the VA value's type, or
+  drop the key when missing; text placeholders interpolate. The syntax must never collide with
+  HA (`{{ }}`/`{% %}`/`{# #}`) or custom-card template syntaxes. The card item resolves on config
+  change and, only when the config has placeholders, on `va` change; a changed result goes to the
+  existing element's `setConfig` (no flicker). It rebuilds instead on a type change, a throw, a
+  build in flight, or when the previous build had missing values (HA then built
+  `hui-error-card`, which `setConfig` never turns into the real card). On a registered device
+  (`isViewAssistDevice()`: VA's `view_assist_status` localStorage flag) the first build waits for
+  `va` (VA fills `window.viewassist.config` only after its websocket registers), up to
+  `VA_STATUS_WAIT_MS`; non-devices and the editor preview build at once. The saved config keeps
+  the raw placeholders.
 - **Embedded HA cards** are items in the same `widgets:` list with `type: card` and
   `card: <any card config>`, so slots, ordering and the add menu work identically. The item renders
   through HA's `loadCardHelpers().createCardElement()` (core, custom and error cards), forwards

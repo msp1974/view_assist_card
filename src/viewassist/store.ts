@@ -32,6 +32,19 @@ export function getViewAssistStatus(): VAStatus | undefined {
   return read();
 }
 
+/**
+ * Whether this browser is a registered View Assist device, known before its status arrives:
+ * view_assist.js keeps `view_assist_status` in localStorage, and only fills
+ * `window.viewassist.config` after its websocket "registered" message (often after cards render).
+ */
+export function isViewAssistDevice(): boolean {
+  try {
+    return window.localStorage?.getItem('view_assist_status') === 'registered';
+  } catch {
+    return false;
+  }
+}
+
 /** Server clock offset (ms) measured by View Assist, so countdowns match the server. */
 export function getServerTimeDelta(): number {
   return window.viewassist?.server_time_delta ?? 0;

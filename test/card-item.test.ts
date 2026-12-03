@@ -3,7 +3,10 @@ import type { ViewAssistCardEditor } from '../src/editor/view-assist-card-editor
 import type { ViewAssistCardConfig } from '../src/types/config';
 import type { HomeAssistant, LovelaceCardConfig } from '../src/types/ha';
 import '../src/view-assist-card';
-import { cardBackground } from '../src/widgets/card';
+import { VA_STATUS_WAIT_MS, cardBackground } from '../src/widgets/card';
+import { hasVaPlaceholders, resolveVaPlaceholders } from '../src/viewassist/placeholders';
+import { POLL_INTERVAL_MS } from '../src/viewassist/store';
+import type { VAStatus } from '../src/viewassist/types';
 import type { ViewAssistCard } from '../src/view-assist-card';
 import { mockHass } from './helpers';
 
@@ -14,6 +17,10 @@ class FakeCard extends HTMLElement {
   config?: LovelaceCardConfig;
   hass?: HomeAssistant;
   preview = false;
+  setConfig(config: LovelaceCardConfig) {
+    if (config.invalid) throw new Error('invalid');
+    this.config = config;
+  }
 }
 customElements.define('fake-ha-card', FakeCard);
 
@@ -353,5 +360,235 @@ describe('card item editor', () => {
       }
     ).items;
     expect(items.map((i) => i.description)).toEqual(['mushroom-light-card', 'No card selected']);
+  });
+});
+
+describe('View Assist placeholders', () => {
+  const status: VAStatus = {
+    mode: 'normal',
+    muted: true,
+    volume: 0.4,
+    status_icons: ['mic', 'dnd'],
+    config: { default: { weather_entity: 'weather.home' } },
+  };
+
+  it('fills whole values keeping their type, and text inside strings', () => {
+    expect(
+      resolveVaPlaceholders(
+        {
+          type: 'markdown',
+          entity: '{va:config.default.weather_entity}',
+          show: '{va:muted}',
+          level: '{va:volume}',
+          icons: '{va:status_icons}',
+          content: 'Mode: {va:mode}, icons: {va:status_icons}',
+        },
+        status,
+      ),
+    ).toEqual({
+      type: 'markdown',
+      entity: 'weather.home',
+      show: true,
+      level: 0.4,
+      icons: ['mic', 'dnd'],
+      content: 'Mode: normal, icons: mic, dnd',
+    });
+  });
+
+  it('works at any depth, including nested cards and lists', () => {
+    expect(
+      resolveVaPlaceholders(
+        {
+          type: 'vertical-stack',
+          cards: [{ type: 'tile', entity: '{va:config.default.weather_entity}' }],
+          entities: ['{va:config.default.weather_entity}', 'sun.sun'],
+        },
+        status,
+      ),
+    ).toEqual({
+      type: 'vertical-stack',
+      cards: [{ type: 'tile', entity: 'weather.home' }],
+      entities: ['weather.home', 'sun.sun'],
+    });
+  });
+
+  it('drops whole values that have no value and empties missing text, also off-device', () => {
+    const config = {
+      type: 'tile',
+      entity: '{va:missing.path}',
+      list: ['{va:nope}', 'a'],
+      name: 'Mode: {va:mode}!',
+    };
+    expect(resolveVaPlaceholders(config, status)).toEqual({
+      type: 'tile',
+      list: ['a'],
+      name: 'Mode: normal!',
+    });
+    expect(resolveVaPlaceholders(config, undefined)).toEqual({
+      type: 'tile',
+      list: ['a'],
+      name: 'Mode: !',
+    });
+  });
+
+  it('leaves HA templates and other brace syntaxes alone', () => {
+    const config = {
+      type: 'markdown',
+      content:
+        "{{ states('sun.sun') }} {% if x %}{va:mode}{% endif %} [[[ return 1 ]]] ${x} {mode}",
+      other: '{va:}',
+    };
+    expect(resolveVaPlaceholders(config, status)).toEqual({
+      ...config,
+      content: "{{ states('sun.sun') }} {% if x %}normal{% endif %} [[[ return 1 ]]] ${x} {mode}",
+    });
+    expect(hasVaPlaceholders({ type: 'markdown', content: '{{ va.mode }} {va:}' })).toBe(false);
+    expect(hasVaPlaceholders({ cards: [{ entity: '{va:mode}' }] })).toBe(true);
+  });
+
+  describe('in an embedded card', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      window.viewassist = { config: { ...status } };
+    });
+    afterEach(() => {
+      window.viewassist = undefined;
+      vi.useRealTimers();
+    });
+
+    async function changeStatus(card: HTMLElement, item: Updatable, changes: VAStatus) {
+      window.viewassist = { config: { ...status, ...changes } };
+      vi.advanceTimersByTime(POLL_INTERVAL_MS);
+      await (card as Updatable).updateComplete;
+      await item.updateComplete;
+      await flush();
+    }
+
+    it('builds the card with the values filled in, keeping the saved config as typed', async () => {
+      const raw = { type: 'tile', entity: '{va:config.default.weather_entity}' };
+      const { card, item } = await createCard([{ type: 'card', card: raw }]);
+      expect(createCardElement).toHaveBeenLastCalledWith({ type: 'tile', entity: 'weather.home' });
+      expect(embedded(item).config).toEqual({ type: 'tile', entity: 'weather.home' });
+      expect((card as unknown as { _config: ViewAssistCardConfig })._config.widgets![0]).toEqual({
+        type: 'card',
+        card: raw,
+      });
+    });
+
+    it('updates the card in place when the View Assist value changes', async () => {
+      const { card, item } = await createCard([
+        { type: 'card', card: { type: 'markdown', content: 'Mode: {va:mode}' } },
+      ]);
+      const element = embedded(item);
+      await changeStatus(card, item, { mode: 'hold' });
+      expect(createCardElement).toHaveBeenCalledOnce();
+      expect(embedded(item)).toBe(element);
+      expect(element.config).toEqual({ type: 'markdown', content: 'Mode: hold' });
+    });
+
+    it('does nothing when the filled-in config is unchanged', async () => {
+      const { card, item } = await createCard([
+        { type: 'card', card: { type: 'markdown', content: 'Mode: {va:mode}' } },
+      ]);
+      const setConfig = vi.spyOn(embedded(item), 'setConfig');
+      await changeStatus(card, item, { muted: false });
+      expect(setConfig).not.toHaveBeenCalled();
+    });
+
+    it('rebuilds when the card type changes, or the card rejects the new config', async () => {
+      const { card, item } = await createCard([
+        { type: 'card', card: { type: '{va:card_type}', invalid: '{va:invalid}' } },
+      ]);
+      await changeStatus(card, item, { card_type: 'tile' });
+      expect(createCardElement).toHaveBeenLastCalledWith({ type: 'tile' });
+      createCardElement.mockClear();
+      await changeStatus(card, item, { card_type: 'tile', invalid: true });
+      expect(createCardElement).toHaveBeenLastCalledWith({ type: 'tile', invalid: true });
+    });
+
+    it('ignores View Assist changes for cards without placeholders', async () => {
+      const { card, item } = await createCard([{ type: 'card', card: { type: 'tile' } }]);
+      const setConfig = vi.spyOn(embedded(item), 'setConfig');
+      await changeStatus(card, item, { mode: 'hold' });
+      expect(setConfig).not.toHaveBeenCalled();
+      expect(createCardElement).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('before View Assist has sent its status', () => {
+    const raw = { type: 'tile', entity: '{va:config.default.weather_entity}' };
+
+    beforeEach(() => {
+      vi.useFakeTimers({
+        toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+      });
+      window.viewassist = undefined;
+    });
+    afterEach(() => {
+      window.localStorage.removeItem('view_assist_status');
+      window.viewassist = undefined;
+      vi.useRealTimers();
+    });
+
+    async function mount(preview = false) {
+      const card = document.createElement('view-assist-card') as ViewAssistCard;
+      card.setConfig({ type: 'custom:view-assist-card', widgets: [{ type: 'card', card: raw }] });
+      card.hass = mockHass();
+      card.preview = preview;
+      document.body.appendChild(card);
+      await card.updateComplete;
+      const item = card.shadowRoot!.querySelector('va-card-widget-card') as Updatable;
+      await vi.advanceTimersByTimeAsync(0);
+      await item.updateComplete;
+      return { card, item };
+    }
+
+    async function statusArrives(card: ViewAssistCard, item: Updatable) {
+      window.viewassist = { config: { ...status } };
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+      await card.updateComplete;
+      await item.updateComplete;
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('waits on a registered device, then builds once with the values', async () => {
+      window.localStorage.setItem('view_assist_status', 'registered');
+      const { card, item } = await mount();
+      expect(createCardElement).not.toHaveBeenCalled();
+      await statusArrives(card, item);
+      expect(createCardElement).toHaveBeenCalledOnce();
+      expect(createCardElement).toHaveBeenLastCalledWith({ type: 'tile', entity: 'weather.home' });
+    });
+
+    it('builds anyway if the status never comes, and rebuilds when it does', async () => {
+      window.localStorage.setItem('view_assist_status', 'registered');
+      const { card, item } = await mount();
+      await vi.advanceTimersByTimeAsync(VA_STATUS_WAIT_MS);
+      expect(createCardElement).toHaveBeenLastCalledWith({ type: 'tile' });
+      const first = embedded(item);
+      await statusArrives(card, item);
+      // Built again (HA made an error card from the incomplete config), not updated in place.
+      expect(createCardElement).toHaveBeenCalledTimes(2);
+      expect(createCardElement).toHaveBeenLastCalledWith({ type: 'tile', entity: 'weather.home' });
+      expect(embedded(item)).not.toBe(first);
+    });
+
+    it("doesn't wait in browsers that aren't devices, or in the editor preview", async () => {
+      await mount();
+      expect(createCardElement).toHaveBeenCalledOnce();
+      document.body.innerHTML = '';
+      createCardElement.mockClear();
+      window.localStorage.setItem('view_assist_status', 'registered');
+      await mount(true);
+      expect(createCardElement).toHaveBeenCalledOnce();
+    });
+
+    it('rebuilds a card that was built with values missing', async () => {
+      const { card, item } = await mount();
+      const setConfig = vi.spyOn(embedded(item), 'setConfig');
+      await statusArrives(card, item);
+      expect(setConfig).not.toHaveBeenCalled();
+      expect(createCardElement).toHaveBeenLastCalledWith({ type: 'tile', entity: 'weather.home' });
+    });
   });
 });

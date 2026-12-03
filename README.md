@@ -123,6 +123,38 @@ widgets:
 In the editor, choose **Home Assistant card** from **Add widget or card** to get Home Assistant's
 own card picker and card editor (visual or code).
 
+#### View Assist values in card options
+
+Any option of an embedded card (at any depth, including cards inside stacks) can use a View Assist
+device value with a `{va:<path>}` placeholder. The path is a dot path into the device's View Assist
+status, as for header status icons:
+
+```yaml
+- type: card
+  card:
+    type: weather-forecast
+    entity: '{va:config.default.weather_entity}' # the whole value: keeps its type
+- type: card
+  card:
+    type: markdown
+    content: "Mode: {va:mode} · {{ states('sun.sun') }}" # inside text, next to an HA template
+```
+
+- As the whole value, the placeholder is replaced by the value itself, so numbers, true/false and
+  lists keep their type. Inside longer text it is inserted as text (lists joined with commas).
+- When there is no value (unknown path, or a browser that isn't a View Assist device, such as the
+  editor preview), a whole-value placeholder removes that option so the card uses its default, and
+  a placeholder in text becomes empty.
+- On a View Assist device, a card with placeholders waits (up to 10 seconds) for the device's View
+  Assist data before it is first built, since that data arrives a moment after the dashboard
+  loads.
+- When the View Assist value changes, the card is updated in place. It is rebuilt instead if its
+  card type changes, or if it was first built with values missing.
+- It doesn't clash with HA's own templates (`{{ }}`, `{% %}`) or other custom card syntaxes
+  (`[[[ ]]]`, `${ }`): only `{va:...}` is replaced. Placeholders are saved as typed; the code
+  editor is the easiest place to enter them, as visual pickers (e.g. for entities) may not show
+  them.
+
 ### Layouts
 
 | Type    | Slots  | Description                                                                                                |
