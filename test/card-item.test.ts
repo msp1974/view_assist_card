@@ -202,8 +202,13 @@ describe('card item editor', () => {
       schema: { selector: { select: { options: { value: string; label: string }[] } } }[];
     };
     const options = form.schema[0].selector.select.options;
-    expect(options.map((o) => o.value)).toEqual(['clock', 'card']);
-    expect(options[1].label).toBe('Home Assistant card');
+    expect(options.map((o) => o.value)).toEqual(['clock', 'weather', 'timers', 'card']);
+    expect(options.map((o) => o.label)).toEqual([
+      'Clock',
+      'Weather',
+      'Timers',
+      'Home Assistant card',
+    ]);
   });
 
   it('adding a card opens the HA card picker', async () => {

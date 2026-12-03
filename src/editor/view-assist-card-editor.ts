@@ -5,6 +5,7 @@ import type { BackgroundConfig } from '../background/types';
 import type { HeaderConfig, HeaderStatusIconConfig } from '../header/types';
 import { getLayout, layoutList, normalizeLayout, type LayoutConfig } from '../layouts';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
+import { migrateConfig } from '../migrate';
 import type { ViewAssistCardConfig } from '../types/config';
 import type { HaFormSchema, HomeAssistant, LovelaceCardEditor } from '../types/ha';
 import { stripDefaults } from '../utils/config';
@@ -54,7 +55,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   @state() private _tab: TabId = 'layout';
 
   public setConfig(config: ViewAssistCardConfig): void {
-    this._config = config;
+    // Edit the up-to-date shape; it's saved with the next change (like LEGACY_KEYS).
+    this._config = migrateConfig(config);
   }
 
   public override connectedCallback(): void {

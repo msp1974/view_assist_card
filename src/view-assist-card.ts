@@ -21,6 +21,7 @@ import './header/header';
 import type { ResolvedHeaderConfig } from './header/types';
 import { getLayout, normalizeLayout, type LayoutConfig, type LayoutDefinition } from './layouts';
 import { localize } from './localize/localize';
+import { migrateConfig } from './migrate';
 import type { ViewAssistCardConfig } from './types/config';
 import type {
   HomeAssistant,
@@ -82,10 +83,11 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
 
   /* ---------- Lovelace instance API ---------- */
 
-  public setConfig(config: ViewAssistCardConfig): void {
-    if (!config || typeof config !== 'object') {
+  public setConfig(rawConfig: ViewAssistCardConfig): void {
+    if (!rawConfig || typeof rawConfig !== 'object') {
       throw new Error('Invalid configuration');
     }
+    const config = migrateConfig(rawConfig);
     if (config.widgets !== undefined && !Array.isArray(config.widgets)) {
       throw new Error('widgets must be a list');
     }
@@ -233,6 +235,12 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     :host {
       display: block;
       height: 100%;
+      /*
+       * The theme's text colours, captured above ha-card.has-background (which lightens them over
+       * photos), for content on its own mostly solid background (e.g. the weather widget's).
+       */
+      --va-theme-primary-text-color: var(--primary-text-color);
+      --va-theme-secondary-text-color: var(--secondary-text-color);
     }
     /* Measured by ViewportFitController; themes can override with --va-card-panel-height. */
     :host([ispanel]) {

@@ -125,6 +125,13 @@ class GridLayout extends VALayout<GridLayoutConfig> {
         min-width: 0;
         min-height: 0;
         box-sizing: border-box;
+        /*
+         * Explicit, because grid items with an aspect-ratio (weather, timers) would otherwise
+         * align to the start at their ratio height instead of filling the box. Placement
+         * alignment overrides this inline.
+         */
+        align-self: stretch;
+        justify-self: stretch;
       }
     `,
   ];

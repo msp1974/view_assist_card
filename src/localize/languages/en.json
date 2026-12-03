@@ -137,46 +137,6 @@
         }
       }
     },
-    "weather": {
-      "name": "Weather",
-      "no_entity": "Choose a weather entity, or set one on the View Assist device.",
-      "entity_not_found": "Weather entity not available: {entity}",
-      "feels_like": "Feels like",
-      "humidity": "Humidity",
-      "wind": "Wind",
-      "high": "H",
-      "low": "L",
-      "fields": {
-        "entity": "Weather entity",
-        "days": "Forecast days",
-        "show_details": "Show details",
-        "show_hourly": "Show hourly forecast",
-        "hours": "Hours"
-      },
-      "helpers": {
-        "entity": "Leave empty to use the View Assist device's weather entity.",
-        "show_details": "Feels like, humidity and wind.",
-        "show_hourly": "Shown to the right of the current weather, if the weather entity provides hourly data."
-      }
-    },
-    "timers": {
-      "name": "Timers",
-      "empty": "No timers set",
-      "sounding": "Sounding",
-      "snoozed": "Snoozed",
-      "cancel": "Cancel",
-      "dismiss": "Dismiss",
-      "days": "{days}d",
-      "classes": {
-        "timer": "Timer",
-        "alarm": "Alarm",
-        "reminder": "Reminder",
-        "command": "Delayed command"
-      },
-      "fields": {
-        "confirm_cancel": "Confirm before cancelling"
-      }
-    },
     "view": {
       "name": "Dashboard view",
       "no_view": "Choose a view to show.",
@@ -260,6 +220,59 @@
           "long": "Long",
           "full": "Full (with weekday)"
         }
+      }
+    },
+    "weather": {
+      "name": "Weather",
+      "no_entity": "Choose a weather entity, or set one on the View Assist device.",
+      "entity_not_found": "Weather entity not available: {entity}",
+      "feels_like": "Feels like",
+      "humidity": "Humidity",
+      "wind": "Wind",
+      "high": "H",
+      "low": "L",
+      "fields": {
+        "entity": "Weather entity",
+        "layout": "Layout",
+        "days": "Forecast days",
+        "show_details": "Show details",
+        "show_hourly": "Show hourly forecast",
+        "hours": "Hours",
+        "show_background": "Show background",
+        "transparency": "Transparency"
+      },
+      "helpers": {
+        "entity": "Leave empty to use the View Assist device's weather entity.",
+        "layout": "Full page: the forecast days in a row under the current weather. Panel: the current weather on top with the days listed below it.",
+        "show_details": "Feels like, humidity and wind.",
+        "show_hourly": "Shown to the right of the current weather, if the weather entity provides hourly data.",
+        "show_background": "The theme's card background behind the weather.",
+        "transparency": "Makes the background see-through, e.g. over the View Assist background."
+      },
+      "options": {
+        "layout": {
+          "full": "Full page",
+          "panel": "Panel"
+        }
+      },
+      "device_entity": "View Assist weather entity"
+    },
+    "timers": {
+      "name": "Timers",
+      "empty": "No timers set",
+      "sounding": "Sounding",
+      "snoozed": "Snoozed",
+      "cancel": "Cancel",
+      "dismiss": "Dismiss",
+      "days": "{days}d",
+      "classes": {
+        "timer": "Timer",
+        "alarm": "Alarm",
+        "reminder": "Reminder",
+        "command": "Delayed command"
+      },
+      "fields": {
+        "confirm_cancel": "Confirm before cancelling"
       }
     },
     "card": {

@@ -30,8 +30,9 @@ import {
   type ForecastEntry,
   type ForecastType,
 } from '../utils/weather';
-import { VALayout, defineLayout } from './base-layout';
-import type { LayoutConfig } from './types';
+import { VAWidget, defineWidget } from './base-widget';
+import { MAX_TRANSPARENCY, cardBackground } from './card';
+import type { WidgetConfig } from './types';
 
 export const MIN_DAYS = 3;
 export const MAX_DAYS = 7;
@@ -39,9 +40,18 @@ export const MIN_HOURS = 3;
 export const MAX_HOURS = 12;
 /** Up to this many hours fit one column; more are split over two. */
 export const MAX_SINGLE_COLUMN_HOURS = 6;
+/**
+ * `full`: current conditions (optionally with hourly) above a row of day tiles.
+ * `panel`: current conditions centred on top, the days as a list underneath.
+ */
+export const WEATHER_LAYOUTS = ['full', 'panel'] as const;
+export type WeatherLayout = (typeof WEATHER_LAYOUTS)[number];
+/** Up to this transparency the background counts as solid, so the theme's text colours are used. */
+const SOLID_TRANSPARENCY = 50;
 
-export interface WeatherLayoutConfig extends LayoutConfig {
+export interface WeatherWidgetConfig extends WidgetConfig {
   type: 'weather';
+  layout?: WeatherLayout;
   /** Weather entity; defaults to the View Assist device's weather entity. */
   entity?: string;
   /** Number of forecast days (including today). */
@@ -52,6 +62,10 @@ export interface WeatherLayoutConfig extends LayoutConfig {
   show_hourly?: boolean;
   /** Number of hours in the hourly forecast (starting with the current hour). */
   hours?: number;
+  /** Theme card background behind the widget. */
+  show_background?: boolean;
+  /** Background transparency 0-100 (0 = solid). */
+  transparency?: number;
 }
 
 const PLACEHOLDER_DAY: ForecastDay = { key: '', date: new Date(0) };
@@ -59,16 +73,15 @@ const PLACEHOLDER_HOUR: ForecastEntry & { date: Date } = { datetime: '', date: n
 const placeholders = <T>(count: number, item: T): T[] => Array.from({ length: count }, () => item);
 
 /**
- * Full-page weather: current conditions on top (optionally with an hourly strip to their right),
- * an N-day forecast strip below. Widgets placed in the `main` slot appear beside the current
- * conditions (e.g. a clock).
+ * Weather display, in one of two layouts. `full`: current conditions on top (optionally with an
+ * hourly panel to their right), an N-day forecast strip below. `panel`: current conditions
+ * centred on top, the days as a list below. Sized against both its width and height, so it fits a
+ * grid box, or the whole card in a 1x1 grid.
  */
-class WeatherLayout extends VALayout<WeatherLayoutConfig> {
+class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
   @state() private _days?: ForecastDay[];
 
   @state() private _hourly?: ForecastEntry[];
-
-  @state() private _hasSlotted = false;
 
   private _unsubscribes: Promise<(() => void) | undefined>[] = [];
 
@@ -78,12 +91,17 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
   /** Entity + options the forecast state was last seeded from the cache for. */
   private _seededFor?: string;
 
+  private get _layout(): WeatherLayout {
+    return this.config?.layout === 'panel' ? 'panel' : 'full';
+  }
+
   private get _entityId(): string | undefined {
     return this.config?.entity || this.va?.config?.default?.weather_entity || undefined;
   }
 
-  protected override get entities() {
-    return [this._entityId, 'sun.sun'];
+  protected override get entities(): readonly string[] {
+    const entityId = this._entityId;
+    return entityId ? [entityId, 'sun.sun'] : ['sun.sun'];
   }
 
   public override connectedCallback(): void {
@@ -98,17 +116,21 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
 
   private get _subscriptionKey(): string | undefined {
     const entityId = this._entityId;
-    return entityId && this.hass ? `${entityId}|${!!this.config.show_hourly}` : undefined;
+    return entityId && this.hass ? `${entityId}|${this._wantsHourly}` : undefined;
+  }
+
+  /** Hourly data is only shown in the full layout. */
+  private get _wantsHourly(): boolean {
+    return !!this.config.show_hourly && this._layout === 'full';
   }
 
   protected override willUpdate(changedProps: PropertyValues): void {
     super.willUpdate(changedProps);
+    // The host's fallback shape depends on the layout (see styles).
+    if (this.dataset.layout !== this._layout) this.dataset.layout = this._layout;
     // Seed before rendering (state set here doesn't cost another render), so the first paint
-    // already has the forecast and any slotted widget in place.
+    // already has the forecast in place.
     this._seed();
-    if (!this.hasUpdated) {
-      this._hasSlotted = [...this.children].some((child) => child.getAttribute('slot') === 'main');
-    }
   }
 
   protected override updated(changedProps: PropertyValues): void {
@@ -125,7 +147,7 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
     return {
       entityId,
       dayType,
-      wantHourly: !!this.config.show_hourly && supportsHourly(stateObj),
+      wantHourly: this._wantsHourly && supportsHourly(stateObj),
       timeZone: resolveTimeZone(this.hass),
     };
   }
@@ -186,8 +208,8 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
           <ha-alert alert-type="warning">
             ${
               entityId
-                ? localize(this.hass, 'layouts.weather.entity_not_found', { entity: entityId })
-                : localize(this.hass, 'layouts.weather.no_entity')
+                ? localize(this.hass, 'widgets.weather.entity_not_found', { entity: entityId })
+                : localize(this.hass, 'widgets.weather.no_entity')
             }
           </ha-alert>
         </div>
@@ -196,24 +218,46 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
 
     // Until the first forecast arrives, empty tiles hold its space so nothing moves when it does.
     const plan = this._plan();
-    const days = this._visibleDays();
     const dayCount = Math.min(Math.max(Math.round(this.config.days ?? 5), MIN_DAYS), MAX_DAYS);
+    const { today, days } = this._forecastDays(dayCount);
     const hourCount = Math.min(Math.max(Math.round(this.config.hours ?? 6), MIN_HOURS), MAX_HOURS);
     const hours = plan?.wantHourly ? upcomingHours(this._hourly ?? [], new Date(), hourCount) : [];
     const daysPending = !days.length && !!plan;
     const hoursPending = !hours.length && !!plan?.wantHourly;
     const shownHours = hoursPending ? placeholders(hourCount, PLACEHOLDER_HOUR) : hours;
     const shownDays = daysPending ? placeholders(dayCount, PLACEHOLDER_DAY) : days;
+    const panel = this._layout === 'panel';
+    const background = this.config.show_background;
+    const transparency = this.config.transparency ?? 0;
     return html`
-      <div class=${classMap({ weather: true, 'with-hourly': shownHours.length > 0 })}>
-        <div class="now">
-          ${this._renderCurrent(stateObj, days[0])}
-          ${shownHours.length ? this._renderHourly(shownHours, hoursPending) : nothing}
-          <div class="extras ${this._hasSlotted ? '' : 'empty'}">
-            <slot name="main" @slotchange=${this._slotChanged}></slot>
-          </div>
-        </div>
-        ${shownDays.length ? this._renderForecast(shownDays, daysPending) : nothing}
+      <div
+        class=${classMap({
+          weather: true,
+          panel,
+          'with-hourly': shownHours.length > 0,
+          'with-background': !!background,
+          solid: !!background && transparency <= SOLID_TRANSPARENCY,
+        })}
+        style=${styleMap({
+          '--weather-background': background
+            ? (cardBackground(transparency) ?? 'var(--va-card-base-background)')
+            : undefined,
+        })}
+      >
+        ${
+          panel
+            ? html`
+                ${this._renderCurrent(stateObj, today)}
+                ${shownDays.length ? this._renderDayList(shownDays, daysPending) : nothing}
+              `
+            : html`
+                <div class="now">
+                  ${this._renderCurrent(stateObj, today)}
+                  ${shownHours.length ? this._renderHourly(shownHours, hoursPending) : nothing}
+                </div>
+                ${shownDays.length ? this._renderForecast(shownDays, daysPending) : nothing}
+              `
+        }
       </div>
     `;
   }
@@ -222,7 +266,7 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
     const attrs = stateObj.attributes;
     const night = this.hass!.states['sun.sun']?.state === 'below_horizon';
     const condition = stateObj.state;
-    const t = (key: string) => localize(this.hass, `layouts.weather.${key}`);
+    const t = (key: string) => localize(this.hass, `widgets.weather.${key}`);
     const today_ =
       today && today.key === dayKey(new Date(), resolveTimeZone(this.hass)) ? today : undefined;
 
@@ -294,48 +338,67 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
     `;
   }
 
-  private _renderForecast(days: ForecastDay[], placeholder = false) {
-    const lows = days.map((d) => d.low ?? d.high).filter((v): v is number => v !== undefined);
-    const highs = days.map((d) => d.high ?? d.low).filter((v): v is number => v !== undefined);
-    const min = lows.length ? Math.min(...lows) : 0;
-    const max = highs.length ? Math.max(...highs) : 1;
-    const span = max - min || 1;
+  /** High large and bright, low smaller and muted. */
+  private _renderTemps(day: ForecastDay) {
+    return html`
+      <div class="temps">
+        <span class="high">${this._temp(day.high)}</span>
+        <span class="low">${this._temp(day.low)}</span>
+      </div>
+    `;
+  }
 
+  private _renderPrecip(probability: number | undefined) {
+    return html`
+      <div class=${classMap({ precip: true, hidden: !probability })}>
+        <ha-svg-icon .path=${mdiWaterOutline}></ha-svg-icon>${Math.round(probability ?? 0)}%
+      </div>
+    `;
+  }
+
+  private _renderForecast(days: ForecastDay[], placeholder = false) {
     return html`
       <div
         class=${classMap({ forecast: true, placeholder })}
         style=${styleMap({ '--days': String(days.length) })}
         aria-busy=${placeholder ? 'true' : nothing}
       >
-        ${days.map((day) => {
-          const low = day.low ?? day.high;
-          const high = day.high ?? day.low;
-          const start = low !== undefined ? ((low - min) / span) * 100 : 0;
-          const end = high !== undefined ? ((high - min) / span) * 100 : 100;
-          return html`
+        ${days.map(
+          (day) => html`
             <div class="day">
               <div class="day-name">${this._dayName(day)}</div>
               <ha-svg-icon
                 class="day-icon cond-${day.condition ?? 'unknown'}"
                 .path=${weatherIcon(day.condition)}
               ></ha-svg-icon>
-              <div class="temps">
-                <span class="high">${this._temp(day.high)}</span>
-                <span class="low">${this._temp(day.low)}</span>
-              </div>
-              <div class="range" aria-hidden="true">
-                <div
-                  class="range-fill"
-                  style=${styleMap({ left: `${start}%`, width: `${Math.max(end - start, 4)}%` })}
-                ></div>
-              </div>
-              <div class=${classMap({ precip: true, hidden: !day.precipitation })}>
-                <ha-svg-icon .path=${mdiWaterOutline}></ha-svg-icon
-                >${Math.round(day.precipitation ?? 0)}%
-              </div>
+              ${this._renderTemps(day)} ${this._renderPrecip(day.precipitation)}
             </div>
-          `;
-        })}
+          `,
+        )}
+      </div>
+    `;
+  }
+
+  /** Panel layout: one row per day (name, icon, rain, high and low), spread down. */
+  private _renderDayList(days: ForecastDay[], placeholder = false) {
+    return html`
+      <div
+        class=${classMap({ 'day-list': true, placeholder })}
+        style=${styleMap({ '--days': String(days.length) })}
+        aria-busy=${placeholder ? 'true' : nothing}
+      >
+        ${days.map(
+          (day) => html`
+            <div class="day-row">
+              <div class="day-name">${this._dayName(day)}</div>
+              <ha-svg-icon
+                class="day-icon cond-${day.condition ?? 'unknown'}"
+                .path=${weatherIcon(day.condition)}
+              ></ha-svg-icon>
+              ${this._renderPrecip(day.precipitation)} ${this._renderTemps(day)}
+            </div>
+          `,
+        )}
       </div>
     `;
   }
@@ -372,10 +435,7 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
                 .path=${weatherIcon(hour.condition, hour.is_daytime === false)}
               ></ha-svg-icon>
               <div class="hour-temp">${this._temp(hour.temperature)}</div>
-              <div class=${classMap({ precip: true, hidden: !hour.precipitation_probability })}>
-                <ha-svg-icon .path=${mdiWaterOutline}></ha-svg-icon
-                >${Math.round(hour.precipitation_probability ?? 0)}%
-              </div>
+              ${this._renderPrecip(hour.precipitation_probability)}
             </div>
           `,
         )}
@@ -385,10 +445,17 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
 
   /* ---------- Helpers ---------- */
 
-  /** Forecast from today onwards (drops any past days the provider still returns). */
-  private _visibleDays(): ForecastDay[] {
-    const today = dayKey(new Date(), resolveTimeZone(this.hass));
-    return (this._days ?? []).filter((d) => d.key >= today).slice(0, this.config.days);
+  /**
+   * Today (for the high/low with the current conditions) and the forecast days after it. Today
+   * isn't repeated in the forecast, and past days a provider still returns are dropped.
+   */
+  private _forecastDays(count: number): { today?: ForecastDay; days: ForecastDay[] } {
+    const key = dayKey(new Date(), resolveTimeZone(this.hass));
+    const all = this._days ?? [];
+    return {
+      today: all.find((d) => d.key === key),
+      days: all.filter((d) => d.key > key).slice(0, count),
+    };
   }
 
   private get _locale(): string | undefined {
@@ -405,40 +472,40 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
     return value === undefined || value === null ? '–' : `${this._number(value)}°`;
   }
 
-  /** "Today" (localised by Intl), then short weekday names. */
+  /** Short weekday name. */
   private _dayName(day: ForecastDay): string {
-    const timeZone = resolveTimeZone(this.hass);
-    if (day.key === dayKey(new Date(), timeZone)) {
-      const today = new Intl.RelativeTimeFormat(this._locale, { numeric: 'auto' }).format(0, 'day');
-      return today.charAt(0).toLocaleUpperCase(this._locale) + today.slice(1);
-    }
-    return getDateTimeFormat(this._locale, { weekday: 'short', timeZone }).format(day.date);
-  }
-
-  private _slotChanged(ev: Event): void {
-    this._hasSlotted = (ev.target as HTMLSlotElement).assignedElements().length > 0;
+    return getDateTimeFormat(this._locale, {
+      weekday: 'short',
+      timeZone: resolveTimeZone(this.hass),
+    }).format(day.date);
   }
 
   static override styles = [
-    VALayout.styles,
+    VAWidget.styles,
     css`
       /*
        * The host is a size container: every size below is the smaller of a width share (cqw) and
-       * a height share (cqh), so the page fits whatever space is left under the header on any
-       * screen shape. Height budget, roughly: padding 6 + current conditions ~48 + gap 2 +
-       * forecast ~40 (cqh).
+       * a height share (cqh), so the widget fits its grid box (or the space under the header) on
+       * any screen shape. Height budget, roughly: padding 6 + current conditions ~46 + gap 2 +
+       * forecast ~44 (cqh).
        */
       :host {
         container-type: size;
         /*
-         * When the card height comes from content (masonry, editor preview), use a ratio. The
-         * explicit width matters: with a definite height and auto width, aspect-ratio would derive
-         * the width from the height and leave the page narrower than the card.
+         * Without a given height (stack layout, masonry, editor preview) use a ratio, capped at the
+         * height available. The explicit width matters: with a definite height and auto width,
+         * aspect-ratio would derive the width from the height and leave it narrower than its box.
+         * In a grid box the layout stretches it to the box instead.
          */
         width: 100%;
         aspect-ratio: var(--va-weather-aspect-ratio, 16 / 9);
+        max-height: 100%;
         --weather-gap: min(2cqw, 2cqh);
         color: var(--primary-text-color);
+      }
+      /* A panel is portrait-shaped where nothing gives it a height. */
+      :host([data-layout='panel']) {
+        aspect-ratio: var(--va-weather-aspect-ratio, 3 / 4);
       }
       .weather {
         height: 100%;
@@ -455,6 +522,21 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
         padding: 16px;
       }
 
+      /* ---- Background ---- */
+      .with-background {
+        background: var(--weather-background);
+        border-radius: var(--ha-card-border-radius, 12px);
+      }
+      /*
+       * On a mostly solid theme background, the theme's own text colours read best, not the light
+       * ones the card switches to over a background image.
+       */
+      .solid {
+        --primary-text-color: var(--va-theme-primary-text-color);
+        --secondary-text-color: var(--va-theme-secondary-text-color);
+        text-shadow: none;
+      }
+
       /* ---- Current conditions ---- */
       .now {
         flex: 1;
@@ -464,19 +546,6 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
         gap: var(--weather-gap);
         min-height: 0;
         overflow: hidden;
-      }
-      .extras {
-        flex: none;
-        max-width: 45%;
-        max-height: 100%;
-      }
-      .extras.empty {
-        display: none;
-      }
-      /* Widgets beside the current conditions share its height budget. */
-      ::slotted(*) {
-        --va-clock-time-font-size: max(24px, min(12cqw, 20cqh));
-        --va-clock-date-font-size: max(11px, min(2.6cqw, 4.5cqh));
       }
       /* Icon and temperature on top, the condition and details underneath. */
       .current {
@@ -647,7 +716,7 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
         min-width: 0;
       }
       .day-name {
-        font-size: max(11px, min(2.6cqw, 5cqh));
+        font-size: max(13px, min(3.4cqw, 6cqh));
         font-weight: var(--ha-font-weight-medium, 500);
         line-height: 1.2;
         white-space: nowrap;
@@ -656,40 +725,30 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
         max-width: 100%;
       }
       .day-icon {
-        --mdc-icon-size: max(20px, min(7cqw, 11cqh));
+        --mdc-icon-size: max(24px, min(9cqw, 13cqh));
         width: var(--mdc-icon-size);
         height: var(--mdc-icon-size);
       }
+      /*
+       * The high stands out (primary text: white over the View Assist background); the low is
+       * smaller and muted.
+       */
       .temps {
         display: flex;
-        gap: 0.5em;
-        font-size: max(12px, min(2.8cqw, 5.5cqh));
+        align-items: baseline;
+        gap: 0.4em;
+        font-size: max(12px, min(2.8cqw, 5cqh));
         line-height: 1.2;
         font-variant-numeric: tabular-nums;
       }
       .high {
-        font-weight: var(--ha-font-weight-bold, 600);
+        font-size: 1.5em;
+        font-weight: var(--ha-font-weight-medium, 500);
+        color: var(--primary-text-color);
       }
       .low {
         color: var(--secondary-text-color);
-      }
-      .range {
-        position: relative;
-        width: 80%;
-        height: 4px;
-        border-radius: 2px;
-        background: rgba(var(--rgb-primary-text-color, 255, 255, 255), 0.15);
-      }
-      .range-fill {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        border-radius: 2px;
-        background: linear-gradient(
-          90deg,
-          var(--va-weather-cold-color, #4fc3f7),
-          var(--va-weather-warm-color, #ffb74d)
-        );
+        opacity: 0.8;
       }
       .precip {
         display: inline-flex;
@@ -745,14 +804,82 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
         color: var(--va-weather-exceptional-color, var(--error-color, #ef5350));
       }
 
-      /* Narrow cards: stack the extras under the current conditions. */
+      /* ---- Panel layout ---- */
+      /*
+       * Height budget, roughly: padding 6 + icon/temperature 16 + condition 5 + meta and details
+       * 8 + gap 2 + day list (the rest, rows up to 18cqw each) (cqh).
+       */
+      .panel {
+        padding-inline: var(--va-weather-padding-inline, max(16px, min(6cqw, 4cqh)));
+      }
+      .panel .current {
+        flex: none;
+        align-items: center;
+        text-align: center;
+      }
+      .panel .hero-icon {
+        --mdc-icon-size: var(--va-weather-icon-size, min(24cqw, 16cqh));
+      }
+      .panel .temperature {
+        font-size: var(--va-weather-temp-font-size, max(24px, min(20cqw, 14cqh)));
+      }
+      .panel .condition {
+        font-size: max(14px, min(6cqw, 4.5cqh));
+      }
+      .panel .meta,
+      .panel .details {
+        justify-content: center;
+        font-size: max(11px, min(3.8cqw, 2.8cqh));
+      }
+      /* Rows share the height evenly, up to a comfortable maximum; the list is then centred. */
+      .day-list {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-rows: repeat(
+          var(--days),
+          minmax(0, var(--va-weather-row-max, max(40px, 18cqw)))
+        );
+        align-content: center;
+      }
+      .day-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(3.4em, 1fr) minmax(5em, auto);
+        align-items: center;
+        column-gap: min(3cqw, 2cqh);
+        min-height: 0;
+        overflow: hidden;
+        font-size: max(13px, min(5cqw, 3.8cqh));
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+        border-bottom: 1px solid rgba(var(--rgb-primary-text-color, 255, 255, 255), 0.12);
+      }
+      .day-row:last-child {
+        border-bottom: none;
+      }
+      .day-row .day-name {
+        font-size: 1.15em;
+      }
+      .day-row .day-icon {
+        --mdc-icon-size: max(24px, min(11cqw, 8cqh));
+      }
+      .day-row .precip {
+        font-size: 0.8em;
+        justify-self: center;
+      }
+      .day-row .temps {
+        font-size: 1em;
+        justify-content: flex-end;
+      }
+      .placeholder .day-row > * {
+        visibility: hidden;
+      }
+
+      /* Narrow: the hourly panel moves under the current conditions. */
       @container (max-width: 480px) {
         .now {
           flex-direction: column;
           align-items: flex-start;
-        }
-        .extras {
-          max-width: none;
         }
         .with-hourly .current {
           max-width: none;
@@ -768,16 +895,60 @@ class WeatherLayout extends VALayout<WeatherLayoutConfig> {
   ];
 }
 
-export const weatherLayout = defineLayout<WeatherLayoutConfig>(
+export const weatherWidget = defineWidget<WeatherWidgetConfig>(
   {
     type: 'weather',
-    element: 'va-card-layout-weather',
+    element: 'va-card-widget-weather',
     icon: mdiWeatherPartlyCloudy,
-    slots: ['main'],
-    defaults: { days: 5, show_details: true, show_hourly: false, hours: 6 },
-    gridOptions: { columns: 'full', rows: 8, min_columns: 6, min_rows: 4 },
-    schema: (_t, config) => [
+    defaults: {
+      layout: 'full',
+      days: 5,
+      show_details: true,
+      show_hourly: false,
+      hours: 6,
+      show_background: false,
+      transparency: 0,
+    },
+    stub: { type: 'weather' },
+    describe: (t, config) =>
+      [config.entity || t('device_entity'), t(`options.layout.${config.layout ?? 'full'}`)].join(
+        ' · ',
+      ),
+    validate(config) {
+      if (config.layout !== undefined && !WEATHER_LAYOUTS.includes(config.layout)) {
+        throw new Error(`weather: layout must be one of ${WEATHER_LAYOUTS.join(', ')}`);
+      }
+      const transparency: unknown = config.transparency;
+      if (
+        transparency !== undefined &&
+        (typeof transparency !== 'number' || transparency < 0 || transparency > MAX_TRANSPARENCY)
+      ) {
+        throw new Error(`weather: transparency must be a number from 0 to ${MAX_TRANSPARENCY}`);
+      }
+    },
+    normalize(config) {
+      const next = { ...config };
+      if (next.layout === 'panel') {
+        delete next.show_hourly;
+        delete next.hours;
+      }
+      if (!next.show_background) delete next.transparency;
+      return next;
+    },
+    schema: (t, config) => [
       { name: 'entity', selector: { entity: { filter: { domain: 'weather' } } } },
+      {
+        name: 'layout',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: WEATHER_LAYOUTS.map((value) => ({
+              value,
+              label: t(`options.layout.${value}`),
+            })),
+          },
+        },
+      },
       {
         name: '',
         type: 'grid',
@@ -789,17 +960,50 @@ export const weatherLayout = defineLayout<WeatherLayoutConfig>(
           { name: 'show_details', selector: { boolean: {} } },
         ],
       },
+      // The hourly panel only fits beside the current conditions in the full layout.
+      ...(config.layout !== 'panel'
+        ? [
+            {
+              name: '',
+              type: 'grid' as const,
+              schema: [
+                { name: 'show_hourly', selector: { boolean: {} } },
+                ...(config.show_hourly
+                  ? [
+                      {
+                        name: 'hours',
+                        selector: {
+                          number: {
+                            min: MIN_HOURS,
+                            max: MAX_HOURS,
+                            step: 1,
+                            mode: 'slider' as const,
+                          },
+                        },
+                      },
+                    ]
+                  : []),
+              ],
+            },
+          ]
+        : []),
       {
         name: '',
         type: 'grid',
         schema: [
-          { name: 'show_hourly', selector: { boolean: {} } },
-          ...(config.show_hourly
+          { name: 'show_background', selector: { boolean: {} } },
+          ...(config.show_background
             ? [
                 {
-                  name: 'hours',
+                  name: 'transparency',
                   selector: {
-                    number: { min: MIN_HOURS, max: MAX_HOURS, step: 1, mode: 'slider' as const },
+                    number: {
+                      min: 0,
+                      max: MAX_TRANSPARENCY,
+                      step: 5,
+                      mode: 'slider' as const,
+                      unit_of_measurement: '%',
+                    },
                   },
                 },
               ]
@@ -808,5 +1012,5 @@ export const weatherLayout = defineLayout<WeatherLayoutConfig>(
       },
     ],
   },
-  WeatherLayout,
+  WeatherWidget,
 );

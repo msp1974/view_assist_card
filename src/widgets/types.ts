@@ -36,6 +36,11 @@ export interface WidgetDefinition<C extends WidgetConfig = WidgetConfig> {
    * `t` is scoped to `widgets.<type>`, `common` to the shared `common.*` strings.
    */
   schema(t: Translate, config: C, common: Translate): readonly HaFormSchema[];
+  /**
+   * Drop options that no longer apply to the current choices (e.g. hidden by a conditional
+   * schema). The editor calls it on every change, before stripping defaults.
+   */
+  normalize?(config: C): C;
   /** Throw an Error for invalid config. Called from the card's setConfig. */
   validate?(config: C): void;
   /** One-line summary for the editor's widget list. */

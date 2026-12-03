@@ -33,12 +33,12 @@ import {
   timerName,
 } from '../viewassist/timers';
 import type { VATimer, VATimerClass } from '../viewassist/types';
-import { VALayout, defineLayout } from './base-layout';
-import type { LayoutConfig } from './types';
+import { VAWidget, defineWidget } from './base-widget';
+import type { WidgetConfig } from './types';
 
 const DAY_MS = 86_400_000;
 
-export interface TimersLayoutConfig extends LayoutConfig {
+export interface TimersWidgetConfig extends WidgetConfig {
   type: 'timers';
   /** Ask before cancelling (HA's confirmation dialog). */
   confirm_cancel?: boolean;
@@ -56,12 +56,10 @@ const CLASS_ICONS: Record<VATimerClass, string> = {
  * countdown and a cancel (or, once ringing, dismiss) button.
  *
  * Tiles run two wide (one on narrow cards), as many rows as needed, each with a capped height so a
- * few timers don't stretch to fill the page. When they don't fit, the list scrolls inside the card
- * so the header stays in place. Widgets in the `main` slot sit above the timers.
+ * few timers don't stretch to fill the space. When they don't fit, the list scrolls inside the
+ * widget, so the card header stays in place.
  */
-class TimersLayout extends VALayout<TimersLayoutConfig> {
-  @state() private _hasSlotted = false;
-
+class TimersWidget extends VAWidget<TimersWidgetConfig> {
   /** Timers the user cancelled that VA hasn't removed yet (shown dimmed meanwhile). */
   @state() private _cancelling: ReadonlySet<string> = new Set();
 
@@ -73,7 +71,7 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
   private _tickPeriod?: number;
 
   /** Re-renders for VA status changes and HA locale/theme changes, but no entity updates. */
-  protected override get entities() {
+  protected override get entities(): readonly string[] {
     return [];
   }
 
@@ -84,10 +82,6 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
 
   protected override willUpdate(changedProps: PropertyValues): void {
     super.willUpdate(changedProps);
-    // Same as the weather layout: know about slotted widgets before the first paint.
-    if (!this.hasUpdated) {
-      this._hasSlotted = [...this.children].some((child) => child.getAttribute('slot') === 'main');
-    }
     if (changedProps.has('va') && this._cancelling.size) {
       // Forget cancelled timers once VA has dropped them.
       const ids = new Set((this.va?.timers ?? []).map((timer) => timer.id));
@@ -140,9 +134,6 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
 
     return html`
       <div class="scroller">
-        <div class="extras ${this._hasSlotted ? '' : 'empty'}">
-          <slot name="main" @slotchange=${this._slotChanged}></slot>
-        </div>
         ${
           timers.length
             ? html`<div class=${classMap({ list: true, single: timers.length === 1 })} role="list">
@@ -162,14 +153,14 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
     return html`
       <div class="empty-state">
         <ha-svg-icon .path=${mdiTimerOffOutline}></ha-svg-icon>
-        <div>${localize(this.hass, 'layouts.timers.empty')}</div>
+        <div>${localize(this.hass, 'widgets.timers.empty')}</div>
       </div>
     `;
   }
 
   private _renderTimer(timer: VATimer, now: number) {
     const t = (key: string, values?: Record<string, string>) =>
-      localize(this.hass, `layouts.timers.${key}`, values);
+      localize(this.hass, `widgets.timers.${key}`, values);
     const ringing = isRinging(timer);
     const snoozed = timer.status === 'snoozed';
     const cancelling = this._cancelling.has(timer.id);
@@ -231,7 +222,7 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
     const days = Math.floor(Math.max(ms, 0) / DAY_MS);
     const rest = formatCountdown(ms - days * DAY_MS);
     return days
-      ? `${localize(this.hass, 'layouts.timers.days', { days: String(days) })} ${rest}`
+      ? `${localize(this.hass, 'widgets.timers.days', { days: String(days) })} ${rest}`
       : rest;
   }
 
@@ -307,22 +298,19 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
     if (!this.config.confirm_cancel) this._cancelling = new Set([...this._cancelling, timer.id]);
   }
 
-  private _slotChanged(ev: Event): void {
-    this._hasSlotted = (ev.target as HTMLSlotElement).assignedElements().length > 0;
-  }
-
   static override styles = [
-    VALayout.styles,
+    VAWidget.styles,
     css`
       /*
-       * Like the weather layout, the host is a size container (with an aspect-ratio fallback when
-       * the card height comes from content), so tiles size against both screen dimensions. The
-       * scroller inside it scrolls when the timers don't fit, leaving the card header in place.
+       * Like the weather widget, the host is a size container (stretched to its grid box, or a
+       * ratio capped at the available height elsewhere), so tiles size against both dimensions.
+       * The scroller inside it scrolls when the timers don't fit, leaving the card header in place.
        */
       :host {
         container-type: size;
         width: 100%;
         aspect-ratio: var(--va-timers-aspect-ratio, 16 / 9);
+        max-height: 100%;
         color: var(--primary-text-color);
         --timers-gap: min(2cqw, 2.5cqh);
         --timers-ringing-color: var(--va-timers-sounding-color, var(--error-color, #db4437));
@@ -339,13 +327,6 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
       }
-      .extras {
-        flex: none;
-      }
-      .extras.empty {
-        display: none;
-      }
-
       /* ---- List ---- */
       /* Two wide, rows as needed; tiles keep their own height rather than filling the page. */
       .list {
@@ -586,15 +567,14 @@ class TimersLayout extends VALayout<TimersLayoutConfig> {
   ];
 }
 
-export const timersLayout = defineLayout<TimersLayoutConfig>(
+export const timersWidget = defineWidget<TimersWidgetConfig>(
   {
     type: 'timers',
-    element: 'va-card-layout-timers',
+    element: 'va-card-widget-timers',
     icon: mdiTimerOutline,
-    slots: ['main'],
     defaults: { confirm_cancel: false },
-    gridOptions: { columns: 'full', rows: 8, min_columns: 6, min_rows: 4 },
+    stub: { type: 'timers' },
     schema: () => [{ name: 'confirm_cancel', selector: { boolean: {} } }],
   },
-  TimersLayout,
+  TimersWidget,
 );

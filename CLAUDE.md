@@ -30,6 +30,7 @@ Report failures honestly; never disable a lint rule or test to get green without
 ```
 src/
   view-assist-card.ts         Entry point: card (renders header + layout + widgets), registration
+  migrate.ts                  migrateConfig(): older configs -> current shape (setConfig + editor)
   background/
     types.ts, config.ts       Background options, shorthand, validation, backgroundUrl()
     background.ts             <va-card-background>: cross-fading <img> layers + dim overlay
@@ -50,12 +51,12 @@ src/
     index.ts                  Layout registry, normalizeLayout(), DEFAULT_LAYOUT
     types.ts                  LayoutConfig, LayoutDefinition
     base-layout.ts            VALayout base element + defineLayout()
-    <name>.ts                 One file per layout (stack, grid, weather, timers, view)
+    <name>.ts                 One file per layout (stack, grid, view)
   widgets/
     index.ts                  Widget registry
     types.ts                  WidgetConfig, WidgetDefinition
     base-widget.ts            VAWidget base element + defineWidget()
-    <name>.ts                 One file per widget (e.g. clock.ts)
+    <name>.ts                 One file per widget (clock, weather, timers)
     card.ts                   Built-in `card` item: embeds any HA/custom card
   editor/
     view-assist-card-editor.ts  Main editor: Header / Layout / Background tabs; sub-editors
@@ -109,17 +110,19 @@ widgets:
   `slot="<slot>"`. Unknown layout/widget types render an `ha-alert` and never throw.
 - **Layout** = a definition (`LayoutDefinition`) + an element extending `VALayout`. It arranges its
   named `<slot>`s and never knows which widgets it holds. It receives `config`, `hass` and `va`.
-  Structural layouts (stack) ignore `hass`. Content layouts (weather) override `entities` so only
-  those entities trigger a re-render, and they own any subscriptions (unsubscribe on disconnect and
-  on entity change).
-- **Timers layout** lists `listedTimers()` (active + expired, ringing first) from `va.timers`. It
+  Structural layouts (stack, grid) ignore `hass`; layouts that show content (view) override
+  `entities` or `shouldUpdate` and own any subscriptions (unsubscribe on disconnect and on change).
+  Content belongs in widgets, so it can share a grid with other items (weather and timers started
+  as layouts; `migrate.ts` turns old `layout: weather|timers` configs into a 1×1 grid holding that
+  widget, in `setConfig` and the editor).
+- **Timers widget** lists `listedTimers()` (active + expired, ringing first) from `va.timers`. It
   re-renders on `va`/locale changes only (`entities` is `[]`), and ticks on server-second
   boundaries only while something counts down (every minute while only day/time labels show).
   Interval timers (`isIntervalTimer`: VA `timer_type`, then class) show name/request/duration +
   countdown; time-based ones show name (only if set) + time + day. The kind is the icon only,
   never text. Tiles are two wide with a capped height and never stretch to fill the page. Cancel/dismiss goes through `fireTapAction` with
   `view_assist.cancel_timer` (as the stock VA timers view), and the tile is dimmed until VA drops
-  it. Full-page layouts that may overflow scroll inside their size-container host, so the card
+  it. Full-space widgets that may overflow scroll inside their size-container host, so the card
   header stays put.
 - **View layout** (`layouts/view.ts`) shows an existing dashboard view. Dashboard configs come
   from `utils/lovelace.ts`: fetched once per page with `lovelace/config`, refetched on
@@ -138,6 +141,13 @@ widgets:
   `display: contents`) and `schema`/`toForm`/`fromForm` for the item editors, which render it with
   `editor/placement.ts`. Items keep it in `placement`; other layouts ignore it. Strings live in
   `layouts.<type>.placement.*`.
+- **Weather widget layouts**: `full` (tiles row, optional hourly) and `panel` (current on top,
+  day rows below; no hourly, so it isn't fetched). The host carries `data-layout` for its fallback
+  aspect ratio. `show_background` + `transparency` reuse the card widget's `cardBackground()`; up
+  to 50% transparency the widget restores the theme text colours captured on the card host
+  (`--va-theme-*-text-color`), since `ha-card.has-background` lightens them over images. A widget
+  definition's `normalize()` drops options that stop applying (the editor calls it before
+  `stripDefaults`).
 - **Weather data**: forecasts come only from `weather/subscribe_forecast` (HA 2024.3+), never
   the removed `forecast` attribute. Pick the type from `supported_features` (daily → twice_daily →
   hourly) and normalise with `toForecastDays()` (`utils/weather.ts`). The optional hourly strip
@@ -182,10 +192,11 @@ widgets:
   header is hidden), so `height: 100%` never resolves. `ViewportFitController`
   (`utils/viewport-fit.ts`) measures the card's top and sets `--va-card-viewport-height` in panel
   views, so the card fills the screen exactly and `.body` is the height left under our header.
-- Full-page layouts (weather) are `container-type: size` on their host with an `aspect-ratio`
-  fallback for content-sized cards, and size everything as `min(Xcqw, Ycqh)` so they fit both
-  dimensions. Keep a rough cqh height budget in a comment and give slotted widgets height-aware
-  values for their `--va-*` size variables.
+- Full-space widgets (weather, timers) are `container-type: size` on their host with an `aspect-ratio`
+  fallback (plus `max-height: 100%`) where nothing gives them a height, and size everything as
+  `min(Xcqw, Ycqh)` so they fit both dimensions. Keep a rough cqh height budget in a comment. The
+  grid layout sets `align-self: stretch` on items, because grid items with an aspect ratio would
+  otherwise sit at their ratio height instead of filling the box.
 - Embedded card `transparency` (0-100) only overrides that card's `--ha-card-background`. It uses a
   `color-mix()` of `--va-card-base-background`, which `.body` captures from the theme, because a
   custom property can't reference its own inherited value. Text, border and shadow are untouched.
@@ -340,7 +351,7 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   layouts, `--va-<widget>-*` for widgets), so View Assist dashboards/themes can scale for large
   displays.
 - `ha-card` is an inline-size container: size widget text with `cqi` units inside `clamp()` so it
-  scales with the card. Don't put `container-type: size` on `ha-card`, because it collapses masonry cards (full-page layouts use it on their own host, with an `aspect-ratio` fallback).
+  scales with the card. Don't put `container-type: size` on `ha-card`, because it collapses masonry cards (full-space widgets use it on their own host, with an `aspect-ratio` fallback).
 - The card should fill its grid cell (`:host { height: 100% }` in sections view) and handle text
   overflow (ellipsis) instead of breaking layout.
 

@@ -74,6 +74,31 @@ describe('card editor', () => {
     );
   });
 
+  it('drops widget options that no longer apply', async () => {
+    const { editor, changed } = await createEditor({
+      widgets: [{ type: 'weather', show_hourly: true, hours: 8 }],
+    });
+    shadow(editor, 'va-card-widget-list').dispatchEvent(
+      new CustomEvent('edit-widget', { detail: { index: 0 } }),
+    );
+    await editor.updateComplete;
+    const widgetEditor = shadow(editor, 'va-card-widget-editor') as ViewAssistCardEditor;
+    await widgetEditor.updateComplete;
+    formChange(shadow(widgetEditor, 'ha-form'), {
+      type: 'weather',
+      layout: 'panel',
+      show_hourly: true,
+      hours: 8,
+      show_background: true,
+      transparency: 20,
+    });
+    expect(changed).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        widgets: [{ type: 'weather', layout: 'panel', show_background: true, transparency: 20 }],
+      }),
+    );
+  });
+
   it('reorders and removes widgets', async () => {
     const widgets = [
       { type: 'clock', time_format: '12' as const },

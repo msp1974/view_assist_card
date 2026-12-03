@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/view-assist-card';
 import type { ViewAssistCard } from '../src/view-assist-card';
-import { timersLayout } from '../src/layouts/timers';
+import { timersWidget } from '../src/widgets/timers';
 import { listedTimers, timerName } from '../src/viewassist/timers';
 import { POLL_INTERVAL_MS } from '../src/viewassist/store';
 import type { VATimer } from '../src/viewassist/types';
@@ -28,17 +28,21 @@ function timer(id: string, partial: Partial<VATimer> & { expiresIn?: number } = 
 
 async function createCard(
   timers: VATimer[] | undefined,
-  layout: Record<string, unknown> = {},
+  options: Record<string, unknown> = {},
   { preview = false, language = 'en-GB' } = {},
 ) {
   window.viewassist = timers ? { config: { timers }, server_time_delta: 0 } : undefined;
   const card = document.createElement('view-assist-card') as ViewAssistCard;
-  card.setConfig({ type: 'custom:view-assist-card', layout: { type: 'timers', ...layout } });
+  card.setConfig({
+    type: 'custom:view-assist-card',
+    layout: { type: 'grid', columns: 1, rows: 1 },
+    widgets: [{ type: 'timers', ...options }],
+  });
   card.hass = mockHass([], { time_zone: 'server', language });
   card.preview = preview;
   document.body.appendChild(card);
   await card.updateComplete;
-  const el = card.shadowRoot!.querySelector('va-card-layout-timers') as Updatable;
+  const el = card.shadowRoot!.querySelector('va-card-widget-timers') as Updatable;
   await el.updateComplete;
   return { card, el };
 }
@@ -95,7 +99,7 @@ describe('timer helpers', () => {
   });
 });
 
-describe('timers layout', () => {
+describe('timers widget', () => {
   it('says when there are no timers, also off-device', async () => {
     expect(texts((await createCard([])).el, '.empty-state')).toEqual(['No timers set']);
     document.body.innerHTML = '';
@@ -288,8 +292,12 @@ describe('timers layout', () => {
   });
 
   it('only offers its own options in the editor', () => {
-    expect(timersLayout.schema((k) => k, { type: 'timers' })).toEqual([
-      { name: 'confirm_cancel', selector: { boolean: {} } },
-    ]);
+    expect(
+      timersWidget.schema(
+        (k) => k,
+        { type: 'timers' },
+        (k) => k,
+      ),
+    ).toEqual([{ name: 'confirm_cancel', selector: { boolean: {} } }]);
   });
 });

@@ -116,13 +116,11 @@ own card picker and card editor (visual or code).
 
 ### Layouts
 
-| Type      | Slots  | Description                                                                                                           |
-| --------- | ------ | --------------------------------------------------------------------------------------------------------------------- |
-| `stack`   | `main` | Widgets in a single column/row                                                                                        |
-| `grid`    | `main` | A 1×1 to 4×3 grid of equal boxes; each widget or card picks its box and how many columns and rows it fills            |
-| `weather` | `main` | Full-page weather: current conditions + N-day forecast (widgets sit beside the current conditions)                    |
-| `timers`  | `main` | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons (widgets sit above) |
-| `view`    | `main` | An existing dashboard view shown inside the card (widgets sit above)                                                  |
+| Type    | Slots  | Description                                                                                                |
+| ------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `stack` | `main` | Widgets in a single column/row                                                                             |
+| `grid`  | `main` | A 1×1 to 4×3 grid of equal boxes; each widget or card picks its box and how many columns and rows it fills |
+| `view`  | `main` | An existing dashboard view shown inside the card (widgets sit above)                                       |
 
 Grid layout options:
 
@@ -148,47 +146,6 @@ what fits from that box, plus its **vertical alignment**: fill the box (default)
 top, middle or bottom of it at its own height. Items left on **Automatic** fill the free boxes in
 order. Embedded cards
 stretch to fill their boxes. If the grid is made smaller later, items are kept inside it.
-
-Weather layout options:
-
-```yaml
-layout:
-  type: weather
-  entity: weather.home # optional, defaults to the View Assist device weather entity
-  days: 5 # 3-7, starting today
-  show_details: true # feels like, humidity, wind
-  show_hourly: false # hourly forecast to the right of the current weather
-  hours: 6 # 3-12, starting with the current hour
-```
-
-Forecasts use Home Assistant's forecast subscription: daily when the integration provides it,
-otherwise twice-daily or hourly data merged into days. The hourly strip needs a weather entity that
-provides hourly data (it is left out otherwise), lists the hours in one column (split over two when there are more than 6) and follows the 12/24-hour setting like the clock. Condition colours can be themed with
-`--va-weather-<condition>-color` (e.g. `--va-weather-sunny-color`).
-
-The weather page scales to both the width and the height left under the header, so it never runs
-off the bottom of the screen. Where the card has no fixed height (masonry views, the editor
-preview) it uses a 16:9 shape, changeable with `--va-weather-aspect-ratio`. Forecast tiles share the width equally and the row is centred; each tile is capped (by default relative to the page height) so it stays tile-shaped on very wide screens, changeable with `--va-weather-day-max-width`.
-
-Timers layout options:
-
-```yaml
-layout:
-  type: timers
-  confirm_cancel: false # ask before cancelling
-```
-
-Shows the device's timers from View Assist: ringing ones first (highlighted, with a dismiss
-button), then the soonest to go off. Each has an icon for its kind and a cancel button, which calls
-`view_assist.cancel_timer`. Interval timers ("10 minutes") show their name (or the spoken request,
-or the duration) and a live countdown. Time-based alarms and reminders ("at 7am") show their name if
-one was given, the time and the day or date. Tiles run two wide (one on narrow cards) with a capped
-height (`--va-timers-tile-max-height`), so a few timers don't stretch across the page. While they
-fit they are centred vertically; when there are more, the list starts at the top and scrolls inside
-the card, below the header. A single timer is shown as one larger tile in the centre of the screen
-(`--va-timers-single-width`, `--va-timers-single-max-height`), with the usual button size. With no
-timers, "No timers set" is shown in the centre. Colours can be themed with
-`--va-timers-<timer|alarm|reminder|command>-color` and `--va-timers-sounding-color`.
 
 View layout options:
 
@@ -218,10 +175,75 @@ instead with `--va-card-panel-height`.
 
 ### Widgets
 
-| Type    | Description                                                   |
-| ------- | ------------------------------------------------------------- |
-| `clock` | Digital clock and date, 12/24h, follows HA language/time zone |
-| `card`  | Any Home Assistant or custom card (`card:` holds its config)  |
+| Type      | Description                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| `clock`   | Digital clock and date, 12/24h, follows HA language/time zone                                     |
+| `weather` | Current weather, optional hourly forecast and an N-day forecast                                   |
+| `timers`  | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
+| `card`    | Any Home Assistant or custom card (`card:` holds its config)                                      |
+
+#### Weather widget
+
+```yaml
+widgets:
+  - type: weather
+    entity: weather.home # optional, defaults to the View Assist device weather entity
+    layout: full # full | panel
+    days: 5 # 3-7, starting tomorrow (today is shown with the current weather)
+    show_details: true # feels like, humidity, wind
+    show_hourly: false # hourly forecast to the right of the current weather (full layout only)
+    hours: 6 # 3-12, starting with the current hour
+    show_background: false # the theme's card background behind the weather
+    transparency: 0 # 0-100, how see-through that background is
+```
+
+Layouts:
+
+- `full` (default): the current weather on top, optionally with the hourly forecast to its right,
+  and the days as a row of tiles below.
+- `panel`: the current weather centred on top, and the days listed below it, one row each with the
+  icon, chance of rain, and the high (large) with the low (smaller, muted). Rows share the height evenly up to a maximum
+  (`--va-weather-row-max`). Suited to a narrow grid box; without a given height it is 3:4.
+
+`show_background` puts the theme's card background behind the widget, in either layout, and
+`transparency` lets the View Assist background show through it (like an embedded card's). On a
+mostly solid background (transparency up to 50) the theme's own text colours are used instead of
+the light text shown over background images.
+
+Forecasts use Home Assistant's forecast subscription: daily when the integration provides it,
+otherwise twice-daily or hourly data merged into days. The hourly strip needs a weather entity that
+provides hourly data (it is left out otherwise), lists the hours in one column (split over two when there are more than 6) and follows the 12/24-hour setting like the clock. Condition colours can be themed with
+`--va-weather-<condition>-color` (e.g. `--va-weather-sunny-color`).
+
+The weather widget scales to both the width and the height of the space it has, so it never runs
+off the bottom of the screen: in a grid it fills its box (a 1×1 grid makes it full page), and
+elsewhere it uses a 16:9 shape capped at the available height, changeable with
+`--va-weather-aspect-ratio`. Forecast tiles share the width equally and the row is centred; each tile is capped (by default relative to the page height) so it stays tile-shaped on very wide screens, changeable with `--va-weather-day-max-width`.
+
+#### Timers widget
+
+```yaml
+widgets:
+  - type: timers
+    confirm_cancel: false # ask before cancelling
+```
+
+Shows the device's timers from View Assist: ringing ones first (highlighted, with a dismiss
+button), then the soonest to go off. Each has an icon for its kind and a cancel button, which calls
+`view_assist.cancel_timer`. Interval timers ("10 minutes") show their name (or the spoken request,
+or the duration) and a live countdown. Time-based alarms and reminders ("at 7am") show their name if
+one was given, the time and the day or date. Tiles run two wide (one on narrow cards) with a capped
+height (`--va-timers-tile-max-height`), so a few timers don't stretch across the page. While they
+fit they are centred vertically; when there are more, the list starts at the top and scrolls inside
+the widget, below the header. A single timer is shown as one larger tile in the centre
+(`--va-timers-single-width`, `--va-timers-single-max-height`), with the usual button size. With no
+timers, "No timers set" is shown in the centre. Like the weather widget, it fills its grid box (use
+a 1×1 grid for a full timers page). Colours can be themed with
+`--va-timers-<timer|alarm|reminder|command>-color` and `--va-timers-sounding-color`.
+
+Weather and timers used to be layouts. A card still configured with `layout: weather` or
+`layout: timers` shows as that widget in a 1×1 grid, and the editor saves it in the new form on
+the next change.
 
 ## Development
 

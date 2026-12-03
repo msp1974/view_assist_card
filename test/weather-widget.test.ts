@@ -4,7 +4,7 @@ import '../src/view-assist-card';
 import type { ViewAssistCard } from '../src/view-assist-card';
 import type { VAStatus } from '../src/viewassist/types';
 import { clearForecastCache, toForecastDays, type ForecastEntry } from '../src/utils/weather';
-import { weatherLayout } from '../src/layouts/weather';
+import { weatherWidget } from '../src/widgets/weather';
 import { mockEntity, mockHass } from './helpers';
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
@@ -76,23 +76,18 @@ function weatherHass(features = 1, language = 'en', time_format = 'language') {
   return { hass, subscribeMessage, unsubscribe };
 }
 
-async function createCard(
-  layout: Record<string, unknown>,
-  hass: HomeAssistant,
-  va?: VAStatus,
-  widgets: unknown[] = [],
-) {
+async function createCard(options: Record<string, unknown>, hass: HomeAssistant, va?: VAStatus) {
   window.viewassist = va ? { config: va } : undefined;
   const card = document.createElement('view-assist-card') as ViewAssistCard;
   card.setConfig({
     type: 'custom:view-assist-card',
-    layout: { type: 'weather', ...layout },
-    widgets: widgets as never,
+    layout: { type: 'grid', columns: 1, rows: 1 },
+    widgets: [{ type: 'weather', ...options }],
   });
   card.hass = hass;
   document.body.appendChild(card);
   await card.updateComplete;
-  const el = card.shadowRoot!.querySelector('va-card-layout-weather') as Updatable;
+  const el = card.shadowRoot!.querySelector('va-card-widget-weather') as Updatable;
   await el.updateComplete;
   await vi
     .waitFor(() => expect(el.shadowRoot!.querySelectorAll('.day').length).toBeGreaterThan(0), {
@@ -120,7 +115,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('weather layout', () => {
+describe('weather widget', () => {
   it('subscribes to the daily forecast', async () => {
     const { hass, subscribeMessage } = weatherHass();
     await createCard({ entity: 'weather.home' }, hass);
@@ -151,16 +146,18 @@ describe('weather layout', () => {
     expect(current.querySelector('.hero-text .condition')).not.toBeNull();
   });
 
-  it('shows the next 5 days from today with short day names, highs and lows', async () => {
+  it('shows the next 5 days after today with short day names, highs and lows', async () => {
     const { hass } = weatherHass();
     const { el } = await createCard({ entity: 'weather.home' }, hass);
-    expect(texts(el, '.day-name')).toEqual(['Today', 'Thu', 'Fri', 'Sat', 'Sun']);
-    expect(texts(el, '.high')).toEqual(['12°', '10°', '8°', '3°', '8°']);
-    expect(texts(el, '.low')).toEqual(['5°', '6°', '2°', '-2°', '1°']);
+    // Today is only shown with the current conditions (its high and low too).
+    expect(texts(el, '.day-name')).toEqual(['Thu', 'Fri', 'Sat', 'Sun', 'Mon']);
+    expect(texts(el, '.high')).toEqual(['10°', '8°', '3°', '8°', '11°']);
+    expect(texts(el, '.low')).toEqual(['6°', '2°', '-2°', '1°', '3°']);
+    expect(texts(el, '.hilo')).toEqual(['H 12° · L 5°']);
     const icons = [...el.shadowRoot!.querySelectorAll('.day-icon')].map((i) =>
       i.getAttribute('class'),
     );
-    expect(icons[1]).toContain('cond-rainy');
+    expect(icons[0]).toContain('cond-rainy');
     expect(texts(el, '.precip:not(.hidden)')).toEqual(['80%']);
   });
 
@@ -169,20 +166,19 @@ describe('weather layout', () => {
     const { el } = await createCard({ entity: 'weather.home', days: 3 }, hass);
     const names = texts(el, '.day-name');
     // ICU versions differ on the trailing period for German short weekdays.
-    expect(names[0]).toBe('Heute');
-    expect(names.slice(1)).toEqual([
+    expect(names).toEqual([
       expect.stringMatching(/^Do\.?$/),
       expect.stringMatching(/^Fr\.?$/),
+      expect.stringMatching(/^Sa\.?$/),
     ]);
   });
 
-  it('draws range bars across the week', async () => {
+  it('shows the high larger than the low, without a range bar', async () => {
     const { hass } = weatherHass();
-    const { el } = await createCard({ entity: 'weather.home', days: 4 }, hass);
-    // Week range -2..12: Saturday (-2..3) starts at 0%.
-    const fills = [...el.shadowRoot!.querySelectorAll('.range-fill')] as HTMLElement[];
-    expect(fills[3].style.left).toBe('0%');
-    expect(fills[0].style.left).toBe(`${(7 / 14) * 100}%`);
+    const { el } = await createCard({ entity: 'weather.home' }, hass);
+    const temps = el.shadowRoot!.querySelector('.day .temps')!;
+    expect([...temps.children].map((c) => c.className)).toEqual(['high', 'low']);
+    expect(el.shadowRoot!.querySelector('.range, .range-fill')).toBeNull();
   });
 
   it("defaults to the View Assist device's weather entity", async () => {
@@ -258,17 +254,163 @@ describe('weather layout', () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it('places widgets beside the current conditions', async () => {
-    const { hass } = weatherHass();
-    const { card } = await createCard({ entity: 'weather.home' }, hass, undefined, [
-      { type: 'clock' },
-    ]);
-    const clock = card.shadowRoot!.querySelector('va-card-widget-clock')!;
-    expect(clock.getAttribute('slot')).toBe('main');
+  it('lists in the editor by its entity, or the View Assist one', () => {
+    const t = (key: string) => key;
+    expect(weatherWidget.describe!(t, { type: 'weather', entity: 'weather.home' })).toBe(
+      'weather.home · options.layout.full',
+    );
+    expect(weatherWidget.describe!(t, { type: 'weather', layout: 'panel' })).toBe(
+      'device_entity · options.layout.panel',
+    );
   });
 });
 
-describe('weather layout hourly forecast', () => {
+describe('weather widget layouts', () => {
+  it('uses the full layout by default', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ entity: 'weather.home' }, hass);
+    expect(el.dataset.layout).toBe('full');
+    expect(el.shadowRoot!.querySelector('.forecast')).not.toBeNull();
+    expect(el.shadowRoot!.querySelector('.day-list')).toBeNull();
+  });
+
+  it('shows the current weather on top and the days listed below it as a panel', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ entity: 'weather.home', layout: 'panel' }, hass);
+    expect(el.dataset.layout).toBe('panel');
+    const weather = el.shadowRoot!.querySelector('.weather')!;
+    expect(weather.classList.contains('panel')).toBe(true);
+    expect([...weather.children].map((c) => c.className.trim())).toEqual(['current', 'day-list']);
+    expect(el.shadowRoot!.querySelector('.forecast')).toBeNull();
+    const rows = [...el.shadowRoot!.querySelectorAll('.day-row')];
+    expect(rows).toHaveLength(5);
+    expect(texts(el, '.day-row .day-name')).toEqual(['Thu', 'Fri', 'Sat', 'Sun', 'Mon']);
+    expect(texts(el, '.day-row .high')).toEqual(['10°', '8°', '3°', '8°', '11°']);
+    expect(texts(el, '.day-row .low')).toEqual(['6°', '2°', '-2°', '1°', '3°']);
+    expect(rows[0].querySelector('.temps')).not.toBeNull();
+    expect(rows[0].querySelector('.range')).toBeNull();
+    expect(texts(el, '.day-row .precip:not(.hidden)')).toEqual(['80%']);
+  });
+
+  it('honours the number of days in the panel', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ entity: 'weather.home', layout: 'panel', days: 3 }, hass);
+    expect(el.shadowRoot!.querySelectorAll('.day-row')).toHaveLength(3);
+  });
+
+  it('shows no hourly forecast in the panel, and does not fetch it', async () => {
+    const { hass, subscribeMessage } = weatherHass(3);
+    const { el } = await createCard(
+      { entity: 'weather.home', layout: 'panel', show_hourly: true },
+      hass,
+    );
+    expect(el.shadowRoot!.querySelector('.hourly')).toBeNull();
+    expect(subscribeMessage.mock.calls.map((c) => c[1].forecast_type)).toEqual(['daily']);
+  });
+
+  it('holds the panel space with empty rows until data arrives', async () => {
+    const { hass } = weatherHass();
+    hass.connection = {
+      subscribeMessage: vi.fn(() => new Promise(() => undefined)),
+    } as unknown as HomeAssistant['connection'];
+    const { el } = await createCard({ entity: 'weather.home', layout: 'panel' }, hass);
+    const list = el.shadowRoot!.querySelector('.day-list')!;
+    expect(list.classList.contains('placeholder')).toBe(true);
+    expect(list.querySelectorAll('.day-row')).toHaveLength(5);
+  });
+});
+
+describe('weather widget background', () => {
+  const weather = (el: HTMLElement) => el.shadowRoot!.querySelector('.weather') as HTMLElement;
+
+  it('has no background by default', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ entity: 'weather.home' }, hass);
+    expect(weather(el).classList.contains('with-background')).toBe(false);
+    expect(weather(el).style.getPropertyValue('--weather-background')).toBe('');
+  });
+
+  it.each(['full', 'panel'])('shows the theme card background in the %s layout', async (layout) => {
+    const { hass } = weatherHass();
+    const { el } = await createCard(
+      { entity: 'weather.home', layout, show_background: true },
+      hass,
+    );
+    expect(weather(el).classList.contains('with-background')).toBe(true);
+    expect(weather(el).classList.contains('solid')).toBe(true);
+    expect(weather(el).style.getPropertyValue('--weather-background')).toBe(
+      'var(--va-card-base-background)',
+    );
+  });
+
+  it('mixes the background for transparency, using light text once mostly see-through', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard(
+      { entity: 'weather.home', show_background: true, transparency: 70 },
+      hass,
+    );
+    expect(weather(el).style.getPropertyValue('--weather-background')).toBe(
+      'color-mix(in srgb, var(--va-card-base-background) 30%, transparent)',
+    );
+    expect(weather(el).classList.contains('solid')).toBe(false);
+  });
+
+  it('ignores transparency without a background', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ entity: 'weather.home', transparency: 40 }, hass);
+    expect(weather(el).style.getPropertyValue('--weather-background')).toBe('');
+  });
+});
+
+describe('weather widget config', () => {
+  it('validates layout and transparency', () => {
+    const validate = (config: Record<string, unknown>) => () =>
+      weatherWidget.validate!({ type: 'weather', ...config });
+    expect(validate({ layout: 'panel', transparency: 50 })).not.toThrow();
+    expect(validate({ layout: 'side' })).toThrow(/weather: layout must be one of full, panel/);
+    expect(validate({ transparency: 120 })).toThrow(/weather: transparency must be a number/);
+    expect(validate({ transparency: '50' })).toThrow(/transparency/);
+  });
+
+  it('offers hourly only in the full layout, and transparency only with a background', () => {
+    const names = (config: Record<string, unknown>) =>
+      JSON.stringify(
+        weatherWidget.schema(
+          (k) => k,
+          { type: 'weather', ...config },
+          (k) => k,
+        ),
+      );
+    expect(names({})).toContain('"layout"');
+    expect(names({})).toContain('show_hourly');
+    expect(names({ layout: 'panel' })).not.toContain('show_hourly');
+    expect(names({})).toContain('show_background');
+    expect(names({})).not.toContain('transparency');
+    expect(names({ show_background: true })).toContain('transparency');
+  });
+
+  it('drops options that no longer apply', () => {
+    expect(
+      weatherWidget.normalize!({
+        type: 'weather',
+        layout: 'panel',
+        show_hourly: true,
+        hours: 8,
+        show_background: false,
+        transparency: 30,
+      }),
+    ).toEqual({ type: 'weather', layout: 'panel', show_background: false });
+    const full = {
+      type: 'weather' as const,
+      show_hourly: true,
+      show_background: true,
+      transparency: 30,
+    };
+    expect(weatherWidget.normalize!(full)).toEqual(full);
+  });
+});
+
+describe('weather widget hourly forecast', () => {
   const forecastTypes = (mock: ReturnType<typeof weatherHass>['subscribeMessage']) =>
     mock.mock.calls.map((call) => call[1].forecast_type);
 
@@ -342,7 +484,8 @@ describe('weather layout hourly forecast', () => {
     const { card, el } = await createCard({ entity: 'weather.home', show_hourly: true }, hass);
     card.setConfig({
       type: 'custom:view-assist-card',
-      layout: { type: 'weather', entity: 'weather.home' },
+      layout: { type: 'grid', columns: 1, rows: 1 },
+      widgets: [{ type: 'weather', entity: 'weather.home' }],
     });
     await card.updateComplete;
     await el.updateComplete;
@@ -354,14 +497,20 @@ describe('weather layout hourly forecast', () => {
 
   it('adds the hours field to the editor only when enabled', () => {
     const names = (config: Record<string, unknown>) =>
-      JSON.stringify(weatherLayout.schema((k) => k, { type: 'weather', ...config }));
+      JSON.stringify(
+        weatherWidget.schema(
+          (k) => k,
+          { type: 'weather', ...config },
+          (k) => k,
+        ),
+      );
     expect(names({})).toContain('show_hourly');
     expect(names({})).not.toContain('"hours"');
     expect(names({ show_hourly: true })).toContain('"hours"');
   });
 });
 
-describe('weather layout first paint', () => {
+describe('weather widget first paint', () => {
   /** A connection whose subscriptions never deliver, like a slow device right after a switch. */
   function silent(hass: HomeAssistant) {
     const subscribeMessage = vi.fn(async () => vi.fn());
@@ -371,13 +520,17 @@ describe('weather layout first paint', () => {
     } as HomeAssistant;
   }
 
-  async function firstPaint(layout: Record<string, unknown>, hass: HomeAssistant) {
+  async function firstPaint(options: Record<string, unknown>, hass: HomeAssistant) {
     const card = document.createElement('view-assist-card') as ViewAssistCard;
-    card.setConfig({ type: 'custom:view-assist-card', layout: { type: 'weather', ...layout } });
+    card.setConfig({
+      type: 'custom:view-assist-card',
+      layout: { type: 'grid', columns: 1, rows: 1 },
+      widgets: [{ type: 'weather', ...options }],
+    });
     card.hass = hass;
     document.body.appendChild(card);
     await card.updateComplete;
-    const el = card.shadowRoot!.querySelector('va-card-layout-weather') as Updatable;
+    const el = card.shadowRoot!.querySelector('va-card-widget-weather') as Updatable;
     await el.updateComplete;
     return el;
   }
@@ -401,7 +554,7 @@ describe('weather layout first paint', () => {
 
     const el = await firstPaint({ entity: 'weather.home', show_hourly: true }, silent(hass));
     expect(el.shadowRoot!.querySelector('.placeholder')).toBeNull();
-    expect(texts(el, '.day-name')).toEqual(['Today', 'Thu', 'Fri', 'Sat', 'Sun']);
+    expect(texts(el, '.day-name')).toEqual(['Thu', 'Fri', 'Sat', 'Sun', 'Mon']);
     expect(texts(el, '.hour-time')).toHaveLength(6);
   });
 

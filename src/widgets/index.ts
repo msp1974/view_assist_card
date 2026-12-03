@@ -5,12 +5,19 @@
  */
 import { cardWidget } from './card';
 import { clockWidget } from './clock';
+import { timersWidget } from './timers';
+import { weatherWidget } from './weather';
 import type { WidgetDefinition } from './types';
 
 export type { WidgetConfig, WidgetDefinition } from './types';
 
 /** Order = order in the editor's add menu. The embedded-card item goes last. */
-const WIDGET_LIST: readonly WidgetDefinition[] = [clockWidget, cardWidget];
+const WIDGET_LIST: readonly WidgetDefinition[] = [
+  clockWidget,
+  weatherWidget,
+  timersWidget,
+  cardWidget,
+];
 
 const WIDGETS = new Map(WIDGET_LIST.map((widget) => [widget.type, widget]));
 

@@ -5,20 +5,12 @@
  */
 import { gridLayout } from './grid';
 import { stackLayout } from './stack';
-import { timersLayout } from './timers';
 import { viewLayout } from './view';
-import { weatherLayout } from './weather';
 import type { LayoutConfig, LayoutDefinition } from './types';
 
 export type { LayoutConfig, LayoutDefinition } from './types';
 
-const LAYOUT_LIST: readonly LayoutDefinition[] = [
-  stackLayout,
-  gridLayout,
-  weatherLayout,
-  timersLayout,
-  viewLayout,
-];
+const LAYOUT_LIST: readonly LayoutDefinition[] = [stackLayout, gridLayout, viewLayout];
 
 const LAYOUTS = new Map(LAYOUT_LIST.map((layout) => [layout.type, layout]));
 
