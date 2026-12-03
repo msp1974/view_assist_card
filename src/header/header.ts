@@ -42,7 +42,7 @@ export class VACardHeader extends LitElement {
       zones[element.position].push(this._renderElement(element, index));
     });
     return html`
-      <div class="header">
+      <div class="header size-${this.config.height ?? 'default'}">
         ${HEADER_POSITIONS.map((pos) => html`<div class="zone ${pos}">${zones[pos]}</div>`)}
       </div>
     `;
@@ -142,7 +142,23 @@ export class VACardHeader extends LitElement {
   static override styles = css`
     :host {
       display: block;
+    }
+    /*
+     * Sizes scale with the card width (cqi) between a minimum and maximum, so the header suits a
+     * phone and a large wall display alike. Small is about 0.75x the default, large about 1.4x.
+     * The header's height follows from its icons plus padding.
+     */
+    .size-small {
+      --va-header-icon-size: clamp(16px, 3.75cqi, 42px);
+      --header-font-size: clamp(12px, 2.6cqi, 30px);
+    }
+    .size-default {
       --va-header-icon-size: clamp(20px, 5cqi, 56px);
+      --header-font-size: clamp(14px, 3.5cqi, 40px);
+    }
+    .size-large {
+      --va-header-icon-size: clamp(28px, 7cqi, 80px);
+      --header-font-size: clamp(18px, 4.9cqi, 56px);
     }
     .header {
       display: grid;
@@ -152,8 +168,12 @@ export class VACardHeader extends LitElement {
       gap: 8px;
       min-height: var(--va-header-icon-size);
       padding: var(--va-header-padding, 8px 16px 0);
-      font-size: var(--va-header-font-size, clamp(14px, 3.5cqi, 40px));
+      font-size: var(--va-header-font-size, var(--header-font-size));
       color: var(--va-header-color, var(--primary-text-color));
+    }
+    /* Overlaid on the content the header ignores taps (see the card); its items still take them. */
+    .zone > * {
+      pointer-events: auto;
     }
     .zone {
       display: flex;

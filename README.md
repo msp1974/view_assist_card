@@ -13,6 +13,8 @@ background:
   dim: 20 # darken 0-90 %
 header:
   # show: false hides the header but keeps its elements
+  height: default # small | default | large
+  overlay: false # true: draw the header over the content, which starts at the top
   elements: # drawn in their position's zone, in list order
     - type: weather
       entity: weather.home # optional, defaults to the View Assist device weather entity
@@ -81,6 +83,15 @@ The header is a list of elements, added in the editor's Header tab like widgets.
 `position` (`left`, `center` or `right`; elements in the same zone keep their list order) and a
 `tap_action`, plus its own options. The same element can be added more than once (e.g. two status
 icons).
+
+`height` sets the size of the header's icons and text, and so its height: `small` (about 0.75×),
+`default` or `large` (about 1.4×). Every size scales with the card width between a minimum and a
+maximum, so it suits phones and large wall displays alike. Themes can still override the text size
+with `--va-header-font-size`.
+
+`overlay: true` draws the header over the content instead of above it, so the layout (e.g. a grid
+or a full-page widget) starts at the very top of the screen and uses the whole height. The
+header's empty space lets taps through to the content underneath; its own items stay tappable.
 
 - **Weather**: condition icon and current temperature.
 - **Clock**: time only (no date), with its own 12/24h, seconds and font size options.

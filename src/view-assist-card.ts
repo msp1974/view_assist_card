@@ -153,6 +153,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
         ${
           header
             ? html`<va-card-header
+                class=${header.overlay ? 'overlay' : ''}
                 .hass=${this.hass}
                 .config=${header}
                 .va=${this._va.status}
@@ -268,6 +269,16 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     va-card-header {
       flex: none;
       position: relative;
+    }
+    /*
+     * Overlay: the header is drawn over the content, which then fills the card from the top. The
+     * header's empty space lets taps through to the content below; its items still take them.
+     */
+    va-card-header.overlay {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 1;
+      pointer-events: none;
     }
     .body {
       flex: 1;

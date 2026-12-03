@@ -322,6 +322,25 @@ describe('header editor', () => {
     expect(changed.mock.lastCall![0]).not.toHaveProperty('header');
   });
 
+  it('sets the header size and overlay side by side, leaving defaults out', async () => {
+    const { header, changed } = await headerEditor({ header: { elements: [{ type: 'clock' }] } });
+    const cells = [...header.shadowRoot!.querySelectorAll('.options > ha-form')] as (HTMLElement & {
+      schema: { name: string }[];
+    })[];
+    expect(cells.map((c) => c.schema[0].name)).toEqual(['height', 'overlay']);
+    formChange(cells[0], { height: 'large' });
+    expect(changed.mock.lastCall![0].header).toEqual({
+      elements: [{ type: 'clock' }],
+      height: 'large',
+    });
+    await header.updateComplete;
+    formChange(cells[1], { overlay: true });
+    expect(changed.mock.lastCall![0].header).toMatchObject({ overlay: true });
+    formChange(cells[0], { height: 'default' });
+    formChange(cells[1], { overlay: false });
+    expect(changed.mock.lastCall![0].header).not.toHaveProperty('overlay');
+  });
+
   it('turning back on keeps the elements', async () => {
     const { header, changed } = await headerEditor({
       header: { show: false, elements: [{ type: 'clock' }] },

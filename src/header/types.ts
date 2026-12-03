@@ -76,8 +76,15 @@ export type HeaderElementConfig =
 
 export type HeaderElementType = HeaderElementConfig['type'];
 
+/** Header size: icons and text scale with the card width, from smaller to larger. */
+export const HEADER_HEIGHTS = ['small', 'default', 'large'] as const;
+export type HeaderHeight = (typeof HEADER_HEIGHTS)[number];
+
 export interface HeaderConfig {
   show?: boolean;
+  height?: HeaderHeight;
+  /** Draw the header over the content, which then starts at the top of the card. */
+  overlay?: boolean;
   /** Rendered in their zone (`position`) in list order. */
   elements?: HeaderElementConfig[];
 }
@@ -88,6 +95,8 @@ export type Resolved<C extends HeaderElementConfig> = C & { position: HeaderPosi
 /** Header with every default applied - what the header element receives. */
 export interface ResolvedHeaderConfig {
   elements: Resolved<HeaderElementConfig>[];
+  height: HeaderHeight;
+  overlay: boolean;
 }
 
 export const MAX_TIMERS = 2;

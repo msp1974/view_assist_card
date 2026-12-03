@@ -90,6 +90,8 @@ describe('resolveHeader', () => {
         },
         { type: 'view_assist_icons', position: 'right', show_menu: true },
       ],
+      height: 'default',
+      overlay: false,
     });
   });
 
@@ -107,6 +109,43 @@ describe('resolveHeader', () => {
     expect(resolve({ type: 'clock', font_size: 'huge' })).toThrow(/font_size/);
     expect(resolve({ type: 'status_icon', icon: 'mdi:x' })).toThrow(/attribute/);
     expect(resolve({ type: 'view_assist_icons', position: 'top' })).toThrow(/position/);
+  });
+});
+
+describe('header size and overlay', () => {
+  it('defaults to the default size, not overlaid, and validates both', () => {
+    expect(resolveHeader({ elements: [] })).toEqual({
+      elements: [],
+      height: 'default',
+      overlay: false,
+    });
+    expect(resolveHeader({ height: 'large', overlay: true, elements: [] })).toEqual({
+      elements: [],
+      height: 'large',
+      overlay: true,
+    });
+    expect(() => resolveHeader({ height: 64, elements: [] } as never)).toThrow(
+      /header: height must be one of small, default, large/,
+    );
+    expect(() => resolveHeader({ overlay: 'yes', elements: [] } as never)).toThrow(
+      /header: overlay must be true or false/,
+    );
+  });
+
+  it.each(['small', 'default', 'large'])('sizes the header %s', async (height) => {
+    const { header } = await createCard({ height, elements: [{ type: 'clock' }] });
+    const bar = header.shadowRoot!.querySelector('.header')!;
+    expect(bar.classList.contains(`size-${height}`)).toBe(true);
+  });
+
+  it('sits in the flow by default, so the content starts below it', async () => {
+    const { header } = await createCard({ elements: [{ type: 'clock' }] });
+    expect(header.classList.contains('overlay')).toBe(false);
+  });
+
+  it('overlays the content when set', async () => {
+    const { header } = await createCard({ overlay: true, elements: [{ type: 'clock' }] });
+    expect(header.classList.contains('overlay')).toBe(true);
   });
 });
 

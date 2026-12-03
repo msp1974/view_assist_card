@@ -1,8 +1,13 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { getHeaderElement, headerElementList } from '../header/elements';
-import type { HeaderConfig, HeaderElementConfig } from '../header/types';
-import { localize, scopedLocalize } from '../localize/localize';
+import {
+  HEADER_HEIGHTS,
+  type HeaderConfig,
+  type HeaderElementConfig,
+  type HeaderHeight,
+} from '../header/types';
+import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
@@ -44,7 +49,41 @@ export class HeaderEditor extends LitElement {
         .computeLabel=${() => this._t('fields.show_header')}
         @value-changed=${this._showChanged}
       ></ha-form>
-      ${this._shown ? this._renderElements() : nothing}
+      ${this._shown ? html`${this._renderOptions()} ${this._renderElements()}` : nothing}
+    `;
+  }
+
+  /**
+   * Size and overlay side by side. Our own grid (one ha-form per cell) rather than ha-form's
+   * `grid` type, so the columns get a proper gap and the toggle is centred against the dropdown
+   * instead of sitting at its top edge. It falls back to one column in a narrow editor.
+   */
+  private _renderOptions() {
+    const heightField: HaFormSchema = {
+      name: 'height',
+      selector: {
+        select: {
+          mode: 'dropdown',
+          options: HEADER_HEIGHTS.map((value) => ({ value, label: this._t(`heights.${value}`) })),
+        },
+      },
+    };
+    const cell = (field: HaFormSchema, value: unknown) => html`
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ [field.name]: value }}
+        .schema=${[field]}
+        .computeLabel=${(schema: HaFormSchema) => this._t(`fields.${schema.name}`)}
+        .computeHelper=${(schema: HaFormSchema) =>
+          tryLocalize(this.hass, `editor.header.helpers.${schema.name}`)}
+        @value-changed=${this._optionChanged}
+      ></ha-form>
+    `;
+    return html`
+      <div class="options">
+        ${cell(heightField, this.header?.height ?? 'default')}
+        ${cell({ name: 'overlay', selector: { boolean: {} } }, this.header?.overlay ?? false)}
+      </div>
     `;
   }
 
@@ -118,6 +157,17 @@ export class HeaderEditor extends LitElement {
     return localize(this.hass, `editor.header.${key}`);
   }
 
+  private _optionChanged(
+    ev: CustomEvent<{ value: { height?: HeaderHeight; overlay?: boolean } }>,
+  ): void {
+    ev.stopPropagation();
+    const header: HeaderConfig = { ...this.header, ...ev.detail.value };
+    // Defaults (default size, not overlaid) are left out so the YAML stays minimal.
+    if (!header.height || header.height === 'default') delete header.height;
+    if (!header.overlay) delete header.overlay;
+    this._emit(header);
+  }
+
   private _showChanged(ev: CustomEvent<{ value: { show?: boolean } }>): void {
     ev.stopPropagation();
     if (ev.detail.value.show) {
@@ -154,8 +204,15 @@ export class HeaderEditor extends LitElement {
   static override styles = [
     editorStyles,
     css`
+      .options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 8px 24px;
+        align-items: center;
+        margin-top: 16px;
+      }
       .subsection-title {
-        margin: 16px 0 8px;
+        margin: 24px 0 8px;
         font-weight: var(--ha-font-weight-medium, 500);
       }
       va-card-item-list {

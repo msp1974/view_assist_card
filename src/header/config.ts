@@ -1,5 +1,6 @@
 import { getHeaderElement } from './elements';
 import {
+  HEADER_HEIGHTS,
   HEADER_POSITIONS,
   type HeaderConfig,
   type HeaderElementConfig,
@@ -52,6 +53,12 @@ export function resolveHeader(input: unknown): ResolvedHeaderConfig | undefined 
   if (input === undefined || input === null) return undefined;
   if (!isObject(input)) throw new Error('header must be an object');
   const header = migrateHeader(input) as HeaderConfig;
+  if (header.height !== undefined && !HEADER_HEIGHTS.includes(header.height)) {
+    throw new Error(`header: height must be one of ${HEADER_HEIGHTS.join(', ')}`);
+  }
+  if (header.overlay !== undefined && typeof header.overlay !== 'boolean') {
+    throw new Error('header: overlay must be true or false');
+  }
   if (header.elements !== undefined && !Array.isArray(header.elements)) {
     throw new Error('header.elements must be a list');
   }
@@ -75,5 +82,5 @@ export function resolveHeader(input: unknown): ResolvedHeaderConfig | undefined 
   });
 
   if (header.show === false) return undefined;
-  return { elements };
+  return { elements, height: header.height ?? 'default', overlay: header.overlay ?? false };
 }

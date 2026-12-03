@@ -176,6 +176,10 @@ widgets:
   timers, status_icon, view_assist_icons), each with `position` (`left` | `center` | `right`) and,
   except view_assist_icons (every VA icon has its own action), `tap_action`. Elements render in
   their zone in list order. The grid is `1fr auto 1fr` so the center zone stays centred.
+  `header.height` (`small` | `default` | `large`) picks a `size-*` class with responsive
+  `--va-header-icon-size` / `--header-font-size` clamps (about 0.75× / 1× / 1.4×).
+  `header.overlay` absolutely positions `va-card-header` over `.body` (z-index 1,
+  `pointer-events: none` with items re-enabled), so the body fills the card from the top.
   `resolveHeader()` validates and applies defaults in `setConfig`; `migrateHeader()` (also run by
   `migrateConfig`) turns the old fixed-key header (`weather`/`clock`/`timers`/`status_icons`/
   `view_assist_icons` with `show`) into elements in the old zone order. New element types follow

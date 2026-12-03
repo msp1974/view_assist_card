@@ -65,7 +65,9 @@
         "time_format": "Time format",
         "show_seconds": "Show seconds",
         "font_size": "Font size",
-        "show_menu": "Include menu"
+        "show_menu": "Include menu",
+        "height": "Header size",
+        "overlay": "Overlay the content"
       },
       "helpers": {
         "entity": "Leave empty to use the View Assist device's weather entity.",
@@ -74,12 +76,19 @@
         "state": "Leave both conditions empty to show when the value is on, or the list is not empty. Lists match when they contain the value.",
         "time_format": "Automatic follows the View Assist device setting, then your Home Assistant profile.",
         "font_size": "e.g. 24px, 2rem or 6cqi. Leave empty to match the header.",
-        "show_menu": "Shows the View Assist menu button and, while the menu is open, its items - per the device's menu settings."
+        "show_menu": "Shows the View Assist menu button and, while the menu is open, its items - per the device's menu settings.",
+        "height": "Icons and text, and so the header height. All sizes scale with the screen width.",
+        "overlay": "Draws the header over the content, which then starts at the top of the screen."
       },
       "time_formats": {
         "auto": "Automatic",
         "12": "12 hour",
         "24": "24 hour"
+      },
+      "heights": {
+        "small": "Small",
+        "default": "Default",
+        "large": "Large"
       }
     },
     "background": {
