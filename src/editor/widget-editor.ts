@@ -1,12 +1,14 @@
 import { html, LitElement, nothing } from 'lit';
-import { property } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { stripDefaults } from '../utils/config';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
 import { getWidget, type WidgetConfig } from '../widgets';
+import type { LayoutConfig, LayoutDefinition } from '../layouts';
 import './events';
+import { activeItemTab, renderItemTabs, renderPlacement, type ItemTab } from './placement';
 import { editorStyles } from './styles';
 import { renderSubEditorHeader, subEditorHeaderStyles } from './sub-editor-header';
 
@@ -22,11 +24,19 @@ export class WidgetEditor extends LitElement {
   /** Slots of the active layout; a position picker is shown only when there is a choice. */
   @property({ attribute: false }) public slots: readonly string[] = [];
 
+  /** Active layout (with defaults), for its item placement fields (e.g. grid box and size). */
+  @property({ attribute: false }) public layoutDef?: LayoutDefinition;
+
+  @property({ attribute: false }) public layout?: LayoutConfig;
+
+  @state() private _tab: ItemTab = 'options';
+
   protected override render() {
     const definition = this.config && getWidget(this.config.type);
     if (!this.hass || !definition) return nothing;
 
     const t = scopedLocalize(this.hass, `widgets.${definition.type}`);
+    const tab = activeItemTab(this.layoutDef, this._tab);
     const data = { ...definition.defaults, ...this.config };
     const schema: HaFormSchema[] = [
       ...(this.slots.length > 1
@@ -37,7 +47,16 @@ export class WidgetEditor extends LitElement {
 
     return html`
       ${renderSubEditorHeader(this, this.hass, t('name'), { path: definition.icon })}
+      ${renderItemTabs(this.hass, this.layoutDef, tab, (next) => (this._tab = next))}
+      ${
+        tab === 'position'
+          ? renderPlacement(this.hass, this.layoutDef, this.layout, this.config, (config) =>
+              fireEvent(this, 'widget-config-changed', { config }),
+            )
+          : nothing
+      }
       <ha-form
+        ?hidden=${tab !== 'options'}
         .hass=${this.hass}
         .data=${data}
         .schema=${schema}

@@ -1,5 +1,5 @@
 import { mdiCardOutline } from '@mdi/js';
-import { css, nothing, type PropertyValues } from 'lit';
+import { css, html, nothing, type PropertyValues } from 'lit';
 import { state } from 'lit/decorators.js';
 import type { LovelaceCard, LovelaceCardConfig } from '../types/ha';
 import { createCard } from '../utils/cards';
@@ -85,7 +85,9 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
   }
 
   protected override render() {
-    return this._element ?? nothing;
+    // The wrapper passes a definite height through, so the card fills a grid box like it does a
+    // sections view cell; elsewhere the height is auto and the card keeps its own height.
+    return this._element ? html`<div class="fill">${this._element}</div>` : nothing;
   }
 
   static override styles = [
@@ -93,6 +95,10 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
     css`
       :host {
         width: 100%;
+      }
+      .fill,
+      .fill > * {
+        height: 100%;
       }
     `,
   ];

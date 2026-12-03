@@ -103,6 +103,9 @@
           "contain": "Fit (show whole image)"
         }
       }
+    },
+    "item_tabs": {
+      "options": "Options"
     }
   },
   "layouts": {
@@ -190,6 +193,39 @@
       "helpers": {
         "dashboard": "Leave empty for the dashboard this card is on.",
         "view": "Pick a view, or type its path."
+      }
+    },
+    "grid": {
+      "name": "Grid",
+      "fields": {
+        "columns": "Columns",
+        "rows": "Rows",
+        "gap": "Gap"
+      },
+      "helpers": {
+        "columns": "1 to 4 boxes across.",
+        "rows": "1 to 3 boxes down."
+      },
+      "placement": {
+        "title": "Position in grid",
+        "automatic": "Automatic (next free box)",
+        "box_label": "Row {row}, column {column}",
+        "fields": {
+          "box": "Box",
+          "column_span": "Columns to fill",
+          "row_span": "Rows to fill",
+          "align": "Vertical alignment"
+        },
+        "helpers": {
+          "box": "The top-left box this item starts in.",
+          "align": "Fill stretches the item to the box's height; the others keep its own height."
+        },
+        "align_options": {
+          "stretch": "Fill the box",
+          "start": "Top",
+          "center": "Middle",
+          "end": "Bottom"
+        }
       }
     }
   },

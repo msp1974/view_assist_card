@@ -2,6 +2,7 @@ import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { classMap } from 'lit/directives/class-map.js';
 import { property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { styleMap } from 'lit/directives/style-map.js';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import {
   CARD_DESCRIPTION,
@@ -90,16 +91,16 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     }
 
     const layout = normalizeLayout(config.layout);
+    const layoutDef = getLayout(layout.type);
     const widgets = (config.widgets ?? []).map((widget, index) => {
       if (!widget || typeof widget !== 'object' || typeof widget.type !== 'string') {
         throw new Error(`Widget ${index + 1} must have a type`);
       }
       const definition = getWidget(widget.type);
       definition?.validate?.(widget);
+      layoutDef?.placement?.validate(widget.placement, `Widget ${index + 1} (${widget.type})`);
       return definition ? { ...definition.defaults, ...widget } : widget;
     });
-
-    const layoutDef = getLayout(layout.type);
     this._config = {
       background: resolveBackground(config.background),
       header: resolveHeader(config.header),
@@ -184,24 +185,27 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
         ${repeat(
           widgets,
           (_widget, index) => index,
-          (widget) => this._renderWidget(widget, layoutDef),
+          (widget) => this._renderWidget(widget, layoutDef, layout),
         )}
       </${tag}>
     `;
   }
 
-  private _renderWidget(widget: WidgetConfig, layoutDef: LayoutDefinition) {
+  private _renderWidget(widget: WidgetConfig, layoutDef: LayoutDefinition, layout: LayoutConfig) {
     const slot =
       widget.slot && layoutDef.slots.includes(widget.slot) ? widget.slot : layoutDef.slots[0];
+    // Layouts that position items (grid) style each item; others leave it alone.
+    const position = layoutDef.placement?.style(widget.placement, layout) ?? {};
     const definition = getWidget(widget.type);
     if (!definition) {
-      return this._renderWarning('card.unknown_widget', widget.type, slot);
+      return this._renderWarning('card.unknown_widget', widget.type, slot, position);
     }
     // Tags come from our own registry, never from user config, so unsafeStatic is safe here.
     const tag = unsafeStatic(definition.element);
     return staticHtml`
       <${tag}
         slot=${slot}
+        style=${styleMap(position)}
         .hass=${this.hass}
         .va=${this._va.status}
         .preview=${this.preview}
@@ -210,9 +214,14 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     `;
   }
 
-  private _renderWarning(key: string, type: string, slot?: string) {
+  private _renderWarning(
+    key: string,
+    type: string,
+    slot?: string,
+    position: Record<string, string> = {},
+  ) {
     return html`
-      <ha-alert alert-type="warning" slot=${slot ?? nothing}>
+      <ha-alert alert-type="warning" slot=${slot ?? nothing} style=${styleMap(position)}>
         ${localize(this.hass, key, { type })}
       </ha-alert>
     `;

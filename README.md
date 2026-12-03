@@ -119,9 +119,35 @@ own card picker and card editor (visual or code).
 | Type      | Slots  | Description                                                                                                           |
 | --------- | ------ | --------------------------------------------------------------------------------------------------------------------- |
 | `stack`   | `main` | Widgets in a single column/row                                                                                        |
+| `grid`    | `main` | A 1×1 to 4×3 grid of equal boxes; each widget or card picks its box and how many columns and rows it fills            |
 | `weather` | `main` | Full-page weather: current conditions + N-day forecast (widgets sit beside the current conditions)                    |
 | `timers`  | `main` | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons (widgets sit above) |
 | `view`    | `main` | An existing dashboard view shown inside the card (widgets sit above)                                                  |
+
+Grid layout options:
+
+```yaml
+layout:
+  type: grid
+  columns: 2 # 1-4
+  rows: 2 # 1-3
+  gap: 8 # px between boxes
+widgets:
+  - type: clock
+    placement: { row: 1, column: 1, column_span: 2 } # top row, both columns
+  - type: card
+    card: { type: weather-forecast, entity: weather.home }
+    placement: { row: 2, column: 2, align: center } # align: stretch (default), start, center, end
+  - type: card # no placement: fills the next free box
+    card: { type: tile, entity: light.kitchen }
+```
+
+The grid fills the card, with equal boxes. In the editor, each widget and card has two tabs: **Options** and **Position in
+grid**, which sets the box it starts in (top-left), and how many columns and rows it fills, limited to
+what fits from that box, plus its **vertical alignment**: fill the box (default), or sit at the
+top, middle or bottom of it at its own height. Items left on **Automatic** fill the free boxes in
+order. Embedded cards
+stretch to fill their boxes. If the grid is made smaller later, items are kept inside it.
 
 Weather layout options:
 

@@ -50,7 +50,7 @@ src/
     index.ts                  Layout registry, normalizeLayout(), DEFAULT_LAYOUT
     types.ts                  LayoutConfig, LayoutDefinition
     base-layout.ts            VALayout base element + defineLayout()
-    <name>.ts                 One file per layout (stack.ts, weather.ts, timers.ts, view.ts)
+    <name>.ts                 One file per layout (stack, grid, weather, timers, view)
   widgets/
     index.ts                  Widget registry
     types.ts                  WidgetConfig, WidgetDefinition
@@ -132,6 +132,12 @@ widgets:
   layout inside another showing the same view renders a warning instead (nesting check).
 - Layout definitions can take `hass` in `schema()` and provide `loadEditorData()` for options
   listed from HA (the editor awaits it and re-renders).
+- **Item placement** (grid layout): a layout can define `placement` (`LayoutPlacement` in
+  `layouts/types.ts`): `validate` (called from `setConfig`), `style` (the card applies it to each
+  item element; slotted items are the layout container's grid items because `<slot>` is
+  `display: contents`) and `schema`/`toForm`/`fromForm` for the item editors, which render it with
+  `editor/placement.ts`. Items keep it in `placement`; other layouts ignore it. Strings live in
+  `layouts.<type>.placement.*`.
 - **Weather data**: forecasts come only from `weather/subscribe_forecast` (HA 2024.3+), never
   the removed `forecast` attribute. Pick the type from `supported_features` (daily → twice_daily →
   hourly) and normalise with `toForecastDays()` (`utils/weather.ts`). The optional hourly strip
@@ -343,7 +349,10 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
 - The main editor is tabbed: **Header** (header options + status icons), **Layout** (layout
   options + widgets, since widgets are placed into the layout) and **Background**. Layout is the default tab. New
   top-level areas get their own tab, and options go in the tab they configure. Sub-editors replace
-  the tabbed view, and the selected tab is kept so "back" returns to it.
+  the tabbed view, and the selected tab is kept so "back" returns to it. Widget and card sub-editors
+  have **Options** / **Position** tabs (`renderItemTabs` in `editor/placement.ts`) only while the
+  layout places items; otherwise just the options. Inactive tab content that holds state (HA's card
+  editor) is kept mounted and `hidden` (editor styles force `[hidden]` to `display: none`).
 - Tabs use our own `va-card-editor-tabs` (WAI-ARIA tabs pattern, HA theme variables), not HA's tab
   element, whose implementation has changed between releases.
 

@@ -6,6 +6,11 @@ export interface WidgetConfig {
   type: string;
   /** Layout slot to render in. Falls back to the layout's first slot. */
   slot?: string;
+  /**
+   * Where the item sits in layouts that position items (e.g. grid: box and size). The shape is
+   * defined by the layout's `placement`; other layouts ignore it.
+   */
+  placement?: Record<string, unknown>;
   [key: string]: unknown;
 }
 

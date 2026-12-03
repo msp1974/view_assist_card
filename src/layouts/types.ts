@@ -14,6 +14,24 @@ export interface LayoutConfig {
  * Methods (not arrow properties) are used deliberately so definitions with narrower config types
  * can live in the shared registry.
  */
+/**
+ * Per-item positioning for layouts that place items themselves (e.g. grid). The card applies
+ * `style()` to each item element (slotted items are direct children of the layout's container,
+ * since `<slot>` is `display: contents`), so the layout still never knows which widgets it holds.
+ */
+export interface LayoutPlacement<C extends LayoutConfig = LayoutConfig> {
+  /** Throw with a clear message for an invalid `placement` (called from `setConfig`). */
+  validate(placement: unknown, item: string): void;
+  /** Inline styles for an item; undefined/empty placement = automatic. */
+  style(placement: Record<string, unknown> | undefined, layout: C): Record<string, string>;
+  /** Item editor fields (form data from `toForm`; labels from `layouts.<type>.placement.*`). */
+  schema(t: Translate, layout: C, form: Record<string, unknown>): readonly HaFormSchema[];
+  /** Stored placement -> form data. */
+  toForm(placement: Record<string, unknown> | undefined, layout: C): Record<string, unknown>;
+  /** Form data -> stored placement; undefined removes it (automatic placement). */
+  fromForm(form: Record<string, unknown>, layout: C): Record<string, unknown> | undefined;
+}
+
 export interface LayoutDefinition<C extends LayoutConfig = LayoutConfig> {
   type: C['type'];
   /** Custom element tag that renders the layout. */
@@ -36,4 +54,6 @@ export interface LayoutDefinition<C extends LayoutConfig = LayoutConfig> {
    * layout config changes and re-renders once it resolves; `schema` reads the loaded data.
    */
   loadEditorData?(hass: HomeAssistant, config: C): Promise<unknown>;
+  /** Optional: lets items choose where they sit (see LayoutPlacement). */
+  placement?: LayoutPlacement<C>;
 }

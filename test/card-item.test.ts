@@ -277,6 +277,7 @@ describe('card item editor', () => {
   });
 
   it('sets transparency from the slider, omitting it when solid', async () => {
+    // (single-slot stack layout: no tabs, just the options)
     const { editor, changed } = await createEditor({
       widgets: [{ type: 'card', card: { type: 'markdown' } }],
     });
@@ -297,6 +298,42 @@ describe('card item editor', () => {
     expect(changed.mock.lastCall![0].widgets).toEqual([
       { type: 'card', card: { type: 'markdown' } },
     ]);
+  });
+
+  it('places the card in a grid box', async () => {
+    const { editor, changed } = await createEditor({
+      layout: { type: 'grid', columns: 2, rows: 2 },
+      widgets: [{ type: 'card', card: { type: 'markdown' }, transparency: 20 }],
+    });
+    const itemEditor = await openItem(editor);
+    const bar = shadow(itemEditor, 'va-card-editor-tabs') as Updatable;
+    await bar.updateComplete;
+    // Options tab first: the card's options and HA's card editor.
+    expect(shadow(itemEditor, '.options').hasAttribute('hidden')).toBe(false);
+    (shadow(bar, '#tab-position') as HTMLElement).click();
+    await itemEditor.updateComplete;
+    // HA's card editor stays mounted (hidden) so it keeps its state.
+    expect(shadow(itemEditor, '.options').hasAttribute('hidden')).toBe(true);
+    expect(shadow(itemEditor, '.options hui-card-element-editor')).toBeTruthy();
+    const position = [...itemEditor.shadowRoot!.children].find((el) => el.localName === 'ha-form')!;
+    position.dispatchEvent(
+      new CustomEvent('value-changed', {
+        detail: { value: { box: '1:1', column_span: 1, row_span: 2 } },
+      }),
+    );
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      {
+        type: 'card',
+        card: { type: 'markdown' },
+        transparency: 20,
+        placement: { row: 1, column: 1, row_span: 2 },
+      },
+    ]);
+  });
+
+  it('fills a grid box with the embedded card', async () => {
+    const { item } = await createCard([{ type: 'card', card: { type: 'markdown' } }]);
+    expect(embedded(item).parentElement!.classList.contains('fill')).toBe(true);
   });
 
   it('shows the card type in the list', async () => {

@@ -5,6 +5,13 @@ export const editorStyles = css`
   :host {
     display: block;
   }
+  /* Elements like ha-form set their own display, which would override the hidden attribute. */
+  [hidden] {
+    display: none !important;
+  }
+  va-card-editor-tabs + * {
+    margin-top: 16px;
+  }
   .section-title {
     margin: 24px 0 8px;
     font-size: var(--ha-font-size-l, 16px);

@@ -7,7 +7,9 @@ import { stripEmpty } from '../utils/config';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
 import { cardTypeName, cardWidget, MAX_TRANSPARENCY, type CardWidgetConfig } from '../widgets/card';
+import type { LayoutConfig, LayoutDefinition } from '../layouts';
 import './events';
+import { activeItemTab, renderItemTabs, renderPlacement, type ItemTab } from './placement';
 import { editorStyles } from './styles';
 import { renderSubEditorHeader, subEditorHeaderStyles } from './sub-editor-header';
 
@@ -41,6 +43,13 @@ export class CardItemEditor extends LitElement {
   /** Slots of the active layout; a position picker is shown only when there is a choice. */
   @property({ attribute: false }) public slots: readonly string[] = [];
 
+  /** Active layout (with defaults), for its item placement fields (e.g. grid box and size). */
+  @property({ attribute: false }) public layoutDef?: LayoutDefinition;
+
+  @property({ attribute: false }) public layout?: LayoutConfig;
+
+  @state() private _tab: ItemTab = 'options';
+
   @state() private _guiMode = true;
 
   @state() private _guiModeAvailable = true;
@@ -68,9 +77,25 @@ export class CardItemEditor extends LitElement {
     if (!this.hass || !this.config) return nothing;
     const card = this.config.card;
     const title = card ? `${this._t('name')}: ${cardTypeName(card)}` : this._t('choose');
+    const tab = activeItemTab(this.layoutDef, this._tab);
 
     return html`
       ${renderSubEditorHeader(this, this.hass, title, { path: cardWidget.icon })}
+      ${renderItemTabs(this.hass, this.layoutDef, tab, (next) => (this._tab = next))}
+      ${
+        tab === 'position'
+          ? renderPlacement(this.hass, this.layoutDef, this.layout, this.config, (config) =>
+              this._emit(config),
+            )
+          : nothing
+      }
+      <!-- Kept mounted while on the position tab so HA's card editor keeps its state. -->
+      <div class="options" ?hidden=${tab !== 'options'}>${this._renderOptionsTab(card)}</div>
+    `;
+  }
+
+  private _renderOptionsTab(card: LovelaceCardConfig | undefined) {
+    return html`
       ${this._renderOptions()}
       ${
         !this._ready

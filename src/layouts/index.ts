@@ -3,6 +3,7 @@
  * `defineLayout()`, add it to LAYOUT_LIST below, and add its strings under `layouts.<name>` in the
  * language files.
  */
+import { gridLayout } from './grid';
 import { stackLayout } from './stack';
 import { timersLayout } from './timers';
 import { viewLayout } from './view';
@@ -13,6 +14,7 @@ export type { LayoutConfig, LayoutDefinition } from './types';
 
 const LAYOUT_LIST: readonly LayoutDefinition[] = [
   stackLayout,
+  gridLayout,
   weatherLayout,
   timersLayout,
   viewLayout,

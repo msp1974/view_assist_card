@@ -88,13 +88,17 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     if (editing.kind === 'widget') {
       const widget = this._widgets[editing.index];
       if (!widget) return undefined;
-      const slots = getLayout(this._layout.type)?.slots ?? [];
+      const layoutDef = getLayout(this._layout.type);
+      const slots = layoutDef?.slots ?? [];
+      const layout = layoutDef ? { ...layoutDef.defaults, ...this._layout } : this._layout;
       const changed = (ev: CustomEvent<{ config: WidgetConfig }>) =>
         this._updateWidget(editing.index, ev.detail.config);
       if (isCardItem(widget)) {
         return html`
           <va-card-card-item-editor
             .hass=${this.hass}
+            .layoutDef=${layoutDef}
+            .layout=${layout}
             .lovelace=${this.lovelace}
             .config=${widget}
             .slots=${slots}
@@ -106,6 +110,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       return html`
         <va-card-widget-editor
           .hass=${this.hass}
+          .layoutDef=${layoutDef}
+          .layout=${layout}
           .config=${widget}
           .slots=${slots}
           @widget-config-changed=${changed}
