@@ -226,7 +226,7 @@
     },
     "weather": {
       "name": "Weather",
-      "no_entity": "Choose a weather entity, or set one on the View Assist device.",
+      "no_entity": "No weather entity: set one on the View Assist device (default weather entity).",
       "entity_not_found": "Weather entity not available: {entity}",
       "feels_like": "Feels like",
       "humidity": "Humidity",
@@ -234,7 +234,6 @@
       "high": "H",
       "low": "L",
       "fields": {
-        "entity": "Weather entity",
         "layout": "Layout",
         "days": "Forecast days",
         "show_details": "Show details",
@@ -244,7 +243,6 @@
         "transparency": "Transparency"
       },
       "helpers": {
-        "entity": "Leave empty to use the View Assist device's weather entity.",
         "layout": "Full page: the forecast days in a row under the current weather. Panel: the current weather on top with the days listed below it.",
         "show_details": "Feels like, humidity and wind.",
         "show_hourly": "Shown to the right of the current weather, if the weather entity provides hourly data.",
@@ -256,8 +254,7 @@
           "full": "Full page",
           "panel": "Panel"
         }
-      },
-      "device_entity": "View Assist weather entity"
+      }
     },
     "timers": {
       "name": "Timers",

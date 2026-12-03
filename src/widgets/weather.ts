@@ -56,8 +56,6 @@ export type WeatherLayout = (typeof WEATHER_LAYOUTS)[number];
 export interface WeatherWidgetConfig extends WidgetConfig {
   type: 'weather';
   layout?: WeatherLayout;
-  /** Weather entity; defaults to the View Assist device's weather entity. */
-  entity?: string;
   /** Number of forecast days (including today). */
   days?: number;
   /** Feels like / humidity / wind line. */
@@ -99,8 +97,9 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
     return this.config?.layout === 'panel' ? 'panel' : 'full';
   }
 
+  /** Always the View Assist device's weather entity (`config.default.weather_entity`). */
   private get _entityId(): string | undefined {
-    return this.config?.entity || this.va?.config?.default?.weather_entity || undefined;
+    return this.va?.config?.default?.weather_entity || undefined;
   }
 
   protected override get entities(): readonly string[] {
@@ -899,10 +898,7 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       transparency: 0,
     },
     stub: { type: 'weather' },
-    describe: (t, config) =>
-      [config.entity || t('device_entity'), t(`options.layout.${config.layout ?? 'full'}`)].join(
-        ' · ',
-      ),
+    describe: (t, config) => t(`options.layout.${config.layout ?? 'full'}`),
     validate(config) {
       if (config.layout !== undefined && !WEATHER_LAYOUTS.includes(config.layout)) {
         throw new Error(`weather: layout must be one of ${WEATHER_LAYOUTS.join(', ')}`);
@@ -911,6 +907,8 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
     },
     normalize(config) {
       const next = { ...config };
+      // The entity option was removed (the device's weather entity is always used).
+      delete next.entity;
       if (next.layout === 'panel') {
         delete next.show_hourly;
         delete next.hours;
@@ -919,7 +917,6 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       return next;
     },
     schema: (t, config) => [
-      { name: 'entity', selector: { entity: { filter: { domain: 'weather' } } } },
       {
         name: 'layout',
         selector: {

@@ -227,8 +227,7 @@ instead with `--va-card-panel-height`.
 
 ```yaml
 widgets:
-  - type: weather
-    entity: weather.home # optional, defaults to the View Assist device weather entity
+  - type: weather # shows the View Assist device's weather entity
     layout: full # full | panel
     days: 5 # 3-7, starting tomorrow (today is shown with the current weather)
     show_details: true # feels like, humidity, wind
@@ -237,6 +236,11 @@ widgets:
     show_background: false # the theme's card background behind the weather
     transparency: 0 # 0-100, how see-through that background is
 ```
+
+The widget always shows the View Assist device's weather entity (its `default.weather_entity`
+setting), so each device shows its own weather. Off-device (e.g. a desktop browser) it shows a
+message instead. Older configs with an `entity` option keep working; the option is ignored and
+removed on the next edit.
 
 Layouts:
 

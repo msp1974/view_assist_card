@@ -163,7 +163,10 @@ widgets:
   the removed `forecast` attribute. Pick the type from `supported_features` (daily → twice_daily →
   hourly) and normalise with `toForecastDays()` (`utils/weather.ts`). The optional hourly strip
   is a second `hourly` subscription, shared with the day forecast when hourly is the only type. Condition icons and colours
-  live there too, and the weather entity defaults to the VA device's `weather_entity`.
+  live there too, and the weather entity defaults to the VA device's `weather_entity`. The
+  weather widget has no entity option: it always uses `config.default.weather_entity` (an old
+  `entity` key is ignored and dropped by `normalize()`); the header weather element keeps its
+  optional `entity`.
 - **Widget** = a definition (`WidgetDefinition`) + an element extending `VAWidget`. It receives
   `hass` + `config` (defaults applied) and is self-contained: own styles, timers, formatting.
   `VAWidget.shouldUpdate` skips `hass` updates unless an entity from the widget's `entities` getter
