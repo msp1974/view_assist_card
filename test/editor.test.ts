@@ -166,81 +166,179 @@ describe('header editor', () => {
     return { ...result, header };
   }
 
-  it('turns the header on with defaults only', async () => {
-    const { header, changed } = await headerEditor({});
-    formChange(shadow(header, 'ha-form'), { show: true, weather: {}, timers: {} });
-    expect(changed.mock.lastCall![0].header).toEqual({});
-  });
-
-  it('writes only non-default weather/timer options', async () => {
-    const { header, changed } = await headerEditor({ header: {} });
-    formChange(shadow(header, 'ha-form'), {
-      show: true,
-      weather: { show: true, position: 'right', tap_action: { action: 'more-info' } },
-      timers: { show: true, position: 'center', count: 1, show_name: false },
-    });
-    expect(changed.mock.lastCall![0].header).toEqual({
-      weather: { position: 'right' },
-      timers: { count: 1 },
-    });
-  });
-
-  it('writes header clock options without defaults', async () => {
-    const { header, changed } = await headerEditor({ header: {} });
-    formChange(shadow(header, 'ha-form'), {
-      show: true,
-      weather: {},
-      clock: { show: true, position: 'center', time_format: '24', show_seconds: false },
-      timers: {},
-    });
-    expect(changed.mock.lastCall![0].header).toEqual({ clock: { show: true, time_format: '24' } });
-  });
-
-  it('writes View Assist status icon options without defaults', async () => {
-    const { header, changed } = await headerEditor({ header: {} });
-    formChange(shadow(header, 'ha-form'), {
-      show: true,
-      weather: {},
-      clock: {},
-      timers: {},
-      view_assist_icons: { show: true, position: 'right', show_menu: false },
-    });
-    expect(changed.mock.lastCall![0].header).toEqual({
-      view_assist_icons: { show: true, show_menu: false },
-    });
-  });
-
-  it('hiding keeps settings, or removes an empty header', async () => {
-    let { header, changed } = await headerEditor({ header: { timers: { count: 1 } } });
-    formChange(shadow(header, 'ha-form'), { show: false, weather: {}, timers: {} });
-    expect(changed.mock.lastCall![0].header).toEqual({ timers: { count: 1 }, show: false });
-
-    document.body.innerHTML = '';
-    ({ header, changed } = await headerEditor({ header: {} }));
-    formChange(shadow(header, 'ha-form'), { show: false, weather: {}, timers: {} });
-    expect(changed.mock.lastCall![0]).not.toHaveProperty('header');
-  });
-
-  it('adds a status icon and edits it in the sub-editor', async () => {
-    const { editor, header, changed } = await headerEditor({ header: {} });
-    (shadow(header, 'ha-button') as HTMLElement).click();
-    expect(changed.mock.lastCall![0].header.status_icons).toEqual([
-      { icon: 'mdi:microphone-off', attribute: 'muted' },
-    ]);
-
+  const elementEditor = async (editor: ViewAssistCardEditor) => {
     await editor.updateComplete;
-    const iconEditor = shadow(editor, 'va-card-status-icon-editor') as ViewAssistCardEditor;
-    expect(iconEditor).toBeTruthy();
-    await iconEditor.updateComplete;
-    formChange(shadow(iconEditor, 'ha-form'), {
+    const sub = shadow(editor, 'va-card-header-element-editor') as ViewAssistCardEditor;
+    await sub.updateComplete;
+    return sub;
+  };
+
+  it('turns the header on with weather and timers', async () => {
+    const { header, changed } = await headerEditor({});
+    expect(header.shadowRoot!.querySelector('va-card-item-list')).toBeNull();
+    formChange(shadow(header, 'ha-form'), { show: true });
+    expect(changed.mock.lastCall![0].header).toEqual({
+      elements: [{ type: 'weather' }, { type: 'timers' }],
+    });
+  });
+
+  it('lists the elements with their type and position', async () => {
+    const { header } = await headerEditor({
+      header: {
+        elements: [
+          { type: 'clock', time_format: '24' },
+          { type: 'weather', entity: 'weather.home', position: 'right' },
+          { type: 'status_icon', icon: 'mdi:bell', attribute: 'mode', state: 'night' },
+        ],
+      },
+    });
+    const list = shadow(header, 'va-card-item-list') as HTMLElement & {
+      items: { name: string; description: string; icon?: string }[];
+    };
+    expect(list.items).toEqual([
+      expect.objectContaining({ name: 'Clock', description: '24 hour · Middle' }),
+      expect.objectContaining({ name: 'Weather', description: 'weather.home · Right' }),
+      expect.objectContaining({
+        name: 'Status icon',
+        description: 'mode = night · Right',
+        icon: 'mdi:bell',
+      }),
+    ]);
+  });
+
+  it('adds an element from the dropdown and opens it', async () => {
+    const { editor, header, changed } = await headerEditor({
+      header: { elements: [{ type: 'weather' }] },
+    });
+    const add = shadow(header, 'ha-form.add') as HTMLElement & {
+      schema: { selector: { select: { options: { value: string }[] } } }[];
+    };
+    expect(add.schema[0].selector.select.options.map((o) => o.value)).toEqual([
+      'weather',
+      'clock',
+      'timers',
+      'status_icon',
+      'view_assist_icons',
+    ]);
+    formChange(add, { type: 'clock' });
+    expect(changed.mock.lastCall![0].header).toEqual({
+      elements: [{ type: 'weather' }, { type: 'clock' }],
+    });
+    expect(await elementEditor(editor)).toBeTruthy();
+  });
+
+  it('reorders and removes elements', async () => {
+    const { header, changed } = await headerEditor({
+      header: { elements: [{ type: 'weather' }, { type: 'clock' }] },
+    });
+    const list = shadow(header, 'va-card-item-list');
+    list.dispatchEvent(new CustomEvent('item-moved', { detail: { from: 1, to: 0 } }));
+    expect(changed.mock.lastCall![0].header.elements).toEqual([
+      { type: 'clock' },
+      { type: 'weather' },
+    ]);
+    list.dispatchEvent(new CustomEvent('item-removed', { detail: { index: 0 } }));
+    expect(changed.mock.lastCall![0].header.elements).toEqual([{ type: 'clock' }]);
+  });
+
+  it('edits an element with its own options, position and tap action, without defaults', async () => {
+    const { editor, header, changed } = await headerEditor({
+      header: { elements: [{ type: 'clock' }] },
+    });
+    shadow(header, 'va-card-item-list').dispatchEvent(
+      new CustomEvent('item-edit', { detail: { index: 0 } }),
+    );
+    const sub = await elementEditor(editor);
+    const form = shadow(sub, 'ha-form') as HTMLElement & { schema: { name: string }[] };
+    expect(JSON.stringify(form.schema)).toContain('"time_format"');
+    expect(form.schema.map((f) => f.name).slice(-2)).toEqual(['position', 'tap_action']);
+    formChange(form, {
+      type: 'clock',
+      position: 'center', // default
+      time_format: '24',
+      show_seconds: false, // default
+      tap_action: { action: 'navigate', navigation_path: '/view-assist/clock' },
+    });
+    expect(changed.mock.lastCall![0].header.elements).toEqual([
+      {
+        type: 'clock',
+        time_format: '24',
+        tap_action: { action: 'navigate', navigation_path: '/view-assist/clock' },
+      },
+    ]);
+  });
+
+  it('gives View Assist status icons no tap action (each icon has its own)', async () => {
+    const { editor, header } = await headerEditor({
+      header: { elements: [{ type: 'view_assist_icons' }] },
+    });
+    shadow(header, 'va-card-item-list').dispatchEvent(
+      new CustomEvent('item-edit', { detail: { index: 0 } }),
+    );
+    const form = shadow(await elementEditor(editor), 'ha-form') as HTMLElement & {
+      schema: { name: string }[];
+    };
+    expect(form.schema.map((f) => f.name)).toEqual(['show_menu', 'position']);
+  });
+
+  it('edits a status icon', async () => {
+    const { editor, header, changed } = await headerEditor({
+      header: { elements: [{ type: 'weather' }] },
+    });
+    formChange(shadow(header, 'ha-form.add'), { type: 'status_icon' });
+    expect(changed.mock.lastCall![0].header.elements[1]).toEqual({
+      type: 'status_icon',
+      icon: 'mdi:microphone-off',
+      attribute: 'muted',
+    });
+    formChange(shadow(await elementEditor(editor), 'ha-form'), {
+      type: 'status_icon',
       icon: 'mdi:minus-circle',
       attribute: 'do_not_disturb',
       position: 'right', // default
       tap_action: { action: 'none' }, // default
       state: '',
     });
-    expect(changed.mock.lastCall![0].header.status_icons).toEqual([
-      { icon: 'mdi:minus-circle', attribute: 'do_not_disturb' },
+    expect(changed.mock.lastCall![0].header.elements[1]).toEqual({
+      type: 'status_icon',
+      icon: 'mdi:minus-circle',
+      attribute: 'do_not_disturb',
+    });
+  });
+
+  it('hiding keeps the elements, or removes an empty header', async () => {
+    let { header, changed } = await headerEditor({
+      header: { elements: [{ type: 'timers', count: 1 }] },
+    });
+    formChange(shadow(header, 'ha-form'), { show: false });
+    expect(changed.mock.lastCall![0].header).toEqual({
+      elements: [{ type: 'timers', count: 1 }],
+      show: false,
+    });
+
+    document.body.innerHTML = '';
+    ({ header, changed } = await headerEditor({ header: { elements: [] } }));
+    formChange(shadow(header, 'ha-form'), { show: false });
+    expect(changed.mock.lastCall![0]).not.toHaveProperty('header');
+  });
+
+  it('turning back on keeps the elements', async () => {
+    const { header, changed } = await headerEditor({
+      header: { show: false, elements: [{ type: 'clock' }] },
+    });
+    formChange(shadow(header, 'ha-form'), { show: true });
+    expect(changed.mock.lastCall![0].header).toEqual({ elements: [{ type: 'clock' }] });
+  });
+
+  it('opens an old header in the new form', async () => {
+    const { header } = await headerEditor({ header: { clock: { show: true } } } as never);
+    const list = shadow(header, 'va-card-item-list') as HTMLElement & {
+      items: { name: string }[];
+    };
+    expect(list.items.map((i) => i.name)).toEqual([
+      'Weather',
+      'Clock',
+      'Timers, alarms & reminders',
     ]);
   });
 });
@@ -280,14 +378,14 @@ describe('editor tabs', () => {
 
   it('returns to the same tab after closing a sub-editor', async () => {
     const { editor } = await createEditor({
-      header: { status_icons: [{ icon: 'mdi:x', attribute: 'muted' }] },
+      header: { elements: [{ type: 'status_icon', icon: 'mdi:x', attribute: 'muted' }] },
     });
     await selectTab(editor, 'header');
     shadow(editor, 'va-card-header-editor').dispatchEvent(
-      new CustomEvent('edit-status-icon', { detail: { index: 0 } }),
+      new CustomEvent('edit-header-element', { detail: { index: 0 } }),
     );
     await editor.updateComplete;
-    const sub = shadow(editor, 'va-card-status-icon-editor');
+    const sub = shadow(editor, 'va-card-header-element-editor');
     expect(sub).toBeTruthy();
     expect(editor.shadowRoot!.querySelector('va-card-editor-tabs')).toBeNull();
 

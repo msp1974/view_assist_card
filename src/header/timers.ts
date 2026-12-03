@@ -14,7 +14,7 @@ import {
   upcomingTimers,
 } from '../viewassist/timers';
 import type { VATimer } from '../viewassist/types';
-import type { ResolvedHeaderConfig } from './types';
+import type { HeaderTimersConfig, Resolved } from './types';
 
 const DAY_MS = 86_400_000;
 
@@ -22,7 +22,7 @@ const DAY_MS = 86_400_000;
 export class HeaderTimers extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
-  @property({ attribute: false }) public config!: ResolvedHeaderConfig['timers'];
+  @property({ attribute: false }) public config!: Resolved<HeaderTimersConfig>;
 
   @property({ attribute: false }) public timers?: VATimer[] | null;
 

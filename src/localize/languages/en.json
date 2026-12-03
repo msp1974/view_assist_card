@@ -33,14 +33,17 @@
     "back": "Back",
     "slot": "Position",
     "header": {
-      "weather": "Weather",
-      "clock": "Clock",
-      "timers": "Timers, alarms & reminders",
-      "view_assist_icons": "View Assist status icons",
-      "status_icons": "Custom status icons",
-      "status_icon": "Status icon",
-      "no_status_icons": "No status icons.",
-      "add_status_icon": "Add status icon",
+      "elements": "Elements",
+      "no_elements": "No header elements.",
+      "add_element": "Add element",
+      "element_types": {
+        "weather": "Weather",
+        "clock": "Clock",
+        "timers": "Timers, alarms & reminders",
+        "status_icon": "Status icon",
+        "view_assist_icons": "View Assist status icons"
+      },
+      "device_weather_entity": "View Assist weather entity",
       "positions": {
         "left": "Left",
         "center": "Middle",
@@ -48,7 +51,6 @@
       },
       "fields": {
         "show_header": "Show header",
-        "show": "Show",
         "entity": "Weather entity",
         "position": "Position",
         "tap_action": "Tap action",

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveHeader } from '../src/header/config';
+import { migrateHeader, resolveHeader } from '../src/header/config';
+import { migrateConfig } from '../src/migrate';
 import { isStatusIconVisible } from '../src/header/status-icons';
 import '../src/view-assist-card';
 import type { ViewAssistCard } from '../src/view-assist-card';
@@ -55,26 +56,98 @@ afterEach(() => {
 describe('resolveHeader', () => {
   it('is off unless configured, and honours show: false', () => {
     expect(resolveHeader(undefined)).toBeUndefined();
-    expect(resolveHeader({ show: false })).toBeUndefined();
+    expect(resolveHeader({ show: false, elements: [{ type: 'clock' }] })).toBeUndefined();
   });
 
-  it('applies defaults', () => {
-    expect(resolveHeader({})).toMatchObject({
-      weather: { show: true, position: 'left' },
-      clock: { show: false, position: 'center', time_format: 'auto', show_seconds: false },
-      timers: { show: true, position: 'center', count: 2 },
-      status_icons: [],
+  it('applies each element type its defaults, keeping list order', () => {
+    expect(
+      resolveHeader({
+        elements: [
+          { type: 'timers' },
+          { type: 'clock' },
+          { type: 'weather', position: 'right' },
+          { type: 'status_icon', icon: 'mdi:x', attribute: 'muted' },
+          { type: 'view_assist_icons' },
+        ],
+      }),
+    ).toEqual({
+      elements: [
+        { type: 'timers', position: 'center', count: 2, show_name: false },
+        {
+          type: 'clock',
+          position: 'center',
+          time_format: 'auto',
+          show_seconds: false,
+          tap_action: { action: 'none' },
+        },
+        { type: 'weather', position: 'right', tap_action: { action: 'more-info' } },
+        {
+          type: 'status_icon',
+          icon: 'mdi:x',
+          attribute: 'muted',
+          position: 'right',
+          tap_action: { action: 'none' },
+        },
+        { type: 'view_assist_icons', position: 'right', show_menu: true },
+      ],
     });
   });
 
   it('validates', () => {
-    expect(() => resolveHeader({ weather: { position: 'top' } })).toThrow(/position/);
-    expect(() => resolveHeader({ timers: { count: 3 } })).toThrow(/count/);
-    expect(() => resolveHeader({ clock: { position: 'top' } })).toThrow(/position/);
-    expect(() => resolveHeader({ clock: { time_format: '36' } })).toThrow(/time_format/);
-    expect(() => resolveHeader({ clock: { font_size: 'huge' } })).toThrow(/font_size/);
-    expect(() => resolveHeader({ status_icons: [{ icon: 'mdi:x' }] })).toThrow(/attribute/);
-    expect(() => resolveHeader({ status_icons: {} })).toThrow(/list/);
+    const resolve = (element: Record<string, unknown>) => () =>
+      resolveHeader({ elements: [element] });
+    expect(() => resolveHeader({ elements: {} })).toThrow(/header.elements must be a list/);
+    expect(resolve({})).toThrow(/header.elements\[0\]: each element needs a type/);
+    expect(resolve({ type: 'radio' })).toThrow(/unknown element type "radio"/);
+    expect(resolve({ type: 'weather', position: 'top' })).toThrow(
+      /header.elements\[0\] \(weather\): position must be one of left, center, right/,
+    );
+    expect(resolve({ type: 'timers', count: 3 })).toThrow(/count/);
+    expect(resolve({ type: 'clock', time_format: '36' })).toThrow(/time_format/);
+    expect(resolve({ type: 'clock', font_size: 'huge' })).toThrow(/font_size/);
+    expect(resolve({ type: 'status_icon', icon: 'mdi:x' })).toThrow(/attribute/);
+    expect(resolve({ type: 'view_assist_icons', position: 'top' })).toThrow(/position/);
+  });
+});
+
+describe('header migration', () => {
+  it('turns the old fixed keys into elements, in the order they used to draw', () => {
+    expect(
+      migrateHeader({
+        view_assist_icons: { show: true, show_menu: false },
+        status_icons: [{ icon: 'mdi:x', attribute: 'muted' }],
+        timers: { position: 'right', count: 1 },
+        clock: { show: true, time_format: '24' },
+        weather: { entity: 'weather.home' },
+      }),
+    ).toEqual({
+      elements: [
+        { type: 'weather', entity: 'weather.home' },
+        { type: 'clock', time_format: '24' },
+        { type: 'timers', position: 'right', count: 1 },
+        { type: 'status_icon', icon: 'mdi:x', attribute: 'muted' },
+        { type: 'view_assist_icons', show_menu: false },
+      ],
+    });
+  });
+
+  it('keeps the old defaults: weather and timers unless hidden, the rest only when shown', () => {
+    expect(migrateHeader({})).toEqual({ elements: [{ type: 'weather' }, { type: 'timers' }] });
+    expect(
+      migrateHeader({ show: false, weather: { show: false }, clock: { time_format: '12' } }),
+    ).toEqual({ show: false, elements: [{ type: 'timers' }] });
+  });
+
+  it('leaves new headers alone', () => {
+    const header = { elements: [{ type: 'clock' }] };
+    expect(migrateHeader(header)).toBe(header);
+  });
+
+  it('migrates old headers in the card and the editor config', () => {
+    expect(
+      migrateConfig({ type: 'custom:view-assist-card', header: { clock: { show: true } } as never })
+        .header,
+    ).toEqual({ elements: [{ type: 'weather' }, { type: 'clock' }, { type: 'timers' }] });
   });
 });
 
@@ -82,37 +155,29 @@ describe('isStatusIconVisible', () => {
   const status: VAStatus = { muted: true, mode: 'hold', status_icons: ['mic', 'dnd'], dnd: false };
 
   it('defaults to truthy, with lists non-empty', () => {
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'muted' }, status)).toBe(true);
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'dnd' }, status)).toBe(false);
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'missing' }, status)).toBe(false);
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'status_icons' }, status)).toBe(true);
+    expect(isStatusIconVisible({ attribute: 'muted' }, status)).toBe(true);
+    expect(isStatusIconVisible({ attribute: 'dnd' }, status)).toBe(false);
+    expect(isStatusIconVisible({ attribute: 'missing' }, status)).toBe(false);
+    expect(isStatusIconVisible({ attribute: 'status_icons' }, status)).toBe(true);
   });
 
   it('supports state, state lists and state_not', () => {
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'mode', state: 'hold' }, status)).toBe(true);
-    expect(
-      isStatusIconVisible({ icon: 'x', attribute: 'mode', state: ['normal', 'cycle'] }, status),
-    ).toBe(false);
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'mode', state_not: 'hold' }, status)).toBe(
+    expect(isStatusIconVisible({ attribute: 'mode', state: 'hold' }, status)).toBe(true);
+    expect(isStatusIconVisible({ attribute: 'mode', state: ['normal', 'cycle'] }, status)).toBe(
       false,
     );
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'muted', state: 'true' }, status)).toBe(
-      true,
-    );
+    expect(isStatusIconVisible({ attribute: 'mode', state_not: 'hold' }, status)).toBe(false);
+    expect(isStatusIconVisible({ attribute: 'muted', state: 'true' }, status)).toBe(true);
   });
 
   it('matches list membership and nested paths', () => {
-    expect(
-      isStatusIconVisible({ icon: 'x', attribute: 'status_icons', state: 'dnd' }, status),
-    ).toBe(true);
+    expect(isStatusIconVisible({ attribute: 'status_icons', state: 'dnd' }, status)).toBe(true);
     const nested: VAStatus = { config: { default: { weather_entity: 'weather.va' } } };
-    expect(
-      isStatusIconVisible({ icon: 'x', attribute: 'config.default.weather_entity' }, nested),
-    ).toBe(true);
+    expect(isStatusIconVisible({ attribute: 'config.default.weather_entity' }, nested)).toBe(true);
   });
 
   it('is hidden without View Assist', () => {
-    expect(isStatusIconVisible({ icon: 'x', attribute: 'muted' }, undefined)).toBe(false);
+    expect(isStatusIconVisible({ attribute: 'muted' }, undefined)).toBe(false);
   });
 });
 
@@ -120,9 +185,16 @@ describe('header rendering', () => {
   it('places items in their zones', async () => {
     const { header } = await createCard(
       {
-        weather: { entity: 'weather.home', position: 'right' },
-        timers: { position: 'left' },
-        status_icons: [{ icon: 'mdi:microphone-off', attribute: 'muted', position: 'center' }],
+        elements: [
+          { type: 'weather', entity: 'weather.home', position: 'right' },
+          { type: 'timers', position: 'left' },
+          {
+            type: 'status_icon',
+            icon: 'mdi:microphone-off',
+            attribute: 'muted',
+            position: 'center',
+          },
+        ],
       },
       { muted: true, timers: [] },
     );
@@ -133,7 +205,7 @@ describe('header rendering', () => {
 
   it('falls back to the View Assist weather entity', async () => {
     const { header } = await createCard(
-      {},
+      { elements: [{ type: 'weather' }] },
       { config: { default: { weather_entity: 'weather.va' } } },
     );
     const weather = zone(header, 'left').querySelector('va-card-header-weather') as HTMLElement & {
@@ -143,7 +215,9 @@ describe('header rendering', () => {
   });
 
   it('shows temperature with the weather icon', async () => {
-    const { header } = await createCard({ weather: { entity: 'weather.home' } });
+    const { header } = await createCard({
+      elements: [{ type: 'weather', entity: 'weather.home' }],
+    });
     const weather = zone(header, 'left').querySelector('va-card-header-weather')!;
     await (weather as unknown as { updateComplete: Promise<boolean> }).updateComplete;
     expect(weather.shadowRoot!.querySelector('ha-state-icon')).not.toBeNull();
@@ -152,7 +226,7 @@ describe('header rendering', () => {
 
   it('updates status icons when View Assist status changes', async () => {
     const { card, header } = await createCard(
-      { status_icons: [{ icon: 'mdi:microphone-off', attribute: 'muted' }] },
+      { elements: [{ type: 'status_icon', icon: 'mdi:microphone-off', attribute: 'muted' }] },
       { muted: false },
     );
     expect(header.shadowRoot!.querySelector('.status-icon')).toBeNull();
@@ -167,7 +241,11 @@ describe('header rendering', () => {
   it('fires the status icon tap action', async () => {
     const tap_action = { action: 'perform-action', perform_action: 'switch.turn_on' };
     const { card, header } = await createCard(
-      { status_icons: [{ icon: 'mdi:microphone-off', attribute: 'muted', tap_action }] },
+      {
+        elements: [
+          { type: 'status_icon', icon: 'mdi:microphone-off', attribute: 'muted', tap_action },
+        ],
+      },
       { muted: true },
     );
     const handler = vi.fn();
@@ -179,7 +257,7 @@ describe('header rendering', () => {
 
 describe('timers pill', () => {
   async function pill(timers: VATimer[], config: Record<string, unknown> = {}, delta = 0) {
-    const { header } = await createCard({ timers: config }, { timers });
+    const { header } = await createCard({ elements: [{ type: 'timers', ...config }] }, { timers });
     window.viewassist!.server_time_delta = delta;
     const el = zone(header, 'center').querySelector('va-card-header-timers') as HTMLElement & {
       updateComplete: Promise<boolean>;
@@ -195,7 +273,7 @@ describe('timers pill', () => {
   async function tapPill(config: Record<string, unknown>, timersPath?: string | null) {
     const running = [timer({ expires: '2026-12-02T14:05:00Z' })];
     const { card, header } = await createCard(
-      { timers: config },
+      { elements: [{ type: 'timers', ...config }] },
       { timers: running, config: { dashboard: { timers: timersPath } } },
     );
     const el = zone(header, 'center').querySelector('va-card-header-timers') as HTMLElement & {
@@ -287,7 +365,7 @@ describe('timers pill', () => {
 describe('header clock', () => {
   async function headerClock(clock: Record<string, unknown>, status?: VAStatus) {
     vi.setSystemTime(new Date('2026-12-02T14:05:09Z'));
-    const { card, header } = await createCard({ clock: { show: true, ...clock } }, status);
+    const { card, header } = await createCard({ elements: [{ type: 'clock', ...clock }] }, status);
     const el = header.shadowRoot!.querySelector('va-card-header-clock') as HTMLElement & {
       updateComplete: Promise<boolean>;
     };
@@ -297,8 +375,8 @@ describe('header clock', () => {
   const text = (el: HTMLElement) =>
     el.shadowRoot!.querySelector('.clock')!.textContent!.replace(/\s+/g, ' ').trim();
 
-  it('is hidden unless enabled', async () => {
-    const { header } = await createCard({});
+  it('is only shown when added', async () => {
+    const { header } = await createCard({ elements: [{ type: 'weather' }] });
     expect(header.shadowRoot!.querySelector('va-card-header-clock')).toBeNull();
   });
 
@@ -324,20 +402,22 @@ describe('header clock', () => {
     expect(text(el)).toBe('2:05 PM');
   });
 
-  it('renders in zone order weather, clock, timers', async () => {
+  it('renders the elements of a zone in list order', async () => {
     const { header } = await createCard(
       {
-        weather: { entity: 'weather.home', position: 'center' },
-        clock: { show: true },
-        timers: { position: 'center' },
+        elements: [
+          { type: 'timers' },
+          { type: 'weather', entity: 'weather.home', position: 'center' },
+          { type: 'clock' },
+        ],
       },
       { timers: [] },
     );
     const tags = [...zone(header, 'center').children].map((c) => c.tagName.toLowerCase());
     expect(tags).toEqual([
+      'va-card-header-timers',
       'va-card-header-weather',
       'va-card-header-clock',
-      'va-card-header-timers',
     ]);
   });
 
@@ -354,16 +434,18 @@ describe('header clock', () => {
 describe('View Assist status icons in the header', () => {
   const va: VAStatus = { entity_id: 'sensor.va', status_icons: ['dnd', 'view:music|music'] };
 
-  it('are off by default', async () => {
-    const { header } = await createCard({}, va);
+  it('are only shown when added', async () => {
+    const { header } = await createCard({ elements: [{ type: 'weather' }] }, va);
     expect(header.shadowRoot!.querySelector('.va-icon')).toBeNull();
   });
 
-  it('render the device status items in the chosen zone, after custom icons', async () => {
+  it('render the device status items in the chosen zone, in list order', async () => {
     const { header } = await createCard(
       {
-        view_assist_icons: { show: true, position: 'left' },
-        status_icons: [{ icon: 'mdi:star', attribute: 'entity_id', position: 'left' }],
+        elements: [
+          { type: 'status_icon', icon: 'mdi:star', attribute: 'entity_id', position: 'left' },
+          { type: 'view_assist_icons', position: 'left' },
+        ],
       },
       va,
     );
@@ -374,7 +456,7 @@ describe('View Assist status icons in the header', () => {
   });
 
   it('update as View Assist changes its status icons', async () => {
-    const { card, header } = await createCard({ view_assist_icons: { show: true } }, va);
+    const { card, header } = await createCard({ elements: [{ type: 'view_assist_icons' }] }, va);
     expect(header.shadowRoot!.querySelectorAll('.va-icon')).toHaveLength(2);
 
     setStatus({ ...va, status_icons: ['mic'] });
@@ -386,7 +468,7 @@ describe('View Assist status icons in the header', () => {
   });
 
   it('fire the View Assist action on tap', async () => {
-    const { card, header } = await createCard({ view_assist_icons: { show: true } }, va);
+    const { card, header } = await createCard({ elements: [{ type: 'view_assist_icons' }] }, va);
     const handler = vi.fn();
     card.addEventListener('hass-action', handler);
     (header.shadowRoot!.querySelector('[data-item=dnd]') as HTMLElement).click();
@@ -395,9 +477,5 @@ describe('View Assist status icons in the header', () => {
       perform_action: 'view_assist.set_state',
       data: { entity_id: 'sensor.va', do_not_disturb: false },
     });
-  });
-
-  it('validate position', () => {
-    expect(() => resolveHeader({ view_assist_icons: { position: 'top' } })).toThrow(/position/);
   });
 });

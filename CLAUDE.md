@@ -35,9 +35,10 @@ src/
     types.ts, config.ts       Background options, shorthand, validation, backgroundUrl()
     background.ts             <va-card-background>: cross-fading <img> layers + dim overlay
   header/
-    types.ts                  Header config types, defaults, STATUS_ATTRIBUTES suggestions
-    config.ts                 resolveHeader(): validate + apply defaults
-    header.ts                 <va-card-header>: left/center/right zones, status icons
+    types.ts                  Header element config types, STATUS_ATTRIBUTES suggestions
+    config.ts                 resolveHeader(): validate + apply defaults; migrateHeader()
+    elements.ts               Header element definitions (defaults, editor schema, validation)
+    header.ts                 <va-card-header>: renders each element in its left/center/right zone
     weather.ts, clock.ts,     Header items with their own update logic
     timers.ts
     status-icons.ts           Status icon conditions + HA colour names
@@ -61,8 +62,8 @@ src/
   editor/
     view-assist-card-editor.ts  Main editor: Header / Layout / Background tabs; sub-editors
     background-editor.ts      Background tab form
-    header-editor.ts          Header form (weather/timers expandables) + status icon list
-    status-icon-editor.ts     One status icon's options (sub-editor)
+    header-editor.ts          Header tab: show toggle + element list (add / reorder / remove / open)
+    header-element-editor.ts  One header element's options (sub-editor)
     widget-list.ts            Add / reorder / remove / open widgets
     widget-editor.ts          One widget's options (sub-editor)
     card-item-editor.ts       Embedded card: HA card picker + HA card element editor
@@ -88,10 +89,13 @@ scripts/deploy.mjs            Copy bundle into View Assist
 ```yaml
 type: custom:view-assist-card
 header: # omit (or show: false) for no header
-  weather: { position: left } # entity defaults to the VA device weather entity
-  timers: { position: center, count: 2 }
-  status_icons:
-    - icon: mdi:microphone-off
+  elements:
+    - type: weather # entity defaults to the VA device weather entity
+      position: left
+    - type: timers
+      count: 2
+    - type: status_icon
+      icon: mdi:microphone-off
       attribute: muted # dot path into window.viewassist.config
       position: right
       tap_action: { action: perform-action, perform_action: ... }
@@ -164,14 +168,19 @@ widgets:
   `VAWidget.shouldUpdate` skips `hass` updates unless an entity from the widget's `entities` getter
   changed (or locale/theme/connection did). The card re-renders on every `hass`, which is cheap
   because it only re-binds properties.
-- **Header** (`src/header/`) is fixed card chrome, not a widget. `resolveHeader()` validates and
-  applies defaults in `setConfig`. Each item (weather, clock, timers, each status icon) has a `position`
-  (`left` | `center` | `right`). Within a zone the order is weather, clock, timers, custom status
-  icons (config order), then View Assist status icons. The grid is `1fr auto 1fr` so the center zone stays centred. New header items
-  follow the same pattern: config + defaults in `types.ts`, validation in `config.ts`, an element
-  or render block, an expandable in `header-editor.ts`, and `editor.header.*` strings.
-- New header items default to `show: false` so existing headers don't change. Logic shared with
-  a widget (e.g. the header clock and clock widget both use `ClockController` +
+- **Header** (`src/header/`) is card chrome, not a layout: a list of `elements` (weather, clock,
+  timers, status_icon, view_assist_icons), each with `position` (`left` | `center` | `right`) and,
+  except view_assist_icons (every VA icon has its own action), `tap_action`. Elements render in
+  their zone in list order. The grid is `1fr auto 1fr` so the center zone stays centred.
+  `resolveHeader()` validates and applies defaults in `setConfig`; `migrateHeader()` (also run by
+  `migrateConfig`) turns the old fixed-key header (`weather`/`clock`/`timers`/`status_icons`/
+  `view_assist_icons` with `show`) into elements in the old zone order. New element types follow
+  the widget pattern: config type in `types.ts`, a definition in `elements.ts` (`defaults` incl.
+  `position`, `stub`, own `schema`, `tapAction` default or false, `validate`, `describe`), a
+  render case in `header.ts`, and `editor.header.element_types.*` / `fields.*` strings. The editor
+  has no per-element code: `header-editor.ts` lists and adds elements, `header-element-editor.ts`
+  renders the definition schema plus position and tap action (`headerElementSchema`).
+- Logic shared with a widget (e.g. the header clock and clock widget both use `ClockController` +
   `formatTimeParts`) lives in `utils/`, never duplicated. The header clock is time-only by design;
   the date belongs to the clock widget.
 - **Background** (`src/background/`) is card-wide. `source: view_assist` (default) follows the VA
@@ -231,8 +240,8 @@ widgets:
   it isn't tappable.
 - Time format `auto` precedence: VA device `display_settings.time_format` (`hour_12`/`hour_24`) →
   HA profile → language (`resolveHourCycle(..., deviceFormat)`).
-- **Two kinds of header status icons.** `status_icons` holds user-defined icons with conditions
-  on VA values. `view_assist_icons` shows the device's own status bar (`status_icons` +
+- **Two kinds of header status icons.** `status_icon` elements are user-defined icons with
+  conditions on VA values. A `view_assist_icons` element shows the device's own status bar (`status_icons` +
   `menu_items` from VA). `status-items.ts` must stay behaviour-compatible with the stock VA
   dashboard (`status_icons_content` + item templates in VA's dashboard.yaml): same system item
   names, icons and services, the `view:`/`entity:`/`service:` formats, current-view hiding, and menu
@@ -363,7 +372,7 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
 
 ### Editor
 
-- The main editor is tabbed: **Header** (header options + status icons), **Layout** (layout
+- The main editor is tabbed: **Header** (show toggle + header elements), **Layout** (layout
   options + widgets, since widgets are placed into the layout) and **Background**. Layout is the default tab. New
   top-level areas get their own tab, and options go in the tab they configure. Sub-editors replace
   the tabbed view, and the selected tab is kept so "back" returns to it. Widget and card sub-editors

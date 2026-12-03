@@ -58,7 +58,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
 
   public static getStubConfig(): Omit<ViewAssistCardConfig, 'type'> {
     return {
-      header: { weather: { position: 'left' }, timers: { position: 'right' } },
+      header: { elements: [{ type: 'weather' }, { type: 'timers', position: 'right' }] },
       layout: { type: 'stack' },
       widgets: [{ type: 'clock' }],
     };

@@ -17,13 +17,13 @@ describe('config migration', () => {
     expect(
       migrateConfig({
         type: TYPE,
-        header: { show: true },
+        header: { elements: [{ type: 'clock' }] },
         layout: { type: 'weather', entity: 'weather.home', show_hourly: true },
         widgets: [{ type: 'clock' }],
       }),
     ).toEqual({
       type: TYPE,
-      header: { show: true },
+      header: { elements: [{ type: 'clock' }] },
       layout: { type: 'grid', columns: 1, rows: 1 },
       widgets: [{ type: 'weather', entity: 'weather.home', show_hourly: true }, { type: 'clock' }],
     });

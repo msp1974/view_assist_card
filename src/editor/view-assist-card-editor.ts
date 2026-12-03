@@ -2,7 +2,7 @@ import { mdiImageOutline, mdiPageLayoutHeader, mdiViewDashboardVariantOutline } 
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import type { BackgroundConfig } from '../background/types';
-import type { HeaderConfig, HeaderStatusIconConfig } from '../header/types';
+import type { HeaderConfig, HeaderElementConfig } from '../header/types';
 import { getLayout, layoutList, normalizeLayout, type LayoutConfig } from '../layouts';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import { migrateConfig } from '../migrate';
@@ -17,8 +17,8 @@ import './background-editor';
 import './card-item-editor';
 import './events';
 import './header-editor';
+import './header-element-editor';
 import './item-list';
-import './status-icon-editor';
 import { editorStyles } from './styles';
 import './tabs';
 import type { Tab } from './tabs';
@@ -32,13 +32,13 @@ import './widget-list';
 const LEGACY_KEYS = ['entity', 'name', 'icon', 'show_state', 'tap_action', 'hold_action'] as const;
 
 /** Which list item has its sub-editor open. */
-type Editing = { kind: 'widget' | 'status_icon'; index: number };
+type Editing = { kind: 'widget' | 'header_element'; index: number };
 
 type TabId = 'header' | 'layout' | 'background';
 
 /**
  * Card editor. Main view: tabs for the header, the layout (layout options + widgets) and the
- * background. Editing a widget or status icon swaps
+ * background. Editing a widget or header element swaps
  * the whole editor for that item's options, like HA's sub-element editors.
  */
 export class ViewAssistCardEditor extends LitElement implements LovelaceCardEditor {
@@ -72,9 +72,9 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     return Array.isArray(this._config?.widgets) ? this._config.widgets : [];
   }
 
-  private get _statusIcons(): HeaderStatusIconConfig[] {
-    const icons = this._config?.header?.status_icons;
-    return Array.isArray(icons) ? icons : [];
+  private get _headerElements(): HeaderElementConfig[] {
+    const elements = this._config?.header?.elements;
+    return Array.isArray(elements) ? elements : [];
   }
 
   protected override render() {
@@ -122,16 +122,16 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       `;
     }
 
-    const icon = this._statusIcons[editing.index];
-    if (!icon) return undefined;
+    const element = this._headerElements[editing.index];
+    if (!element) return undefined;
     return html`
-      <va-card-status-icon-editor
+      <va-card-header-element-editor
         .hass=${this.hass}
-        .config=${icon}
-        @status-icon-changed=${(ev: CustomEvent<{ config: HeaderStatusIconConfig }>) =>
-          this._updateStatusIcon(editing.index, ev.detail.config)}
+        .config=${element}
+        @header-element-changed=${(ev: CustomEvent<{ config: HeaderElementConfig }>) =>
+          this._updateHeaderElement(editing.index, ev.detail.config)}
         @go-back=${back}
-      ></va-card-status-icon-editor>
+      ></va-card-header-element-editor>
     `;
   }
 
@@ -174,8 +174,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         .header=${this._config?.header}
         @header-changed=${(ev: CustomEvent<{ header: HeaderConfig | undefined }>) =>
           this._updateConfig({ header: ev.detail.header })}
-        @edit-status-icon=${(ev: CustomEvent<{ index: number }>) =>
-          (this._editing = { kind: 'status_icon', index: ev.detail.index })}
+        @edit-header-element=${(ev: CustomEvent<{ index: number }>) =>
+          (this._editing = { kind: 'header_element', index: ev.detail.index })}
       ></va-card-header-editor>
     `;
   }
@@ -287,10 +287,10 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     this._updateConfig({ widgets });
   }
 
-  private _updateStatusIcon(index: number, config: HeaderStatusIconConfig): void {
-    const status_icons = [...this._statusIcons];
-    status_icons[index] = config;
-    this._updateConfig({ header: { ...this._config?.header, status_icons } });
+  private _updateHeaderElement(index: number, config: HeaderElementConfig): void {
+    const elements = [...this._headerElements];
+    elements[index] = config;
+    this._updateConfig({ header: { ...this._config?.header, elements } });
   }
 
   /* ---------- Helpers ---------- */

@@ -12,40 +12,39 @@ background:
   fit: cover # cover | contain
   dim: 20 # darken 0-90 %
 header:
-  weather:
-    show: true
-    entity: weather.home # optional, defaults to the View Assist device weather entity
-    position: left # left | center | right
-    tap_action: { action: more-info }
-  clock: # time only - use the clock widget for a date
-    show: true # default false
-    position: center
-    time_format: auto # auto | '12' | '24'
-    show_seconds: false
-    font_size: 2rem # optional, defaults to the header text size
-    tap_action: { action: none }
-  timers:
-    show: true
-    position: center
-    count: 2 # next 1-2 expiring timers / alarms / reminders
-    show_name: false
-    # tap_action: defaults to the device's View Assist timers view; set one to override
-  view_assist_icons: # the device's own View Assist status icons
-    show: true # default false
-    position: right
-    show_menu: true # include the menu button / open-menu items
-  status_icons:
-    - icon: mdi:microphone-off
+  # show: false hides the header but keeps its elements
+  elements: # drawn in their position's zone, in list order
+    - type: weather
+      entity: weather.home # optional, defaults to the View Assist device weather entity
+      position: left # left | center | right
+      tap_action: { action: more-info }
+    - type: clock # time only - use the clock widget for a date
+      position: center
+      time_format: auto # auto | '12' | '24'
+      show_seconds: false
+      font_size: 2rem # optional, defaults to the header text size
+      tap_action: { action: none }
+    - type: timers
+      position: center
+      count: 2 # next 1-2 expiring timers / alarms / reminders
+      show_name: false
+      # tap_action: defaults to the device's View Assist timers view; set one to override
+    - type: status_icon
+      icon: mdi:microphone-off
       attribute: muted # value in the View Assist device status (dot paths allowed)
       position: right
       tap_action:
         action: perform-action
         perform_action: switch.turn_on
         target: { entity_id: switch.kitchen_mic }
-    - icon: mdi:hand-back-left
+    - type: status_icon
+      icon: mdi:hand-back-left
       attribute: mode
       state: hold # or a list; also state_not
       color: amber
+    - type: view_assist_icons # the device's own View Assist status icons
+      position: right
+      show_menu: true # include the menu button / open-menu items
 layout:
   type: stack # layout: stack  (shorthand also accepted)
   direction: vertical # vertical | horizontal
@@ -78,6 +77,11 @@ white (override with `--va-background-text-color`).
 
 ### Header
 
+The header is a list of elements, added in the editor's Header tab like widgets. Each has a
+`position` (`left`, `center` or `right`; elements in the same zone keep their list order) and a
+`tap_action`, plus its own options. The same element can be added more than once (e.g. two status
+icons).
+
 - **Weather**: condition icon and current temperature.
 - **Clock**: time only (no date), with its own 12/24h, seconds and font size options.
 - **Timers**: a pill with the next expiring View Assist timers, alarms and reminders. Timers count
@@ -87,15 +91,20 @@ white (override with `--va-background-text-color`).
   (`action: none` turns tapping off).
 - **View Assist status icons**: the device's own status bar, exactly as on the stock View Assist
   dashboard: mic muted, do not disturb, hold, `view:`/`entity:`/`service:` items added with
-  `view_assist.add_status_item`, and the menu. Tapping does the same as on the dashboard.
-- **Custom status icons**: shown while a View Assist device value matches. They use the same rules as
+  `view_assist.add_status_item`, and the menu. Tapping does the same as on the dashboard, so this
+  element has no `tap_action` of its own.
+- **Status icon**: shown while a View Assist device value matches. They use the same rules as
   HA's conditional card: `state`, `state_not`, or neither (shown when on/true or a non-empty
   list). Lists such as `status_icons` match when they contain the state.
 
 Timers, status icons and the default weather entity come from the live View Assist device data
-(`window.viewassist`). In a browser that isn't a View Assist device, set `weather.entity`
-explicitly; timers and status icons stay hidden. In the card editor preview, all status icons are
-shown so you can style them.
+(`window.viewassist`). In a browser that isn't a View Assist device, set the weather element's
+`entity` explicitly; timers and status icons stay hidden. In the card editor preview, all status
+icons are shown so you can style them.
+
+Headers written before elements existed (`header: { weather: ..., clock: ..., status_icons: [...] }`)
+keep working: they are read as the equivalent elements, and the editor saves them in the new form
+on the next change.
 
 ### Home Assistant cards
 

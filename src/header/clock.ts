@@ -8,13 +8,13 @@ import { cssSize } from '../utils/css';
 import { formatTimeParts } from '../utils/datetime';
 import { safeDefine } from '../utils/define';
 import { hasConfigOrEntitiesChanged } from '../utils/has-changed';
-import type { ResolvedHeaderConfig } from './types';
+import type { HeaderClockConfig, Resolved } from './types';
 
 /** Time-only header clock. Shares ticking and formatting with the clock widget. */
 export class HeaderClock extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
-  @property({ attribute: false }) public config!: ResolvedHeaderConfig['clock'];
+  @property({ attribute: false }) public config!: Resolved<HeaderClockConfig>;
 
   /** View Assist device time format (`hour_12` | `hour_24`), if set. */
   @property({ attribute: false }) public deviceTimeFormat?: string | null;
@@ -29,7 +29,7 @@ export class HeaderClock extends LitElement {
   }
 
   protected override willUpdate(changedProps: PropertyValues): void {
-    const old = changedProps.get('config') as ResolvedHeaderConfig['clock'] | undefined;
+    const old = changedProps.get('config') as Resolved<HeaderClockConfig> | undefined;
     if (old && old.show_seconds !== this.config.show_seconds) this._clock.restart();
   }
 

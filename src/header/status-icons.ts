@@ -12,7 +12,7 @@ const matches = (value: unknown, candidates: readonly unknown[]): boolean => {
 
 /** Whether a status icon should currently show, per HA conditional-card semantics. */
 export function isStatusIconVisible(
-  icon: HeaderStatusIconConfig,
+  icon: Pick<HeaderStatusIconConfig, 'attribute' | 'state' | 'state_not'>,
   status: VAStatus | undefined,
 ): boolean {
   if (!status) return false;
