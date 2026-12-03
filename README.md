@@ -225,6 +225,10 @@ elsewhere it uses a 16:9 shape capped at the available height, changeable with
 ```yaml
 widgets:
   - type: timers
+    layout: full # full | panel
+    title: Timers # panel only; defaults to "Timers" in the HA language
+    show_background: false # full only; the panel always has its background
+    transparency: 0 # 0-100, how see-through the background is
     confirm_cancel: false # ask before cancelling
 ```
 
@@ -232,13 +236,25 @@ Shows the device's timers from View Assist: ringing ones first (highlighted, wit
 button), then the soonest to go off. Each has an icon for its kind and a cancel button, which calls
 `view_assist.cancel_timer`. Interval timers ("10 minutes") show their name (or the spoken request,
 or the duration) and a live countdown. Time-based alarms and reminders ("at 7am") show their name if
-one was given, the time and the day or date. Tiles run two wide (one on narrow cards) with a capped
-height (`--va-timers-tile-max-height`), so a few timers don't stretch across the page. While they
-fit they are centred vertically; when there are more, the list starts at the top and scrolls inside
-the widget, below the header. A single timer is shown as one larger tile in the centre
-(`--va-timers-single-width`, `--va-timers-single-max-height`), with the usual button size. With no
-timers, "No timers set" is shown in the centre. Like the weather widget, it fills its grid box (use
-a 1×1 grid for a full timers page). Colours can be themed with
+one was given, the time and the day or date.
+
+Layouts:
+
+- `full` (default): tiles two wide (one on narrow cards) with a capped height
+  (`--va-timers-tile-max-height`), so a few timers don't stretch across the page. While they fit
+  they are centred vertically; when there are more, the list starts at the top and scrolls. A
+  single timer is one larger tile in the centre (`--va-timers-single-width`,
+  `--va-timers-single-max-height`), with the usual button size. No background unless
+  `show_background` is set. Without a given height it is 16:9.
+- `panel`: always on a background, with a title at the top and the timers stacked below it, one per
+  row; the list scrolls under the title. The title size can be changed with
+  `--va-timers-title-font-size`. Without a given height it is 3:4.
+
+The background is the theme's card background, which `transparency` makes see-through (up to 50%
+the theme's text colours are used, as for the weather widget). With no timers, "No timers set" is
+shown in the centre. Like the weather widget, it fills its grid box (use a 1×1 grid for a full
+timers page); elsewhere its shape (`--va-timers-aspect-ratio`) is capped at the available height.
+Colours can be themed with
 `--va-timers-<timer|alarm|reminder|command>-color` and `--va-timers-sounding-color`.
 
 Weather and timers used to be layouts. A card still configured with `layout: weather` or

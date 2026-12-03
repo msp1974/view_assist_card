@@ -78,7 +78,7 @@ src/
                               datetime (locale/12-24h/time zone), config (stripEmpty/stripDefaults),
                               css (isCssSize/cssSize, FONT_WEIGHTS/cssFontWeight), clock (ClockController/renderTimeParts),
                               action (fireTapAction/hasAction/activateOnKey), cards (createCard),
-                              lovelace (dashboard config cache, findView)
+                              lovelace (dashboard config cache, findView), surface (widget backgrounds)
 test/                         Vitest specs + mock hass helpers
 scripts/deploy.mjs            Copy bundle into View Assist
 ```
@@ -120,10 +120,13 @@ widgets:
   boundaries only while something counts down (every minute while only day/time labels show).
   Interval timers (`isIntervalTimer`: VA `timer_type`, then class) show name/request/duration +
   countdown; time-based ones show name (only if set) + time + day. The kind is the icon only,
-  never text. Tiles are two wide with a capped height and never stretch to fill the page. Cancel/dismiss goes through `fireTapAction` with
-  `view_assist.cancel_timer` (as the stock VA timers view), and the tile is dimmed until VA drops
-  it. Full-space widgets that may overflow scroll inside their size-container host, so the card
-  header stays put.
+  never text. Layouts (`data-layout` on the host for the fallback ratio): `full` (two-wide tiles,
+  centred with auto margins while they fit, `.single` enlarges a lone timer; optional
+  `show_background`) and `panel` (always on a surface, a title defaulting to localised "Timers",
+  one timer per row scrolling under the title). `normalize()` drops options of the other layout.
+  Cancel/dismiss goes through `fireTapAction` with `view_assist.cancel_timer` (as the stock VA
+  timers view), and the tile is dimmed until VA drops it. Full-space widgets that may overflow
+  scroll inside their size-container host, so the card header stays put.
 - **View layout** (`layouts/view.ts`) shows an existing dashboard view. Dashboard configs come
   from `utils/lovelace.ts`: fetched once per page with `lovelace/config`, refetched on
   `lovelace_updated`, failures retried by the next subscriber. Cards are built with
@@ -143,9 +146,12 @@ widgets:
   `layouts.<type>.placement.*`.
 - **Weather widget layouts**: `full` (tiles row, optional hourly) and `panel` (current on top,
   day rows below; no hourly, so it isn't fetched). The host carries `data-layout` for its fallback
-  aspect ratio. `show_background` + `transparency` reuse the card widget's `cardBackground()`; up
-  to 50% transparency the widget restores the theme text colours captured on the card host
-  (`--va-theme-*-text-color`), since `ha-card.has-background` lightens them over images. A widget
+  aspect ratio. `show_background` + `transparency` draw a surface (below).
+- **Widget surfaces** (`utils/surface.ts`, weather and timers; the transparency maths is shared
+  with embedded cards): the theme card background as `--surface-background` on a `.surface`
+  element. Up to 50% transparency it is `.solid`, which restores the theme text colours captured
+  on the card host (`--va-theme-*-text-color`), since `ha-card.has-background` lightens them over
+  images. A widget
   definition's `normalize()` drops options that stop applying (the editor calls it before
   `stripDefaults`).
 - **Weather data**: forecasts come only from `weather/subscribe_forecast` (HA 2024.3+), never

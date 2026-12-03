@@ -271,8 +271,25 @@
         "reminder": "Reminder",
         "command": "Delayed command"
       },
+      "title": "Timers",
       "fields": {
+        "layout": "Layout",
+        "title": "Title",
+        "show_background": "Show background",
+        "transparency": "Background transparency",
         "confirm_cancel": "Confirm before cancelling"
+      },
+      "helpers": {
+        "layout": "Full page: timers two wide, centred, a single timer larger. Panel: a titled list, one timer per row.",
+        "title": "Leave empty for \"Timers\".",
+        "show_background": "The theme's card background behind the timers.",
+        "transparency": "Makes the background see-through, e.g. over the View Assist background."
+      },
+      "options": {
+        "layout": {
+          "full": "Full page",
+          "panel": "Panel"
+        }
       }
     },
     "card": {

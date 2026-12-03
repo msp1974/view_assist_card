@@ -256,6 +256,15 @@ describe('timers widget', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('uses the full layout by default: no title or background', async () => {
+    const { el } = await createCard([timer('Pasta')]);
+    expect(el.dataset.layout).toBe('full');
+    const root = el.shadowRoot!.querySelector('.timers')!;
+    expect(root.classList.contains('full')).toBe(true);
+    expect(root.classList.contains('surface')).toBe(false);
+    expect(el.shadowRoot!.querySelector('.title')).toBeNull();
+  });
+
   it('shows a single timer on its own as a larger tile', async () => {
     const { el } = await createCard([timer('Pasta')]);
     expect(el.shadowRoot!.querySelector('.list')!.classList.contains('single')).toBe(true);
@@ -270,6 +279,106 @@ describe('timers widget', () => {
     );
     expect(el.shadowRoot!.querySelector('.list')!.classList.contains('single')).toBe(false);
     expect(tiles(el)).toHaveLength(5);
+  });
+
+  it('puts the full layout on a background when asked, ignoring a title', async () => {
+    const { el } = await createCard([timer('Pasta')], {
+      show_background: true,
+      transparency: 80,
+      title: 'Kitchen',
+    });
+    const root = el.shadowRoot!.querySelector('.timers') as HTMLElement;
+    expect(root.classList.contains('surface')).toBe(true);
+    expect(root.style.getPropertyValue('--surface-background')).toBe(
+      'color-mix(in srgb, var(--va-card-base-background) 20%, transparent)',
+    );
+    expect(el.shadowRoot!.querySelector('.title')).toBeNull();
+  });
+
+  it('stacks every timer vertically under the title in the panel layout', async () => {
+    const { el } = await createCard(
+      Array.from({ length: 5 }, (_, i) => timer(`t${i}`, { expiresIn: 60_000 * (i + 1) })),
+      { layout: 'panel' },
+    );
+    expect(el.dataset.layout).toBe('panel');
+    const panel = el.shadowRoot!.querySelector('.panel')!;
+    expect([...panel.children].map((c) => c.className)).toEqual(['title', 'scroller']);
+    const list = panel.querySelector('.scroller > .list')!;
+    expect(list.classList.contains('single')).toBe(false);
+    expect(list.querySelectorAll(':scope > .timer')).toHaveLength(5);
+    expect(texts(el, '.name')).toEqual(['t0', 't1', 't2', 't3', 't4']);
+  });
+
+  it('keeps a single timer a normal row in the panel', async () => {
+    const { el } = await createCard([timer('Pasta')], { layout: 'panel' });
+    expect(el.shadowRoot!.querySelector('.list')!.classList.contains('single')).toBe(false);
+  });
+
+  it('titles the panel "Timers" unless a title is set', async () => {
+    expect(texts((await createCard([], { layout: 'panel' })).el, '.title')).toEqual(['Timers']);
+    document.body.innerHTML = '';
+    const { el } = await createCard([timer('Pasta')], { layout: 'panel', title: 'Kitchen' });
+    expect(texts(el, '.title')).toEqual(['Kitchen']);
+    expect(el.shadowRoot!.querySelector('.list')!.getAttribute('aria-label')).toBe('Kitchen');
+  });
+
+  it("always puts the panel on the theme's card background, solid by default", async () => {
+    const { el } = await createCard([timer('Pasta')], { layout: 'panel' });
+    const panel = el.shadowRoot!.querySelector('.panel') as HTMLElement;
+    expect(panel.classList.contains('surface')).toBe(true);
+    expect(panel.classList.contains('solid')).toBe(true);
+    expect(panel.style.getPropertyValue('--surface-background')).toBe(
+      'var(--va-card-base-background)',
+    );
+  });
+
+  it('makes the panel background see-through with transparency', async () => {
+    const { el } = await createCard([timer('Pasta')], { layout: 'panel', transparency: 80 });
+    const panel = el.shadowRoot!.querySelector('.panel') as HTMLElement;
+    expect(panel.style.getPropertyValue('--surface-background')).toBe(
+      'color-mix(in srgb, var(--va-card-base-background) 20%, transparent)',
+    );
+    expect(panel.classList.contains('solid')).toBe(false);
+  });
+
+  it('validates layout, title and transparency', () => {
+    const validate = (config: Record<string, unknown>) => () =>
+      timersWidget.validate!({ type: 'timers', ...config });
+    expect(validate({ layout: 'panel', title: 'Kitchen', transparency: 30 })).not.toThrow();
+    expect(validate({ layout: 'grid' })).toThrow(/timers: layout must be one of full, panel/);
+    expect(validate({ title: 5 })).toThrow(/timers: title must be text/);
+    expect(validate({ transparency: -1 })).toThrow(/timers: transparency must be a number/);
+  });
+
+  it('lists in the editor by its layout, and title for panels', () => {
+    const t = (key: string) => key;
+    expect(timersWidget.describe!(t, { type: 'timers' })).toBe('options.layout.full');
+    expect(timersWidget.describe!(t, { type: 'timers', layout: 'panel' })).toBe(
+      'title · options.layout.panel',
+    );
+    expect(timersWidget.describe!(t, { type: 'timers', layout: 'panel', title: 'Kitchen' })).toBe(
+      'Kitchen · options.layout.panel',
+    );
+  });
+
+  it('drops options that no longer apply', () => {
+    expect(
+      timersWidget.normalize!({
+        type: 'timers',
+        layout: 'panel',
+        title: 'Kitchen',
+        show_background: false,
+        transparency: 30,
+      }),
+    ).toEqual({ type: 'timers', layout: 'panel', title: 'Kitchen', transparency: 30 });
+    expect(
+      timersWidget.normalize!({
+        type: 'timers',
+        layout: 'full',
+        title: 'Kitchen',
+        transparency: 30,
+      }),
+    ).toEqual({ type: 'timers', layout: 'full' });
   });
 
   it('picks up new timers from View Assist', async () => {
@@ -291,13 +400,25 @@ describe('timers widget', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('only offers its own options in the editor', () => {
-    expect(
-      timersWidget.schema(
-        (k) => k,
-        { type: 'timers' },
-        (k) => k,
-      ),
-    ).toEqual([{ name: 'confirm_cancel', selector: { boolean: {} } }]);
+  it('offers each layout its own options in the editor', () => {
+    const names = (config: Record<string, unknown>) =>
+      JSON.stringify(
+        timersWidget.schema(
+          (k) => k,
+          { type: 'timers', ...config },
+          (k) => k,
+        ),
+      );
+    const full = names({ layout: 'full' });
+    expect(full).toContain('"layout"');
+    expect(full).toContain('show_background');
+    expect(full).not.toContain('"title"');
+    expect(full).not.toContain('transparency');
+    expect(names({ layout: 'full', show_background: true })).toContain('transparency');
+    const panel = names({ layout: 'panel' });
+    expect(panel).toContain('"title"');
+    expect(panel).toContain('transparency');
+    expect(panel).not.toContain('show_background');
+    expect(panel).toContain('confirm_cancel');
   });
 });

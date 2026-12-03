@@ -326,8 +326,8 @@ describe('weather widget background', () => {
   it('has no background by default', async () => {
     const { hass } = weatherHass();
     const { el } = await createCard({ entity: 'weather.home' }, hass);
-    expect(weather(el).classList.contains('with-background')).toBe(false);
-    expect(weather(el).style.getPropertyValue('--weather-background')).toBe('');
+    expect(weather(el).classList.contains('surface')).toBe(false);
+    expect(weather(el).style.getPropertyValue('--surface-background')).toBe('');
   });
 
   it.each(['full', 'panel'])('shows the theme card background in the %s layout', async (layout) => {
@@ -336,9 +336,9 @@ describe('weather widget background', () => {
       { entity: 'weather.home', layout, show_background: true },
       hass,
     );
-    expect(weather(el).classList.contains('with-background')).toBe(true);
+    expect(weather(el).classList.contains('surface')).toBe(true);
     expect(weather(el).classList.contains('solid')).toBe(true);
-    expect(weather(el).style.getPropertyValue('--weather-background')).toBe(
+    expect(weather(el).style.getPropertyValue('--surface-background')).toBe(
       'var(--va-card-base-background)',
     );
   });
@@ -349,7 +349,7 @@ describe('weather widget background', () => {
       { entity: 'weather.home', show_background: true, transparency: 70 },
       hass,
     );
-    expect(weather(el).style.getPropertyValue('--weather-background')).toBe(
+    expect(weather(el).style.getPropertyValue('--surface-background')).toBe(
       'color-mix(in srgb, var(--va-card-base-background) 30%, transparent)',
     );
     expect(weather(el).classList.contains('solid')).toBe(false);
@@ -358,7 +358,7 @@ describe('weather widget background', () => {
   it('ignores transparency without a background', async () => {
     const { hass } = weatherHass();
     const { el } = await createCard({ entity: 'weather.home', transparency: 40 }, hass);
-    expect(weather(el).style.getPropertyValue('--weather-background')).toBe('');
+    expect(weather(el).style.getPropertyValue('--surface-background')).toBe('');
   });
 });
 

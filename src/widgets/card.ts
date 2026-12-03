@@ -3,6 +3,7 @@ import { css, html, nothing, type PropertyValues } from 'lit';
 import { state } from 'lit/decorators.js';
 import type { LovelaceCard, LovelaceCardConfig } from '../types/ha';
 import { createCard } from '../utils/cards';
+import { MAX_TRANSPARENCY, cardBackground, validateTransparency } from '../utils/surface';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
 
@@ -17,18 +18,7 @@ export interface CardWidgetConfig extends WidgetConfig {
   transparency?: number;
 }
 
-export const MAX_TRANSPARENCY = 100;
-
-/**
- * `--ha-card-background` for a transparency level, mixed from the theme's card background, which
- * the main card stores as `--va-card-base-background`. (A property can't reference its own
- * inherited value, so the base is captured one level up.)
- */
-export function cardBackground(transparency: number | undefined): string | undefined {
-  if (!transparency) return undefined;
-  const opacity = MAX_TRANSPARENCY - Math.min(Math.max(transparency, 0), MAX_TRANSPARENCY);
-  return `color-mix(in srgb, var(--va-card-base-background) ${opacity}%, transparent)`;
-}
+export { MAX_TRANSPARENCY, cardBackground };
 
 export const isCardItem = (config: WidgetConfig): config is CardWidgetConfig =>
   config.type === CARD_ITEM_TYPE;
@@ -121,13 +111,7 @@ export const cardWidget = defineWidget<CardWidgetConfig>(
       ) {
         throw new Error('card: `card` must be a card configuration with a type');
       }
-      const transparency: unknown = config.transparency;
-      if (
-        transparency !== undefined &&
-        (typeof transparency !== 'number' || transparency < 0 || transparency > MAX_TRANSPARENCY)
-      ) {
-        throw new Error(`card: transparency must be a number from 0 to ${MAX_TRANSPARENCY}`);
-      }
+      validateTransparency('card', config.transparency);
     },
     describe: (t, config) => cardTypeName(config.card) ?? t('not_selected'),
   },

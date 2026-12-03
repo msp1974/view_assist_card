@@ -30,8 +30,14 @@ import {
   type ForecastEntry,
   type ForecastType,
 } from '../utils/weather';
+import {
+  isSolidSurface,
+  surfaceBackground,
+  surfaceStyles,
+  transparencySelector,
+  validateTransparency,
+} from '../utils/surface';
 import { VAWidget, defineWidget } from './base-widget';
-import { MAX_TRANSPARENCY, cardBackground } from './card';
 import type { WidgetConfig } from './types';
 
 export const MIN_DAYS = 3;
@@ -46,8 +52,6 @@ export const MAX_SINGLE_COLUMN_HOURS = 6;
  */
 export const WEATHER_LAYOUTS = ['full', 'panel'] as const;
 export type WeatherLayout = (typeof WEATHER_LAYOUTS)[number];
-/** Up to this transparency the background counts as solid, so the theme's text colours are used. */
-const SOLID_TRANSPARENCY = 50;
 
 export interface WeatherWidgetConfig extends WidgetConfig {
   type: 'weather';
@@ -228,19 +232,18 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
     const shownDays = daysPending ? placeholders(dayCount, PLACEHOLDER_DAY) : days;
     const panel = this._layout === 'panel';
     const background = this.config.show_background;
-    const transparency = this.config.transparency ?? 0;
     return html`
       <div
         class=${classMap({
           weather: true,
           panel,
           'with-hourly': shownHours.length > 0,
-          'with-background': !!background,
-          solid: !!background && transparency <= SOLID_TRANSPARENCY,
+          surface: !!background,
+          solid: !!background && isSolidSurface(this.config.transparency),
         })}
         style=${styleMap({
-          '--weather-background': background
-            ? (cardBackground(transparency) ?? 'var(--va-card-base-background)')
+          '--surface-background': background
+            ? surfaceBackground(this.config.transparency)
             : undefined,
         })}
       >
@@ -482,6 +485,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
 
   static override styles = [
     VAWidget.styles,
+    surfaceStyles,
     css`
       /*
        * The host is a size container: every size below is the smaller of a width share (cqw) and
@@ -520,21 +524,6 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       }
       .message {
         padding: 16px;
-      }
-
-      /* ---- Background ---- */
-      .with-background {
-        background: var(--weather-background);
-        border-radius: var(--ha-card-border-radius, 12px);
-      }
-      /*
-       * On a mostly solid theme background, the theme's own text colours read best, not the light
-       * ones the card switches to over a background image.
-       */
-      .solid {
-        --primary-text-color: var(--va-theme-primary-text-color);
-        --secondary-text-color: var(--va-theme-secondary-text-color);
-        text-shadow: none;
       }
 
       /* ---- Current conditions ---- */
@@ -918,13 +907,7 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       if (config.layout !== undefined && !WEATHER_LAYOUTS.includes(config.layout)) {
         throw new Error(`weather: layout must be one of ${WEATHER_LAYOUTS.join(', ')}`);
       }
-      const transparency: unknown = config.transparency;
-      if (
-        transparency !== undefined &&
-        (typeof transparency !== 'number' || transparency < 0 || transparency > MAX_TRANSPARENCY)
-      ) {
-        throw new Error(`weather: transparency must be a number from 0 to ${MAX_TRANSPARENCY}`);
-      }
+      validateTransparency('weather', config.transparency);
     },
     normalize(config) {
       const next = { ...config };
@@ -993,20 +976,7 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
         schema: [
           { name: 'show_background', selector: { boolean: {} } },
           ...(config.show_background
-            ? [
-                {
-                  name: 'transparency',
-                  selector: {
-                    number: {
-                      min: 0,
-                      max: MAX_TRANSPARENCY,
-                      step: 5,
-                      mode: 'slider' as const,
-                      unit_of_measurement: '%',
-                    },
-                  },
-                },
-              ]
+            ? [{ name: 'transparency', selector: transparencySelector }]
             : []),
         ],
       },
