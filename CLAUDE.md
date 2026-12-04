@@ -236,7 +236,8 @@ widgets:
   `color-mix()` of `--va-card-base-background`, which `.body` captures from the theme, because a
   custom property can't reference its own inherited value. Text, border and shadow are untouched.
   `show_border: false` sets `--ha-card-border-width: 0` on the item host (inherited by the card
-  and its nested cards; it overrides the panel view restore on `.body`).
+  and its nested cards; it overrides the panel view restore on `.body`). `scale` (25-200 %) is
+  CSS `zoom` on the `.fill` wrapper, not a transform, so the scaled card still fills its box.
 - **Definitions drive the editor.** `schema(t, config)` returns an ha-form schema (it can be
   conditional on current config), `stub` is what "Add widget" inserts, `validate()` throws for
   `setConfig`, and `describe()` gives the summary line in the widget list. The editor has no

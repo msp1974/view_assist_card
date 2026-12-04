@@ -310,10 +310,12 @@
       "loading": "Loading the Home Assistant card editor…",
       "fields": {
         "transparency": "Transparency",
+        "scale": "Scale",
         "show_border": "Show border"
       },
       "helpers": {
         "transparency": "Makes the card background see-through, e.g. over the View Assist background. Text and icons stay solid.",
+        "scale": "Makes the whole card larger or smaller (100% is its normal size). It still fills its space.",
         "show_border": "Turn off to remove the card's border."
       }
     }

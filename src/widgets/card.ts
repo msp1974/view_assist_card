@@ -1,6 +1,7 @@
 import { mdiCardOutline } from '@mdi/js';
 import { css, html, nothing, type PropertyValues } from 'lit';
 import { state } from 'lit/decorators.js';
+import { styleMap } from 'lit/directives/style-map.js';
 import type { LovelaceCard, LovelaceCardConfig } from '../types/ha';
 import { createCard } from '../utils/cards';
 import { MAX_TRANSPARENCY, cardBackground, validateTransparency } from '../utils/surface';
@@ -23,7 +24,12 @@ export interface CardWidgetConfig extends WidgetConfig {
   transparency?: number;
   /** False removes the card's border (only the border: background and shadow are untouched). */
   show_border?: boolean;
+  /** Size of the card's content in percent (100 = as HA draws it). */
+  scale?: number;
 }
+
+export const MIN_SCALE = 25;
+export const MAX_SCALE = 200;
 
 export { MAX_TRANSPARENCY, cardBackground };
 
@@ -192,7 +198,13 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
   protected override render() {
     // The wrapper passes a definite height through, so the card fills a grid box like it does a
     // sections view cell; elsewhere the height is auto and the card keeps its own height.
-    return this._element ? html`<div class="fill">${this._element}</div>` : nothing;
+    // `scale` uses CSS zoom rather than a transform: zoom changes the layout size too, so a scaled
+    // card still fills its box (and its own text, icons and spacing grow or shrink with it).
+    const scale = this.config.scale;
+    const zoom = scale && scale !== 100 ? `${scale}%` : null;
+    return this._element
+      ? html`<div class="fill" style=${styleMap({ zoom })}>${this._element}</div>`
+      : nothing;
   }
 
   static override styles = [
@@ -229,6 +241,13 @@ export const cardWidget = defineWidget<CardWidgetConfig>(
       validateTransparency('card', config.transparency);
       if (config.show_border !== undefined && typeof config.show_border !== 'boolean') {
         throw new Error('card: `show_border` must be true or false');
+      }
+      const scale: unknown = config.scale;
+      if (
+        scale !== undefined &&
+        (typeof scale !== 'number' || !(scale >= MIN_SCALE && scale <= MAX_SCALE))
+      ) {
+        throw new Error(`card: \`scale\` must be a percentage from ${MIN_SCALE} to ${MAX_SCALE}`);
       }
     },
     describe: (t, config) => cardTypeName(config.card) ?? t('not_selected'),

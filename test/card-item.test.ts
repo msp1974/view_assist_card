@@ -164,6 +164,23 @@ describe('embedded card item', () => {
     expect(item.style.getPropertyValue('--ha-card-border-width')).toBe('');
   });
 
+  it('scales the embedded card with zoom', async () => {
+    const { card, item } = await createCard([
+      { type: 'card', scale: 80, card: { type: 'markdown' } },
+    ]);
+    const fill = () => item.shadowRoot!.querySelector('.fill') as HTMLElement;
+    expect(fill().style.getPropertyValue('zoom')).toBe('80%');
+
+    card.setConfig({
+      type: 'custom:view-assist-card',
+      widgets: [{ type: 'card', card: { type: 'markdown' } }],
+    });
+    await card.updateComplete;
+    await item.updateComplete;
+    // (happy-dom keeps a cleared zoom as "null"; browsers remove it)
+    expect(fill().style.getPropertyValue('zoom')).not.toMatch(/\d/);
+  });
+
   it('captures the theme card background for the mix', () => {
     const css = (customElements.get('view-assist-card') as unknown as { styles: object }).styles;
     expect(String(css)).toContain(
@@ -192,6 +209,14 @@ describe('embedded card item', () => {
         widgets: [{ type: 'card', card: { type: 'markdown' }, show_border: 'no' as never }],
       }),
     ).toThrow(/show_border/);
+    for (const scale of [10, 300, '80' as never]) {
+      expect(() =>
+        card.setConfig({
+          type: 'x',
+          widgets: [{ type: 'card', card: { type: 'markdown' }, scale }],
+        }),
+      ).toThrow(/scale/);
+    }
   });
 });
 
@@ -318,7 +343,7 @@ describe('card item editor', () => {
     const form = shadow(itemEditor, 'ha-form') as HTMLElement & {
       schema: { name: string; selector: { number?: { mode: string; max: number } } }[];
     };
-    expect(form.schema.map((f) => f.name)).toEqual(['transparency', 'show_border']); // one slot
+    expect(form.schema.map((f) => f.name)).toEqual(['transparency', 'scale', 'show_border']); // one slot
     expect(form.schema[0].selector.number).toMatchObject({ mode: 'slider', max: 100 });
 
     const change = (value: unknown) =>
@@ -328,6 +353,25 @@ describe('card item editor', () => {
       { type: 'card', card: { type: 'markdown' }, transparency: 30 },
     ]);
     change({ slot: 'main', transparency: 0 });
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'card', card: { type: 'markdown' } },
+    ]);
+  });
+
+  it('sets scale, omitting it at 100%', async () => {
+    const { editor, changed } = await createEditor({
+      widgets: [{ type: 'card', card: { type: 'markdown' } }],
+    });
+    const itemEditor = await openItem(editor);
+    const form = shadow(itemEditor, 'ha-form') as HTMLElement & { data: Record<string, unknown> };
+    expect(form.data.scale).toBe(100);
+    const change = (value: unknown) =>
+      form.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
+    change({ slot: 'main', transparency: 0, scale: 150, show_border: true });
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'card', card: { type: 'markdown' }, scale: 150 },
+    ]);
+    change({ slot: 'main', transparency: 0, scale: 100, show_border: true });
     expect(changed.mock.lastCall![0].widgets).toEqual([
       { type: 'card', card: { type: 'markdown' } },
     ]);

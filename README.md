@@ -127,6 +127,7 @@ widgets:
   - type: card
     transparency: 40 # optional 0-100, see-through card background (0 = solid)
     show_border: false # optional, removes the card's border (default true)
+    scale: 120 # optional 25-200, % size of the card's content (default 100)
     card:
       type: entities
       entities: [light.kitchen, light.lounge]

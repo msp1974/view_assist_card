@@ -6,7 +6,14 @@ import type { HaFormSchema, HomeAssistant, LovelaceCardConfig } from '../types/h
 import { stripEmpty } from '../utils/config';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
-import { cardTypeName, cardWidget, MAX_TRANSPARENCY, type CardWidgetConfig } from '../widgets/card';
+import {
+  cardTypeName,
+  cardWidget,
+  MAX_SCALE,
+  MAX_TRANSPARENCY,
+  MIN_SCALE,
+  type CardWidgetConfig,
+} from '../widgets/card';
 import type { LayoutConfig, LayoutDefinition } from '../layouts';
 import './events';
 import { activeItemTab, renderItemTabs, renderPlacement, type ItemTab } from './placement';
@@ -129,6 +136,18 @@ export class CardItemEditor extends LitElement {
           },
         },
       },
+      {
+        name: 'scale',
+        selector: {
+          number: {
+            min: MIN_SCALE,
+            max: MAX_SCALE,
+            step: 5,
+            mode: 'slider',
+            unit_of_measurement: '%',
+          },
+        },
+      },
       { name: 'show_border', selector: { boolean: {} } },
     ];
     return html`
@@ -137,6 +156,7 @@ export class CardItemEditor extends LitElement {
         .data=${{
           slot: this.config.slot ?? this.slots[0],
           transparency: this.config.transparency ?? 0,
+          scale: this.config.scale ?? 100,
           show_border: this.config.show_border ?? true,
         }}
         .schema=${schema}
@@ -149,12 +169,15 @@ export class CardItemEditor extends LitElement {
   }
 
   private _optionsChanged(
-    ev: CustomEvent<{ value: { slot?: string; transparency?: number; show_border?: boolean } }>,
+    ev: CustomEvent<{
+      value: { slot?: string; transparency?: number; scale?: number; show_border?: boolean };
+    }>,
   ) {
     ev.stopPropagation();
-    const { slot, transparency, show_border } = ev.detail.value;
-    const config: CardWidgetConfig = { ...this.config, slot, transparency, show_border };
-    // Keep YAML minimal: default slot, solid background and a border are implied.
+    const { slot, transparency, scale, show_border } = ev.detail.value;
+    const config: CardWidgetConfig = { ...this.config, slot, transparency, scale, show_border };
+    // Keep YAML minimal: default slot, solid background, 100% and a border are implied.
+    if (scale === undefined || scale === 100) delete config.scale;
     if (!this.slots.length || slot === this.slots[0]) delete config.slot;
     if (!transparency) delete config.transparency;
     if (show_border !== false) delete config.show_border;
