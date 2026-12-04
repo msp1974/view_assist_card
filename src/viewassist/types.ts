@@ -61,6 +61,8 @@ export interface VAStatus {
   /** Current background image URL (rotates; devices/background.py). */
   background?: string | null;
   timers?: VATimer[] | null;
+  /** The to-do list entity the device last showed (devices/status.py `list`). */
+  list?: string | null;
   config?: VADeviceConfig | null;
   [key: string]: unknown;
 }

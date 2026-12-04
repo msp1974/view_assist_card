@@ -234,6 +234,7 @@ instead with `--va-card-panel-height`.
 | `clock`   | Digital clock and date, 12/24h, follows HA language/time zone                                     |
 | `weather` | Current weather, optional hourly forecast and an N-day forecast                                   |
 | `timers`  | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
+| `todo`    | A Home Assistant to-do list, with a button to tick off each item                                  |
 | `card`    | Any Home Assistant or custom card (`card:` holds its config)                                      |
 
 #### Weather widget
@@ -242,6 +243,7 @@ instead with `--va-card-panel-height`.
 widgets:
   - type: weather # shows the View Assist device's weather entity
     layout: full # full | panel
+    style: default # default (the HA theme) | notepaper
     days: 5 # 3-7, starting tomorrow (today is shown with the current weather)
     show_details: true # feels like, humidity, wind
     show_hourly: false # hourly forecast to the right of the current weather (full layout only)
@@ -285,7 +287,7 @@ widgets:
   - type: timers
     layout: full # full | panel
     title: Timers # panel only; defaults to "Timers" in the HA language
-    show_background: false # full only; the panel always has its background
+    show_background: false # full only; the panel (and notepaper) always has its background
     transparency: 0 # 0-100, how see-through the background is
     confirm_cancel: false # ask before cancelling
 ```
@@ -315,6 +317,66 @@ timers page); elsewhere its shape (`--va-timers-aspect-ratio`) is capped at the 
 Colours can be themed with
 `--va-timers-<timer|alarm|reminder|command>-color` and `--va-timers-sounding-color`.
 
+#### To-do list widget
+
+```yaml
+widgets:
+  - type: todo # shows the View Assist device's list
+    layout: full # full | panel
+    title: Shopping # defaults to the list's name
+    show_completed: false # true: completed items too, after the active ones
+    show_background: false # full only; the panel always has its background
+    transparency: 0 # 0-100, how see-through the background is
+    scale: 100 # 50-200, % size of the items (fewer or more fit on each page)
+```
+
+Shows the View Assist device's to-do list (its `list` value, the list it last showed, e.g. after
+"show my shopping list"), so each device shows its own and it follows the device when another list
+is asked for. The list is read from View Assist just before the widget is drawn (also when the
+view is opened again), so it shows the list just asked for rather than the previous one. Any
+`entity` option is ignored and removed on the next edit.
+
+While the device has no list (e.g. after a restart, before a list has been asked for), or
+off-device, the widget lists your to-do lists with their item counts: tap one to show it. The
+choice is remembered in that browser, and the button next to the title goes back to the lists to
+choose another. With only one list (that isn't unavailable) there is nothing to choose, so it is
+shown straight away. The device's own list always takes priority once View Assist sets one.
+
+Layouts:
+
+- `full` (default): for the whole screen (a 1×1 grid). The list spreads over up to three columns,
+  as many as it needs and the width allows, with wide margins. No background unless
+  `show_background` is set. Without a given height it is 16:9.
+- `panel`: a narrow titled panel, about a third of the screen wide (e.g. one column of a 3-column
+  grid), always on a background. One column, or two when it is wide enough. Without a given
+  height it is 3:4.
+
+Styles:
+
+- `default`: follows the Home Assistant theme (the theme's card background and text colours).
+- `notepaper`: a handwritten shopping list. The list is written in a handwriting font on cream,
+  blue-lined notepaper with a red margin line and a double rule under the title. Ruled lines run
+  down the whole page, one per row, and ticked items are struck through. The paper is always shown
+  (`show_background` and `transparency` don't apply). The handwriting font is Patrick Hand, a clear, print-style hand,
+  embedded in the card so every device looks the same and nothing is downloaded (about 32 KB, only
+  added to the page when a notepaper list is shown). Set `--va-todo-handwriting-font` in a theme to
+  use another font. Colours can be themed with `--va-todo-paper-color`,
+  `--va-todo-paper-ink-color`, `--va-todo-paper-line-color` and `--va-todo-paper-margin-color`.
+
+The items are listed under a title. Each item has a
+circle to tick it off (`todo.update_item`); with `show_completed`, completed items are listed after
+the rest, struck through, and ticking one again marks it as not done. Lists that don't allow
+editing show the circles without buttons. The list updates live as it changes in HA.
+
+The list never runs past its space. Items fill one column, then wrap into the next column when the
+widget is wide enough, and when there are still more they are split into pages, with back and
+forward buttons and the page number in the last row of the last column. Full columns stretch their
+rows slightly to use the whole height. Like the other full-space widgets it fills
+its grid box; elsewhere its shape (`--va-todo-aspect-ratio`, 3:4 by default) is capped at the
+available height. Sizes can be changed with `scale`, or `--va-todo-font-size` for the base size (the rows and the
+title, about a third larger than the items, scale with both); `--va-todo-title-font-size` sets the
+title on its own, colours with `--va-todo-check-color` and `--va-todo-done-color`.
+
 Weather and timers used to be layouts. A card still configured with `layout: weather` or
 `layout: timers` shows as that widget in a 1×1 grid, and the editor saves it in the new form on
 the next change.
@@ -333,3 +395,9 @@ For live development, add `http://<dev-host>:5000/view_assist_card.js` as a Java
 resource in Home Assistant (Settings → Dashboards → Resources) and hard-refresh after each rebuild.
 
 See [CLAUDE.md](CLAUDE.md) for development guidelines.
+
+## Third-party font
+
+The notepaper style embeds the [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand) font
+(Latin subset, from `@fontsource/patrick-hand` 5.3.0), Copyright (c) 2010-2012 Patrick
+Wagesreiter, under the SIL Open Font License 1.1 (`src/fonts/OFL-patrick-hand.txt`).

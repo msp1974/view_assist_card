@@ -255,11 +255,12 @@ describe('card item editor', () => {
       schema: { selector: { select: { options: { value: string; label: string }[] } } }[];
     };
     const options = form.schema[0].selector.select.options;
-    expect(options.map((o) => o.value)).toEqual(['clock', 'weather', 'timers', 'card']);
+    expect(options.map((o) => o.value)).toEqual(['clock', 'weather', 'timers', 'todo', 'card']);
     expect(options.map((o) => o.label)).toEqual([
       'Clock',
       'Weather',
       'Timers',
+      'To-do list',
       'Home Assistant card',
     ]);
   });

@@ -6,6 +6,7 @@
 import { cardWidget } from './card';
 import { clockWidget } from './clock';
 import { timersWidget } from './timers';
+import { todoWidget } from './todo';
 import { weatherWidget } from './weather';
 import type { WidgetDefinition } from './types';
 
@@ -16,6 +17,7 @@ const WIDGET_LIST: readonly WidgetDefinition[] = [
   clockWidget,
   weatherWidget,
   timersWidget,
+  todoWidget,
   cardWidget,
 ];
 

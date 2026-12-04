@@ -6,6 +6,19 @@ import terser from '@rollup/plugin-terser';
 import typescript from '@rollup/plugin-typescript';
 import serve from 'rollup-plugin-serve';
 
+/**
+ * Embed `.woff2` imports as data URLs: the bundle must stay one self-contained file, and devices
+ * may have no internet access for a font CDN.
+ */
+const inlineFonts = () => ({
+  name: 'inline-fonts',
+  load(id) {
+    if (!id.endsWith('.woff2')) return null;
+    const data = readFileSync(id).toString('base64');
+    return `export default ${JSON.stringify(`data:font/woff2;base64,${data}`)};`;
+  },
+});
+
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const dev = !!process.env.DEV;
 
@@ -27,6 +40,7 @@ export default {
       preventAssignment: true,
       values: { __CARD_VERSION__: JSON.stringify(pkg.version) },
     }),
+    inlineFonts(),
     nodeResolve({ browser: true }),
     json(),
     typescript({ noEmit: false, outDir: 'dist', sourceMap: dev, inlineSources: dev }),
@@ -35,7 +49,8 @@ export default {
         ecma: 2022,
         module: true,
         compress: { passes: 2 },
-        format: { comments: false },
+        // Only the embedded font's licence notice (the OFL requires it to travel with the font).
+        format: { comments: /Open Font License/ },
       }),
     dev &&
       serve({

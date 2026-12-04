@@ -300,6 +300,47 @@
         }
       }
     },
+    "todo": {
+      "name": "To-do list",
+      "title": "To-do list",
+      "empty": "Nothing to do",
+      "entity_not_found": "To-do list not available: {entity}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "{page} / {pages}",
+      "fields": {
+        "layout": "Layout",
+        "style": "Style",
+        "title": "Title",
+        "show_completed": "Show completed items",
+        "transparency": "Background transparency",
+        "scale": "Item size",
+        "show_background": "Show background"
+      },
+      "helpers": {
+        "title": "Leave empty for the list's name. The list is the View Assist device's list, or one chosen on the screen while it has none.",
+        "show_completed": "Off: only items still to do. On: completed items too, after them.",
+        "transparency": "Makes the background see-through, e.g. over the View Assist background.",
+        "scale": "Makes the items larger or smaller (100% is the normal size). Fewer or more then fit on a page.",
+        "layout": "Full page: the whole screen, the list in up to three columns. Panel: a narrow titled panel (about a third of the screen), one column, or two when wide enough.",
+        "show_background": "The theme's card background behind the list.",
+        "style": "Theme: follows your Home Assistant theme. Notepaper: a handwritten list on lined notepaper."
+      },
+      "device_list": "View Assist device's list",
+      "options": {
+        "layout": {
+          "full": "Full page",
+          "panel": "Panel"
+        },
+        "style": {
+          "default": "Theme",
+          "notepaper": "Notepaper"
+        }
+      },
+      "choose_title": "Choose a list",
+      "no_lists": "No to-do lists found",
+      "change_list": "Choose another list"
+    },
     "card": {
       "name": "Home Assistant card",
       "not_selected": "No card selected",

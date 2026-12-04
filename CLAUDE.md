@@ -58,7 +58,7 @@ src/
     index.ts                  Widget registry
     types.ts                  WidgetConfig, WidgetDefinition
     base-widget.ts            VAWidget base element + defineWidget()
-    <name>.ts                 One file per widget (clock, weather, timers)
+    <name>.ts                 One file per widget (clock, weather, timers, todo)
     card.ts                   Built-in `card` item: embeds any HA/custom card
   editor/
     view-assist-card-editor.ts  Main editor: Header / Layout / Background tabs; sub-editors
@@ -76,6 +76,7 @@ src/
   types/ha.ts                 Minimal HA frontend types (mirrors home-assistant/frontend)
   types/config.ts             Card config interface
   localize/                   localize()/scopedLocalize() + languages/*.json
+  fonts/                      Embedded fonts (.woff2, inlined as data URLs by rollup) + licences
   utils/                      fireEvent, safeDefine, hasConfigOrEntitiesChanged, loadHaComponents,
                               datetime (locale/12-24h/time zone), config (stripEmpty/stripDefaults),
                               css (isCssSize/cssSize, FONT_WEIGHTS/cssFontWeight), clock (ClockController/renderTimeParts),
@@ -132,6 +133,38 @@ widgets:
   Cancel/dismiss goes through `fireTapAction` with `view_assist.cancel_timer` (as the stock VA
   timers view), and the tile is dimmed until VA drops it. Full-space widgets that may overflow
   scroll inside their size-container host, so the card header stays put.
+- **To-do widget** (`widgets/todo.ts`, data in `utils/todo.ts`): no entity option; the list is the
+  VA device's top-level `list` status value (re-subscribing when it changes; an old `entity` key is
+  ignored and dropped by `normalize()`). Without one (or off-device) it renders a picker of every
+  `todo.*` entity (same rows/columns/pages via `_renderPaged`); the pick (`_chosen`) is kept in
+  localStorage (`CHOSEN_LIST_KEY`), used only while the device has no list and the entity is
+  available, and the title's swap button (shown only with more than one available list) clears it. A
+  single available list is shown without the picker (not saved as a choice). The device list is read
+  fresh from `getViewAssistStatus()` in `willUpdate` (not from `va`, which the 1 s watcher may not
+  have refreshed yet), `shouldUpdate` also renders when the live list differs from the drawn one, a
+  re-attach calls `requestUpdate()`, and subscribing happens only in `updated` (after the read),
+  with messages from a left list ignored, so the previous list isn't drawn when the view opens.
+  Items come from the `todo/item/subscribe` subscription, cached per entity for the page (seeded in
+  `willUpdate`). Layouts: `full` (default, up to 3 columns, optional `show_background`, 16:9) and
+  `panel` (at most 2 columns, always a surface, 3:4); `LAYOUT_COLUMNS` caps the columns per layout,
+  and each layout sets its own `--todo-base-size`. `style: notepaper` (`.todo.notepaper`) is its own
+  paper background (no surface; `normalize()` drops `show_background`/`transparency`), with fixed
+  but themable paper colours (an intended exception to "theme colours only"), the embedded Patrick
+  Hand font (`utils/fonts.ts` `ensureHandwritingFont()`, called in `willUpdate` only for notepaper;
+  it adds a `FontFace` to `document.fonts` once, since `@font-face` in a shadow root is ignored;
+  family `VA Patrick Hand`, one weight, so no bold) with print-style system fallbacks (Android
+  `casual` = Coming Soon; never generic `cursive`, a script on Android), ruled lines drawn on
+  `.list` with `background-size: 100% calc(100% / --todo-rows)` so they match the rows however they
+  are stretched, and the red margin as a gradient on the paper. Both layouts have a title (default:
+  the entity's friendly name). Rows are a fixed `ROW_EM` (`--todo-row-height`) of `--todo-font-size`
+  (set on `.todo`: the responsive base times `scale` via `--todo-scale`; the title is 1.35× it);
+  `_measure()` (in `updated`, so before paint, and on host resize) counts the rows that fit and
+  allows as many columns as are each at least `MIN_COLUMN_EM` wide. `todoPages()` (pure, tested)
+  picks one column, then as many as needed (column-major, up to the measured maximum), then pages,
+  giving up only the last cell of the last column, where the pager sits (absolutely placed, sized to
+  that cell). Once a column is full (`fill`) the rows are `1fr` over the whole area, so no part-row
+  is left empty at the bottom. Ticking fires `todo.update_item` through `fireTapAction`, only with
+  `UPDATE_TODO_ITEM` support; the item is shown pending until HA reports it.
 - **View layout** (`layouts/view.ts`) shows an existing dashboard view. Dashboard configs come
   from `utils/lovelace.ts`: fetched once per page with `lovelace/config`, refetched on
   `lovelace_updated`, failures retried by the next subscriber. Cards are built with
@@ -285,6 +318,30 @@ widgets:
 4. If it shows entities, override `entities` and use `hass.formatEntityState()`. For View Assist
    device data, read `this.va`.
 5. Add `test/<name>.test.ts`.
+6. Give it both layouts (see below) without being asked.
+
+### Widget layouts: full and panel (required)
+
+Every widget we create has a `layout` option with **`full`** (default) and **`panel`**, following
+the weather and timers widgets (`<NAME>_LAYOUTS` const, `data-layout` on the host, a conditional
+schema, `normalize()` dropping the other layout's options, `options.layout.*` strings, tests and
+README for both). Do this by default; don't ask whether to.
+
+- **`full`**: designed for the whole card (a 1×1 grid) on a wall display, landscape: content
+  spread across the width, sized against both dimensions (`min(Xcqw, Ycqh)`), 16:9 fallback ratio.
+- **`panel`**: by default a **single column about a third of the screen wide** (e.g. one column
+  of a 3-column grid), portrait: a title on top (`title` option with a localised default), then the
+  content stacked vertically, always on a surface (`utils/surface.ts`, `transparency` option),
+  3:4 fallback ratio.
+- The panel must still look designed, not like the full layout squeezed. In a third-width column:
+  generous but even padding, a clear size step from title to content, text sizes driven by cqw so
+  they suit the narrow width (with px minimums so nothing gets tiny), consistent row heights and
+  spacing, ellipsis instead of wrapping where rows must stay aligned, and nothing that only works
+  wide (side-by-side groups, multi-column grids) unless it collapses gracefully. Check that both
+  a short and an overflowing amount of content look right.
+- If it isn't clear how a particular widget's panel should be structured (what to drop, merge or
+  reorder for a single column), **ask the user before building it**. Otherwise use the
+  single-column default above.
 
 Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LIST`,
 `layouts.<name>.*` strings), declaring its `slots` and optional `gridOptions`.
@@ -451,6 +508,10 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
 
 ### Dependencies
 
+- Embedded assets: `.woff2` imports are inlined as data URLs by the `inlineFonts` rollup plugin
+  (vitest resolves them to a URL). Vendor the file into `src/fonts/` with its licence, use a
+  Latin subset, and keep its licence notice in a `/*! ... Open Font License ... */` comment, the
+  only comment terser keeps. The only embedded font is Patrick Hand (~32 KB).
 - Runtime dependencies are limited to `lit` and `@mdi/js` (plus small, tree-shakable libs when strongly
   justified). Everything else is a devDependency. Check bundle size after adding anything.
 - TypeScript is pinned to 6.0.x because `typescript-eslint` doesn't yet support TS 7.
