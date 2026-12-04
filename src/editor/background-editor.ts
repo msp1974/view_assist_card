@@ -21,7 +21,7 @@ declare global {
   }
 }
 
-/** Background tab: source (View Assist / custom image / none), image URL, fit and dim. */
+/** Background options (Card tab): source (View Assist / custom image / none), image URL, fit and dim. */
 export class BackgroundEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 

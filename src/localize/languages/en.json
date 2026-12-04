@@ -18,9 +18,9 @@
   },
   "editor": {
     "tabs": {
+      "card": "Card",
       "header": "Header",
-      "layout": "Layout",
-      "background": "Background"
+      "layout": "Layout"
     },
     "layout_type": "Layout type",
     "widgets": "Widgets & cards",

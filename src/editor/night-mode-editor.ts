@@ -19,7 +19,7 @@ declare global {
   }
 }
 
-/** Night mode options, shown in the Background tab under the background options. */
+/** Night mode options, shown in the Card tab under the background options. */
 export class NightModeEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 

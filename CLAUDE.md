@@ -62,9 +62,9 @@ src/
     <name>.ts                 One file per widget (clock, weather, timers, todo)
     card.ts                   Built-in `card` item: embeds any HA/custom card
   editor/
-    view-assist-card-editor.ts  Main editor: Header / Layout / Background tabs; sub-editors
-    background-editor.ts      Background tab form
-    night-mode-editor.ts      Night mode options (in the Background tab)
+    view-assist-card-editor.ts  Main editor: Card / Header / Layout tabs; sub-editors
+    background-editor.ts      Background options (Card tab)
+    night-mode-editor.ts      Night mode options (Card tab)
     header-editor.ts          Header tab: show toggle + element list (add / reorder / remove / open)
     header-element-editor.ts  One header element's options (sub-editor)
     widget-list.ts            Add / reorder / remove / open widgets
@@ -242,7 +242,7 @@ widgets:
   on `ha-card` dims and warms everything, embedded cards and images included, with a 1 s transition.
   New widgets need no night code if they use theme variables / surfaces; a widget with its own fixed
   colours (like notepaper) gets night values for its custom properties in the card's `.night` rule.
-  Options are in the Background tab (`va-card-night-mode-editor`).
+  Options are in the Card tab (`va-card-night-mode-editor`).
 - **VA placeholders in embedded cards**: `{va:<dot.path>}` anywhere in a `card` item's `card:`
   config (`viewassist/placeholders.ts`). Whole-value placeholders keep the VA value's type, or
   drop the key when missing; text placeholders interpolate. The syntax must never collide with
@@ -465,8 +465,9 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
 
 ### Editor
 
-- The main editor is tabbed: **Header** (show toggle + header elements), **Layout** (layout
-  options + widgets, since widgets are placed into the layout) and **Background**. Layout is the default tab. New
+- The main editor is tabbed, in this order: **Card** (card-wide options: background, then night
+  mode), **Header** (show toggle + header elements) and **Layout** (layout options + widgets,
+  since widgets are placed into the layout). Layout is the default tab. New
   top-level areas get their own tab, and options go in the tab they configure. Sub-editors replace
   the tabbed view, and the selected tab is kept so "back" returns to it. Widget and card sub-editors
   have **Options** / **Position** tabs (`renderItemTabs` in `editor/placement.ts`) only while the

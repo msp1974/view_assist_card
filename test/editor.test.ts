@@ -27,7 +27,7 @@ const shadow = (el: Element, selector: string) => el.shadowRoot!.querySelector(s
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
 
-async function selectTab(editor: ViewAssistCardEditor, id: 'header' | 'layout' | 'background') {
+async function selectTab(editor: ViewAssistCardEditor, id: 'card' | 'header' | 'layout') {
   const tabs = shadow(editor, 'va-card-editor-tabs') as Updatable;
   await tabs.updateComplete;
   (shadow(tabs, `#tab-${id}`) as HTMLElement).click();
@@ -374,6 +374,29 @@ describe('editor tabs', () => {
     expect(editor.shadowRoot!.querySelector('[role=tabpanel] > ha-form')).not.toBeNull();
   });
 
+  it('has the Card, Header and Layout tabs, in that order', async () => {
+    const { editor } = await createEditor({});
+    const tabs = shadow(editor, 'va-card-editor-tabs') as Updatable & {
+      tabs: { id: string; label: string }[];
+    };
+    await tabs.updateComplete;
+    expect(tabs.tabs.map((tab) => [tab.id, tab.label])).toEqual([
+      ['card', 'Card'],
+      ['header', 'Header'],
+      ['layout', 'Layout'],
+    ]);
+  });
+
+  it('shows the background and night mode options on the Card tab', async () => {
+    const { editor } = await createEditor({});
+    await selectTab(editor, 'card');
+    const panel = shadow(editor, '[role=tabpanel]');
+    expect([...panel.children].map((el) => el.localName)).toEqual([
+      'va-card-background-editor',
+      'va-card-night-mode-editor',
+    ]);
+  });
+
   it('switches to the header tab', async () => {
     const { editor } = await createEditor({});
     await selectTab(editor, 'header');
@@ -417,7 +440,7 @@ describe('editor tabs', () => {
 describe('background editor', () => {
   async function backgroundForm(config: Partial<ViewAssistCardConfig>) {
     const result = await createEditor(config);
-    await selectTab(result.editor, 'background');
+    await selectTab(result.editor, 'card');
     const bg = shadow(result.editor, 'va-card-background-editor') as Updatable;
     await bg.updateComplete;
     return { ...result, form: shadow(bg, 'ha-form') };

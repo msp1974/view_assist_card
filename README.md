@@ -91,7 +91,7 @@ night_mode:
   brightness: 10 # 0-50, % brightness at night; lower is darker, 0 is a black screen (default 10)
 ```
 
-The options are in the editor's Background tab. Colours can be themed with `--va-night-background`,
+The options are in the editor's Card tab. Colours can be themed with `--va-night-background`,
 `--va-night-surface-color`, `--va-night-text-color` and `--va-night-secondary-text-color`.
 
 ### Header

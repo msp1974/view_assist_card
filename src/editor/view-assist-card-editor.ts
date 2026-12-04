@@ -1,4 +1,4 @@
-import { mdiImageOutline, mdiPageLayoutHeader, mdiViewDashboardVariantOutline } from '@mdi/js';
+import { mdiCardOutline, mdiPageLayoutHeader, mdiViewDashboardVariantOutline } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import type { BackgroundConfig } from '../background/types';
@@ -36,7 +36,7 @@ const LEGACY_KEYS = ['entity', 'name', 'icon', 'show_state', 'tap_action', 'hold
 /** Which list item has its sub-editor open. */
 type Editing = { kind: 'widget' | 'header_element'; index: number };
 
-type TabId = 'header' | 'layout' | 'background';
+type TabId = 'card' | 'header' | 'layout';
 
 /**
  * Card editor. Main view: tabs for the header, the layout (layout options + widgets) and the
@@ -138,17 +138,14 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   }
 
   private _renderMain() {
+    // Card-wide options (background, night mode) first, then the header, then the layout.
     const tabs: Tab[] = [
+      { id: 'card', label: localize(this.hass, 'editor.tabs.card'), icon: mdiCardOutline },
       { id: 'header', label: localize(this.hass, 'editor.tabs.header'), icon: mdiPageLayoutHeader },
       {
         id: 'layout',
         label: localize(this.hass, 'editor.tabs.layout'),
         icon: mdiViewDashboardVariantOutline,
-      },
-      {
-        id: 'background',
-        label: localize(this.hass, 'editor.tabs.background'),
-        icon: mdiImageOutline,
       },
     ];
     return html`
@@ -161,8 +158,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         ${
           this._tab === 'header'
             ? this._renderHeaderTab()
-            : this._tab === 'background'
-              ? this._renderBackgroundTab()
+            : this._tab === 'card'
+              ? this._renderCardTab()
               : this._renderLayoutTab()
         }
       </div>
@@ -182,7 +179,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     `;
   }
 
-  private _renderBackgroundTab() {
+  /** Card-wide options: the background, then night mode. */
+  private _renderCardTab() {
     return html`
       <va-card-background-editor
         .hass=${this.hass}
