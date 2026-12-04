@@ -62,7 +62,6 @@
         "state": "Show when equal to",
         "state_not": "Show when not equal to",
         "color": "Colour",
-        "time_format": "Time format",
         "show_seconds": "Show seconds",
         "font_size": "Font size",
         "show_menu": "Include menu",
@@ -74,16 +73,10 @@
         "count": "The next timers, alarms or reminders due to expire.",
         "attribute": "Pick a value or type a path into the View Assist device status, e.g. config.default.mode.",
         "state": "Leave both conditions empty to show when the value is on, or the list is not empty. Lists match when they contain the value.",
-        "time_format": "Automatic follows the View Assist device setting, then your Home Assistant profile.",
         "font_size": "e.g. 24px, 2rem or 6cqi. Leave empty to match the header.",
         "show_menu": "Shows the View Assist menu button and, while the menu is open, its items - per the device's menu settings.",
         "height": "Icons and text, and so the header height. All sizes scale with the screen width.",
         "overlay": "Draws the header over the content, which then starts at the top of the screen."
-      },
-      "time_formats": {
-        "auto": "Automatic",
-        "12": "12 hour",
-        "24": "24 hour"
       },
       "heights": {
         "small": "Small",
@@ -213,7 +206,6 @@
     "clock": {
       "name": "Clock",
       "fields": {
-        "time_format": "Time format",
         "show_seconds": "Show seconds",
         "show_date": "Show date",
         "date_format": "Date format",
@@ -224,16 +216,10 @@
         "date_font_weight": "Date font weight"
       },
       "helpers": {
-        "time_format": "Automatic follows the View Assist device setting, then your Home Assistant profile.",
         "language": "Leave empty to use your Home Assistant language.",
         "time_font_size": "e.g. 96px, 6rem or 20cqi (% of card width). Leave empty to scale with the card."
       },
       "options": {
-        "time_format": {
-          "auto": "Automatic",
-          "12": "12 hour",
-          "24": "24 hour"
-        },
         "date_format": {
           "short": "Short",
           "medium": "Medium",

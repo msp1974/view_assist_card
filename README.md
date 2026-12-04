@@ -22,7 +22,6 @@ header:
       tap_action: { action: more-info }
     - type: clock # time only - use the clock widget for a date
       position: center
-      time_format: auto # auto | '12' | '24'
       show_seconds: false
       font_size: 2rem # optional, defaults to the header text size
       tap_action: { action: none }
@@ -54,8 +53,7 @@ layout:
   justify: center # start | center | end | space-between | space-evenly
   gap: 8
 widgets:
-  - type: clock
-    time_format: auto # auto (HA profile) | '12' | '24'
+  - type: clock # 12/24 hour follows the View Assist device, then your HA profile
     show_seconds: false
     show_date: true
     date_format: full # short | medium | long | full
@@ -65,6 +63,11 @@ widgets:
     time_font_weight: light # optional: thin | extra_light | light | regular | medium | semi_bold | bold | extra_bold | black
     date_font_weight: medium # optional
 ```
+
+The clock widget always uses the 12/24-hour setting of the View Assist device, then your Home
+Assistant profile, then the language. In 12-hour time it shows no AM/PM, like a bedside or kitchen
+clock. The header clock does the same. An old `time_format` option on either is ignored and
+removed on the next edit.
 
 All options are optional and everything can be configured in the visual editor. The header
 appears when `header:` is present (`show: false` hides it but keeps its settings).
@@ -111,7 +114,8 @@ or a full-page widget) starts at the very top of the screen and uses the whole h
 header's empty space lets taps through to the content underneath; its own items stay tappable.
 
 - **Weather**: condition icon and current temperature.
-- **Clock**: time only (no date), with its own 12/24h, seconds and font size options.
+- **Clock**: time only (no date), with seconds and font size options. Like the clock widget, it
+  follows the device / Home Assistant 12/24-hour setting and shows no AM/PM.
 - **Timers**: a pill with the next expiring View Assist timers, alarms and reminders. Timers count
   down, while alarms and reminders show their time (with weekday if more than a day away). Sounding
   timers flash. Tapping it opens the device's timers view, as set in its View Assist dashboard
@@ -248,7 +252,7 @@ instead with `--va-card-panel-height`.
 
 | Type      | Description                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------- |
-| `clock`   | Digital clock and date, 12/24h, follows HA language/time zone                                     |
+| `clock`   | Digital clock and date, follows the device/HA 12/24h, language and time zone (no AM/PM)           |
 | `weather` | Current weather, optional hourly forecast and an N-day forecast                                   |
 | `timers`  | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
 | `todo`    | A Home Assistant to-do list, with a button to tick off each item                                  |

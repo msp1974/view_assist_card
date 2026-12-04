@@ -51,8 +51,9 @@ export class HeaderElementEditor extends LitElement {
     const definition = getHeaderElement(this.config.type);
     if (!definition) return;
     // Write only what differs from the defaults so YAML stays minimal; always keep `type`.
+    const value = definition.normalize ? definition.normalize(ev.detail.value) : ev.detail.value;
     const config = {
-      ...stripDefaults(ev.detail.value, definition.defaults),
+      ...stripDefaults(value, definition.defaults),
       type: definition.type,
     } as HeaderElementConfig;
     fireEvent(this, 'header-element-changed', { config });

@@ -63,14 +63,13 @@ describe('card editor', () => {
     await widgetEditor.updateComplete;
     formChange(shadow(widgetEditor, 'ha-form'), {
       type: 'clock',
-      time_format: '24',
-      show_seconds: false, // default
+      show_seconds: true,
       show_date: true, // default
       language: '',
     });
 
     expect(changed).toHaveBeenLastCalledWith(
-      expect.objectContaining({ widgets: [{ type: 'clock', time_format: '24' }] }),
+      expect.objectContaining({ widgets: [{ type: 'clock', show_seconds: true }] }),
     );
   });
 
@@ -101,8 +100,8 @@ describe('card editor', () => {
 
   it('reorders and removes widgets', async () => {
     const widgets = [
-      { type: 'clock', time_format: '12' as const },
-      { type: 'clock', time_format: '24' as const },
+      { type: 'clock', date_format: 'short' as const },
+      { type: 'clock', date_format: 'long' as const },
     ];
     const { editor, changed } = await createEditor({ widgets });
     const list = shadow(editor, 'va-card-widget-list') as ViewAssistCardEditor;
@@ -186,7 +185,7 @@ describe('header editor', () => {
     const { header } = await headerEditor({
       header: {
         elements: [
-          { type: 'clock', time_format: '24' },
+          { type: 'clock', show_seconds: true },
           { type: 'weather', entity: 'weather.home', position: 'right' },
           { type: 'status_icon', icon: 'mdi:bell', attribute: 'mode', state: 'night' },
         ],
@@ -196,7 +195,7 @@ describe('header editor', () => {
       items: { name: string; description: string; icon?: string }[];
     };
     expect(list.items).toEqual([
-      expect.objectContaining({ name: 'Clock', description: '24 hour · Middle' }),
+      expect.objectContaining({ name: 'Clock', description: 'Show seconds · Middle' }),
       expect.objectContaining({ name: 'Weather', description: 'weather.home · Right' }),
       expect.objectContaining({
         name: 'Status icon',
@@ -250,19 +249,20 @@ describe('header editor', () => {
     );
     const sub = await elementEditor(editor);
     const form = shadow(sub, 'ha-form') as HTMLElement & { schema: { name: string }[] };
-    expect(JSON.stringify(form.schema)).toContain('"time_format"');
+    // No time format: 12/24 hour follows the device and HA.
+    expect(JSON.stringify(form.schema)).not.toContain('"time_format"');
     expect(form.schema.map((f) => f.name).slice(-2)).toEqual(['position', 'tap_action']);
     formChange(form, {
       type: 'clock',
       position: 'center', // default
-      time_format: '24',
-      show_seconds: false, // default
+      time_format: '24', // an old option: dropped
+      show_seconds: true,
       tap_action: { action: 'navigate', navigation_path: '/view-assist/clock' },
     });
     expect(changed.mock.lastCall![0].header.elements).toEqual([
       {
         type: 'clock',
-        time_format: '24',
+        show_seconds: true,
         tap_action: { action: 'navigate', navigation_path: '/view-assist/clock' },
       },
     ]);

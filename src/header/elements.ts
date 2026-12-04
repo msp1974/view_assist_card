@@ -7,7 +7,6 @@ import {
 import type { Translate } from '../localize/localize';
 import type { HaFormSchema } from '../types/ha';
 import { isCssSize } from '../utils/css';
-import { TIME_FORMATS } from '../utils/datetime';
 import {
   HEADER_POSITIONS,
   MAX_TIMERS,
@@ -40,6 +39,8 @@ export interface HeaderElementDefinition<C extends HeaderElementConfig = HeaderE
   schema(t: Translate, config: C): HaFormSchema[];
   /** `ui_action` default shown in the editor, or false for elements without a tap action. */
   tapAction: string | false;
+  /** Drop options that no longer apply; the editor calls it before stripping defaults. */
+  normalize?(config: C): C;
   /** Throw for invalid config; `where` is e.g. `header.elements[0] (clock)`. */
   validate?(config: C, where: string): void;
   /** Summary line for the editor list (before the position). */
@@ -64,22 +65,18 @@ const clock = define<HeaderClockConfig>({
   icon: mdiClockOutline,
   defaults: {
     position: 'center',
-    time_format: 'auto',
     show_seconds: false,
     tap_action: { action: 'none' },
   },
   stub: { type: 'clock' },
   tapAction: 'none',
-  schema: (t) => [
-    {
-      name: 'time_format',
-      selector: {
-        select: {
-          mode: 'dropdown',
-          options: TIME_FORMATS.map((value) => ({ value, label: t(`time_formats.${value}`) })),
-        },
-      },
-    },
+  // 12/24 hour always follows the device / HA (like the clock widget): an old option is dropped.
+  normalize(config) {
+    const next = { ...config };
+    delete (next as { time_format?: unknown }).time_format;
+    return next;
+  },
+  schema: () => [
     {
       name: '',
       type: 'grid',
@@ -90,14 +87,11 @@ const clock = define<HeaderClockConfig>({
     },
   ],
   validate(config, where) {
-    if (config.time_format !== undefined && !TIME_FORMATS.includes(config.time_format)) {
-      throw new Error(`${where}: time_format must be one of ${TIME_FORMATS.join(', ')}`);
-    }
     if (config.font_size !== undefined && config.font_size !== '' && !isCssSize(config.font_size)) {
       throw new Error(`${where}: font_size must be a number (px) or a size such as 2rem`);
     }
   },
-  describe: (t, config) => t(`time_formats.${config.time_format ?? 'auto'}`),
+  describe: (t, config) => (config.show_seconds ? t('fields.show_seconds') : undefined),
 });
 
 const timers = define<HeaderTimersConfig>({

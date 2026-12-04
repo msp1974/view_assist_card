@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/widgets';
+import { withoutDayPeriod } from '../src/utils/clock';
 import { clockWidget, type ClockWidgetConfig } from '../src/widgets/clock';
 import type { HomeAssistant } from '../src/types/ha';
 import { mockHass } from './helpers';
@@ -21,7 +22,6 @@ async function createClock(
   clock.hass = mockHass([], { time_zone: 'server', ...locale });
   clock.config = {
     type: 'clock',
-    time_format: 'auto',
     show_seconds: false,
     show_date: true,
     date_format: 'full',
@@ -47,29 +47,48 @@ afterEach(() => {
 
 describe('clock widget', () => {
   it('renders 24 hour time', async () => {
-    const clock = await createClock({ time_format: '24' });
+    const clock = await createClock({}, { time_format: '24' });
     expect(text(clock, '.time')).toBe('14:05');
+  });
+
+  it('renders 12 hour time without AM/PM', async () => {
+    const clock = await createClock({}, { time_format: '12' });
+    expect(text(clock, '.time')).toBe('2:05');
     expect(clock.shadowRoot!.querySelector('.period')).toBeNull();
   });
 
-  it('renders 12 hour time with a separate day period', async () => {
-    const clock = await createClock({ time_format: '12' });
-    expect(text(clock, '.time')).toBe('2:05 PM');
-    expect(text(clock, '.period')).toBe('PM');
-  });
-
   it('shows seconds', async () => {
-    const clock = await createClock({ time_format: '24', show_seconds: true });
-    expect(text(clock, '.time')).toBe('14:05:09');
+    expect(text(await createClock({ show_seconds: true }, { time_format: '24' }), '.time')).toBe(
+      '14:05:09',
+    );
+    expect(text(await createClock({ show_seconds: true }, { time_format: '12' }), '.time')).toBe(
+      '2:05:09',
+    );
   });
 
-  it('auto follows the HA profile time format, then the language', async () => {
-    expect(text(await createClock({}, { time_format: '12' }), '.time')).toBe('2:05 PM');
+  it('follows the HA profile time format, then the language', async () => {
+    expect(text(await createClock({}, { time_format: '12' }), '.time')).toBe('2:05');
     expect(text(await createClock({}, { time_format: '24', language: 'en' }), '.time')).toBe(
       '14:05',
     );
-    expect(text(await createClock({}, { language: 'en-US' }), '.time')).toBe('2:05 PM');
+    expect(text(await createClock({}, { language: 'en-US' }), '.time')).toBe('2:05');
     expect(text(await createClock({}, { language: 'de' }), '.time')).toBe('14:05');
+  });
+
+  it('follows the View Assist device time format first', async () => {
+    const clock = await createClock({}, { time_format: '24' });
+    (clock as ClockElement & { va: unknown }).va = {
+      config: { dashboard: { display_settings: { time_format: 'hour_12' } } },
+    };
+    await clock.updateComplete;
+    expect(text(clock, '.time')).toBe('2:05');
+  });
+
+  it('ignores an old time_format option, and the editor drops it', async () => {
+    const old = { time_format: '24' } as Partial<ClockWidgetConfig>;
+    expect(text(await createClock(old, { time_format: '12' }), '.time')).toBe('2:05');
+    expect(clockWidget.normalize!({ type: 'clock', ...old })).toEqual({ type: 'clock' });
+    expect(() => clockWidget.validate!({ type: 'clock', time_format: 'x' } as never)).not.toThrow();
   });
 
   it('formats the date in the HA language', async () => {
@@ -117,7 +136,7 @@ describe('clock widget', () => {
   });
 
   it('ticks on the minute boundary', async () => {
-    const clock = await createClock({ time_format: '24' });
+    const clock = await createClock({}, { time_format: '24' });
     await vi.advanceTimersByTimeAsync(51_000); // 14:06:00
     await clock.updateComplete;
     expect(text(clock, '.time')).toBe('14:06');
@@ -172,5 +191,27 @@ describe('clock editor schema', () => {
       'black',
     ]);
     expect(selector.options[6].label).toBe('font_weights.bold (700)');
+  });
+});
+
+describe('withoutDayPeriod', () => {
+  const parts = (locale: string, hour: number) =>
+    new Intl.DateTimeFormat(locale, {
+      hour: 'numeric',
+      minute: '2-digit',
+      hourCycle: 'h12',
+      timeZone: 'UTC',
+    }).formatToParts(new Date(Date.UTC(2026, 11, 2, hour, 5)));
+  const join = (p: Intl.DateTimeFormatPart[]) =>
+    withoutDayPeriod(p)
+      .map((x) => x.value)
+      .join('');
+
+  it('drops the marker and its space wherever the locale puts it', () => {
+    expect(join(parts('en-US', 19))).toBe('7:05');
+    expect(join(parts('en-US', 7))).toBe('7:05');
+    // Korean puts it first ("오후 7:05"), Chinese without a space ("下午7:05").
+    expect(join(parts('ko', 19))).toBe('7:05');
+    expect(join(parts('zh-CN', 19))).toBe('7:05');
   });
 });

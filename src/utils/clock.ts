@@ -1,4 +1,4 @@
-import { html, type ReactiveController, type ReactiveControllerHost } from 'lit';
+import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
 /**
  * Ticks a host on second or minute boundaries (re-aligned every tick so it never drifts) and
@@ -34,9 +34,19 @@ export class ClockController implements ReactiveController {
   }
 }
 
-/** Render time parts, wrapping AM/PM (in whatever position the locale puts it) for styling. */
-export function renderTimeParts(parts: Intl.DateTimeFormatPart[]) {
-  return parts.map((part) =>
-    part.type === 'dayPeriod' ? html`<span class="period">${part.value}</span>` : part.value,
-  );
+/**
+ * Time parts without the AM/PM marker, wherever the locale puts it ("7:05 PM", "오후 7:05"), and
+ * without the space that separated it.
+ */
+export function withoutDayPeriod(parts: Intl.DateTimeFormatPart[]): Intl.DateTimeFormatPart[] {
+  const isSpace = (part: Intl.DateTimeFormatPart | undefined) =>
+    part?.type === 'literal' && part.value.trim() === '';
+  return parts.filter((part, index) => {
+    if (part.type === 'dayPeriod') return false;
+    // The space between the time and the marker goes with the marker.
+    return !(
+      isSpace(part) &&
+      (parts[index - 1]?.type === 'dayPeriod' || parts[index + 1]?.type === 'dayPeriod')
+    );
+  });
 }

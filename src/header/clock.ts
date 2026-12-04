@@ -3,14 +3,17 @@ import { property } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import type { HomeAssistant } from '../types/ha';
 import { activateOnKey, fireTapAction, hasAction } from '../utils/action';
-import { ClockController, renderTimeParts } from '../utils/clock';
+import { ClockController, withoutDayPeriod } from '../utils/clock';
 import { cssSize } from '../utils/css';
 import { formatTimeParts } from '../utils/datetime';
 import { safeDefine } from '../utils/define';
 import { hasConfigOrEntitiesChanged } from '../utils/has-changed';
 import type { HeaderClockConfig, Resolved } from './types';
 
-/** Time-only header clock. Shares ticking and formatting with the clock widget. */
+/**
+ * Time-only header clock. Shares ticking and formatting with the clock widget: 12/24 hour follows
+ * the View Assist device, then the HA profile, then the language, and 12-hour time has no AM/PM.
+ */
 export class HeaderClock extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
@@ -37,7 +40,7 @@ export class HeaderClock extends LitElement {
     if (!this.config) return nothing;
     const interactive = hasAction(this.config.tap_action) && !this.preview;
     const parts = formatTimeParts(this._clock.now, this.hass, {
-      format: this.config.time_format,
+      format: 'auto',
       seconds: this.config.show_seconds,
       deviceFormat: this.deviceTimeFormat,
     });
@@ -50,7 +53,9 @@ export class HeaderClock extends LitElement {
         @click=${this._tap}
         @keydown=${activateOnKey(this._tap)}
       >
-        ${renderTimeParts(parts)}
+        ${withoutDayPeriod(parts)
+          .map((part) => part.value)
+          .join('')}
       </div>
     `;
   }
@@ -73,10 +78,6 @@ export class HeaderClock extends LitElement {
     }
     .clock[role='button'] {
       cursor: pointer;
-    }
-    .period {
-      font-size: 0.6em;
-      margin-inline: 0.15em;
     }
   `;
 }

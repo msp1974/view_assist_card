@@ -34,8 +34,8 @@ describe('view-assist-card', () => {
   it('runs widget validation', () => {
     const card = document.createElement('view-assist-card') as ViewAssistCard;
     expect(() =>
-      card.setConfig({ type: 'x', widgets: [{ type: 'clock', time_format: '36' }] }),
-    ).toThrow(/time_format/);
+      card.setConfig({ type: 'x', widgets: [{ type: 'clock', date_format: 'tiny' }] }),
+    ).toThrow(/date_format/);
   });
 
   it('rejects invalid clock font sizes', () => {
@@ -82,7 +82,7 @@ describe('view-assist-card', () => {
     expect(clock.config).toMatchObject({
       show_seconds: true,
       show_date: true,
-      time_format: 'auto',
+      date_format: 'full',
     });
   });
 

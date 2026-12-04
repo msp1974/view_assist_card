@@ -76,7 +76,6 @@ describe('resolveHeader', () => {
         {
           type: 'clock',
           position: 'center',
-          time_format: 'auto',
           show_seconds: false,
           tap_action: { action: 'none' },
         },
@@ -105,7 +104,8 @@ describe('resolveHeader', () => {
       /header.elements\[0\] \(weather\): position must be one of left, center, right/,
     );
     expect(resolve({ type: 'timers', count: 3 })).toThrow(/count/);
-    expect(resolve({ type: 'clock', time_format: '36' })).toThrow(/time_format/);
+    // An old time_format is ignored.
+    expect(resolve({ type: 'clock', time_format: '36' })).not.toThrow();
     expect(resolve({ type: 'clock', font_size: 'huge' })).toThrow(/font_size/);
     expect(resolve({ type: 'status_icon', icon: 'mdi:x' })).toThrow(/attribute/);
     expect(resolve({ type: 'view_assist_icons', position: 'top' })).toThrow(/position/);
@@ -426,19 +426,24 @@ describe('header clock', () => {
     expect(el.shadowRoot!.querySelector('.date')).toBeNull();
   });
 
-  it('supports 12h, seconds and font size', async () => {
-    const { el } = await headerClock({ time_format: '12', show_seconds: true, font_size: '2rem' });
-    expect(text(el)).toBe('2:05:09 PM');
-    expect(el.shadowRoot!.querySelector('.period')?.textContent).toBe('PM');
+  it('supports seconds and font size', async () => {
+    const { el } = await headerClock({ show_seconds: true, font_size: '2rem' });
+    expect(text(el)).toBe('14:05:09');
     expect((el.shadowRoot!.querySelector('.clock') as HTMLElement).style.fontSize).toBe('2rem');
   });
 
-  it('auto follows the View Assist device time format', async () => {
+  it('follows the View Assist device time format, with no AM/PM in 12h', async () => {
     const { el } = await headerClock(
-      {},
+      { show_seconds: true },
       { config: { dashboard: { display_settings: { time_format: 'hour_12' } } } },
     );
-    expect(text(el)).toBe('2:05 PM');
+    expect(text(el)).toBe('2:05:09');
+    expect(el.shadowRoot!.querySelector('.period')).toBeNull();
+  });
+
+  it('ignores an old time_format option', async () => {
+    const { el } = await headerClock({ time_format: '12' } as never);
+    expect(text(el)).toBe('14:05'); // mock profile is 24h
   });
 
   it('renders the elements of a zone in list order', async () => {

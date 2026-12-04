@@ -81,7 +81,7 @@ src/
   fonts/                      Embedded fonts (.woff2, inlined as data URLs by rollup) + licences
   utils/                      fireEvent, safeDefine, hasConfigOrEntitiesChanged, loadHaComponents,
                               datetime (locale/12-24h/time zone), config (stripEmpty/stripDefaults),
-                              css (isCssSize/cssSize, FONT_WEIGHTS/cssFontWeight), clock (ClockController/renderTimeParts),
+                              css (isCssSize/cssSize, FONT_WEIGHTS/cssFontWeight), clock (ClockController/withoutDayPeriod),
                               action (fireTapAction/hasAction/activateOnKey), cards (createCard),
                               lovelace (dashboard config cache, findView), surface (widget backgrounds)
 test/                         Vitest specs + mock hass helpers
@@ -108,7 +108,7 @@ layout: # or shorthand `layout: stack`
   direction: vertical
 widgets:
   - type: clock
-    time_format: '24'
+    show_seconds: true
     slot: main # optional, defaults to the layout's first slot
 ```
 
@@ -219,7 +219,8 @@ widgets:
   `migrateConfig`) turns the old fixed-key header (`weather`/`clock`/`timers`/`status_icons`/
   `view_assist_icons` with `show`) into elements in the old zone order. New element types follow
   the widget pattern: config type in `types.ts`, a definition in `elements.ts` (`defaults` incl.
-  `position`, `stub`, own `schema`, `tapAction` default or false, `validate`, `describe`), a
+  `position`, `stub`, own `schema`, `tapAction` default or false, `normalize`, `validate`,
+  `describe`), a
   render case in `header.ts`, and `editor.header.element_types.*` / `fields.*` strings. The editor
   has no per-element code: `header-editor.ts` lists and adds elements, `header-element-editor.ts`
   renders the definition schema plus position and tap action (`headerElementSchema`).
@@ -308,7 +309,10 @@ widgets:
   (`config.dashboard.timers`, a full path; add a missing leading `/` as VA does). Off-device
   it isn't tappable.
 - Time format `auto` precedence: VA device `display_settings.time_format` (`hour_12`/`hour_24`) →
-  HA profile → language (`resolveHourCycle(..., deviceFormat)`).
+  HA profile → language (`resolveHourCycle(..., deviceFormat)`). Neither the clock
+  widget nor the header clock has a `time_format` option (always `auto`; their `normalize()`
+  drops an old key), and both render 12-hour time without AM/PM (`withoutDayPeriod()` in
+  `utils/clock.ts`, which also drops the marker's space in any locale position).
 - **Two kinds of header status icons.** `status_icon` elements are user-defined icons with
   conditions on VA values. A `view_assist_icons` element shows the device's own status bar (`status_icons` +
   `menu_items` from VA). `status-items.ts` must stay behaviour-compatible with the stock VA

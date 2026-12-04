@@ -11,14 +11,12 @@ import {
   type CssSize,
   type FontWeight,
 } from '../utils/css';
-import { ClockController, renderTimeParts } from '../utils/clock';
+import { ClockController, withoutDayPeriod } from '../utils/clock';
 import {
   formatTimeParts,
   getDateTimeFormat,
   resolveLanguage,
   resolveTimeZone,
-  TIME_FORMATS,
-  type TimeFormat,
 } from '../utils/datetime';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
@@ -28,8 +26,6 @@ type DateFormat = (typeof DATE_FORMATS)[number];
 
 export interface ClockWidgetConfig extends WidgetConfig {
   type: 'clock';
-  /** `auto` follows the View Assist device setting, then the HA profile, then the language. */
-  time_format?: TimeFormat;
   show_seconds?: boolean;
   show_date?: boolean;
   date_format?: DateFormat;
@@ -46,7 +42,11 @@ export interface ClockWidgetConfig extends WidgetConfig {
 const SIZE_FIELDS = ['time_font_size', 'date_font_size'] as const;
 const WEIGHT_FIELDS = ['time_font_weight', 'date_font_weight'] as const;
 
-/** Digital clock that follows HA locale, 12/24h and time zone settings. */
+/**
+ * Digital clock that follows HA locale and time zone settings. 12/24 hour always follows the View
+ * Assist device setting, then the HA profile, then the language; 12 hour time has no AM/PM, as on
+ * a bedside or kitchen clock.
+ */
 class ClockWidget extends VAWidget<ClockWidgetConfig> {
   private _clock = new ClockController(this, () => !!this.config?.show_seconds);
 
@@ -60,7 +60,7 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
     const config = this.config;
     const now = this._clock.now;
     const timeParts = formatTimeParts(now, this.hass, {
-      format: config.time_format,
+      format: 'auto',
       seconds: config.show_seconds,
       language: config.language,
       deviceFormat: this.va?.config?.dashboard?.display_settings?.time_format,
@@ -74,7 +74,9 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
           fontWeight: cssFontWeight(config.time_font_weight) ?? null,
         })}
       >
-        ${renderTimeParts(timeParts)}
+        ${withoutDayPeriod(timeParts)
+          .map((part) => part.value)
+          .join('')}
       </div>
       ${
         config.show_date
@@ -109,10 +111,6 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
-      .period {
-        font-size: 0.4em;
-        margin-inline: 0.15em;
-      }
       .date {
         margin-top: 0.25em;
         font-size: var(--va-clock-date-font-size, clamp(1rem, 5cqi, 3rem));
@@ -130,15 +128,15 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
     type: 'clock',
     element: 'va-card-widget-clock',
     icon: mdiClockOutline,
-    defaults: { time_format: 'auto', show_seconds: false, show_date: true, date_format: 'full' },
+    defaults: { show_seconds: false, show_date: true, date_format: 'full' },
     stub: { type: 'clock' },
+    // 12/24 hour always follows the device / HA, so an old `time_format` option is dropped.
+    normalize(config) {
+      const next = { ...config };
+      delete next.time_format;
+      return next;
+    },
     schema: (t, config, common) => [
-      {
-        name: 'time_format',
-        selector: {
-          select: { mode: 'dropdown', options: selectOptions(t, 'time_format', TIME_FORMATS) },
-        },
-      },
       {
         name: '',
         type: 'grid',
@@ -184,9 +182,6 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
       { name: 'language', selector: { language: {} } },
     ],
     validate(config) {
-      if (config.time_format !== undefined && !TIME_FORMATS.includes(config.time_format)) {
-        throw new Error(`clock: time_format must be one of ${TIME_FORMATS.join(', ')}`);
-      }
       if (config.date_format !== undefined && !DATE_FORMATS.includes(config.date_format)) {
         throw new Error(`clock: date_format must be one of ${DATE_FORMATS.join(', ')}`);
       }
@@ -204,13 +199,9 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
       }
     },
     describe: (t, config) =>
-      [
-        t(`options.time_format.${config.time_format ?? 'auto'}`),
-        config.show_date !== false ? t('fields.show_date') : undefined,
-        config.language,
-      ]
+      [config.show_date !== false ? t('fields.show_date') : undefined, config.language]
         .filter(Boolean)
-        .join(' · '),
+        .join(' · ') || t('name'),
   },
   ClockWidget,
 );

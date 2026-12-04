@@ -1,6 +1,5 @@
 import type { ActionConfig } from '../types/ha';
 import type { CssSize } from '../utils/css';
-import type { TimeFormat } from '../utils/datetime';
 
 export const HEADER_POSITIONS = ['left', 'center', 'right'] as const;
 export type HeaderPosition = (typeof HEADER_POSITIONS)[number];
@@ -22,8 +21,6 @@ export interface HeaderWeatherConfig extends HeaderElementBase {
 /** Time-only clock (no date - use the clock widget for that). */
 export interface HeaderClockConfig extends HeaderElementBase {
   type: 'clock';
-  /** `auto` follows the View Assist device setting, then the HA profile, then the language. */
-  time_format?: TimeFormat;
   show_seconds?: boolean;
   /** Number (px) or CSS length; defaults to the header font size. */
   font_size?: CssSize;
