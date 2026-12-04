@@ -22,6 +22,12 @@ import type { ResolvedHeaderConfig } from './header/types';
 import { getLayout, normalizeLayout, type LayoutConfig, type LayoutDefinition } from './layouts';
 import { localize } from './localize/localize';
 import { migrateConfig } from './migrate';
+import {
+  isNightMode,
+  nightFilter,
+  resolveNightMode,
+  type ResolvedNightModeConfig,
+} from './night-mode';
 import type { ViewAssistCardConfig } from './types/config';
 import type {
   HomeAssistant,
@@ -47,6 +53,7 @@ interface ResolvedConfig {
   header?: ResolvedHeaderConfig;
   layout: LayoutConfig;
   widgets: WidgetConfig[];
+  nightMode: ResolvedNightModeConfig;
 }
 
 export class ViewAssistCard extends LitElement implements LovelaceCard {
@@ -108,6 +115,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       header: resolveHeader(config.header),
       layout: layoutDef ? { ...layoutDef.defaults, ...layout } : layout,
       widgets,
+      nightMode: resolveNightMode(config.night_mode),
     };
   }
 
@@ -139,12 +147,17 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
   protected override render() {
     if (!this._config || !this.hass) return nothing;
 
-    const { background, header, layout, widgets } = this._config;
+    const { background, header, layout, widgets, nightMode } = this._config;
     const layoutDef = getLayout(layout.type);
-    const imageUrl = backgroundUrl(background, this._va.status);
+    // At night the card is black: no background image.
+    const night = isNightMode(nightMode, this._va.status);
+    const imageUrl = night ? undefined : backgroundUrl(background, this._va.status);
 
     return html`
-      <ha-card class=${classMap({ 'has-background': !!imageUrl })}>
+      <ha-card
+        class=${classMap({ 'has-background': !!imageUrl, night })}
+        style=${styleMap({ '--va-night-filter': night ? nightFilter(nightMode.brightness) : null })}
+      >
         <va-card-background
           .url=${imageUrl}
           .fit=${background.fit}
@@ -265,6 +278,39 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       --primary-text-color: var(--va-background-text-color, #fff);
       --secondary-text-color: var(--va-background-secondary-text-color, rgba(255, 255, 255, 0.8));
       text-shadow: var(--va-background-text-shadow, 0 1px 3px rgba(0, 0, 0, 0.4));
+    }
+    /*
+     * Night mode (see night-mode.ts): a black card with a dark palette (dark surfaces and cards,
+     * light text, dark notepaper), then the whole card dimmed and warmed by one filter, so
+     * nothing is bright enough to light up the room. Every colour stays themable.
+     */
+    ha-card {
+      transition: filter 1s;
+    }
+    ha-card.night {
+      background: var(--va-night-background, #000);
+      filter: var(--va-night-filter);
+      text-shadow: none;
+      --ha-card-background: var(--va-night-background, #000);
+      --card-background-color: var(--va-night-background, #000);
+      --primary-background-color: var(--va-night-background, #000);
+      --secondary-background-color: var(--va-night-surface-color, #161616);
+      --primary-text-color: var(--va-night-text-color, #e6e6e6);
+      --secondary-text-color: var(--va-night-secondary-text-color, #a0a0a0);
+      --va-theme-primary-text-color: var(--va-night-text-color, #e6e6e6);
+      --va-theme-secondary-text-color: var(--va-night-secondary-text-color, #a0a0a0);
+      --rgb-primary-text-color: 230, 230, 230;
+      --divider-color: rgba(255, 255, 255, 0.12);
+      --va-todo-paper-color: var(--va-night-surface-color, #161616);
+      --va-todo-paper-ink-color: var(--va-night-text-color, #e6e6e6);
+      --va-todo-paper-line-color: rgba(120, 160, 220, 0.3);
+      --va-todo-paper-margin-color: rgba(220, 90, 90, 0.45);
+      --va-todo-paper-shadow: none;
+    }
+    /* Widget panels and embedded cards: a step up from black, so they still read as panels. */
+    ha-card.night .body {
+      --va-card-base-background: var(--va-night-surface-color, #161616);
+      --ha-card-background: var(--va-night-surface-color, #161616);
     }
     va-card-header {
       flex: none;

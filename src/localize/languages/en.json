@@ -115,6 +115,17 @@
         }
       }
     },
+    "night_mode": {
+      "title": "Night mode",
+      "fields": {
+        "enabled": "Night mode",
+        "brightness": "Night brightness"
+      },
+      "helpers": {
+        "enabled": "While the View Assist device is in night mode, the card turns black with dimmed, warm colours so it doesn't light up the room.",
+        "brightness": "How bright the card is at night. Lower is darker."
+      }
+    },
     "item_tabs": {
       "options": "Options"
     }

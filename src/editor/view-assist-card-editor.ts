@@ -2,6 +2,7 @@ import { mdiImageOutline, mdiPageLayoutHeader, mdiViewDashboardVariantOutline } 
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import type { BackgroundConfig } from '../background/types';
+import type { NightModeConfig } from '../night-mode';
 import type { HeaderConfig, HeaderElementConfig } from '../header/types';
 import { getLayout, layoutList, normalizeLayout, type LayoutConfig } from '../layouts';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
@@ -14,6 +15,7 @@ import { loadHaComponents } from '../utils/load-ha-components';
 import type { WidgetConfig } from '../widgets';
 import { isCardItem } from '../widgets/card';
 import './background-editor';
+import './night-mode-editor';
 import './card-item-editor';
 import './events';
 import './header-editor';
@@ -188,6 +190,12 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         @background-changed=${(ev: CustomEvent<{ background: BackgroundConfig | undefined }>) =>
           this._updateConfig({ background: ev.detail.background })}
       ></va-card-background-editor>
+      <va-card-night-mode-editor
+        .hass=${this.hass}
+        .nightMode=${this._config?.night_mode}
+        @night-mode-changed=${(ev: CustomEvent<{ nightMode: NightModeConfig | undefined }>) =>
+          this._updateConfig({ night_mode: ev.detail.nightMode })}
+      ></va-card-night-mode-editor>
     `;
   }
 
@@ -300,6 +308,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     const config = { ...this._config, ...changes };
     if (config.header === undefined) delete config.header;
     if (config.background === undefined) delete config.background;
+    if (config.night_mode === undefined) delete config.night_mode;
     for (const key of LEGACY_KEYS) delete config[key];
     this._config = config;
     fireEvent(this, 'config-changed', { config });

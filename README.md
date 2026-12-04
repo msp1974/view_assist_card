@@ -77,6 +77,23 @@ picture, or `source: none` for the normal theme background. Shorthand works too:
 `background: none` or `background: /local/kitchen.jpg`. While an image is shown, text switches to
 white (override with `--va-background-text-color`).
 
+### Night mode
+
+While the View Assist device's mode is `night` (set by voice, an automation or the device's mode
+select in View Assist), the card switches to night mode so it can stay on in a bedroom: the
+background image is hidden, the card turns black with dark panels and light text (the notepaper
+to-do list becomes dark paper too), and then everything, including embedded Home Assistant cards
+and images, is dimmed and warmed (less blue light). It switches back when the mode changes.
+
+```yaml
+night_mode:
+  enabled: true # follow the device's night mode (default)
+  brightness: 35 # 10-80, % brightness at night; lower is darker
+```
+
+The options are in the editor's Background tab. Colours can be themed with `--va-night-background`,
+`--va-night-surface-color`, `--va-night-text-color` and `--va-night-secondary-text-color`.
+
 ### Header
 
 The header is a list of elements, added in the editor's Header tab like widgets. Each has a
