@@ -126,6 +126,7 @@ widgets:
   - type: clock
   - type: card
     transparency: 40 # optional 0-100, see-through card background (0 = solid)
+    show_border: false # optional, removes the card's border (default true)
     card:
       type: entities
       entities: [light.kitchen, light.lounge]

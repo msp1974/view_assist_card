@@ -111,7 +111,7 @@ export class CardItemEditor extends LitElement {
     `;
   }
 
-  /** Item options around the card itself: position (when there is a choice) and transparency. */
+  /** Item options around the card itself: position (when there is a choice), transparency, border. */
   private _renderOptions() {
     const schema: HaFormSchema[] = [
       ...(this.slots.length > 1
@@ -129,6 +129,7 @@ export class CardItemEditor extends LitElement {
           },
         },
       },
+      { name: 'show_border', selector: { boolean: {} } },
     ];
     return html`
       <ha-form
@@ -136,6 +137,7 @@ export class CardItemEditor extends LitElement {
         .data=${{
           slot: this.config.slot ?? this.slots[0],
           transparency: this.config.transparency ?? 0,
+          show_border: this.config.show_border ?? true,
         }}
         .schema=${schema}
         .computeLabel=${(s: HaFormSchema) =>
@@ -146,13 +148,16 @@ export class CardItemEditor extends LitElement {
     `;
   }
 
-  private _optionsChanged(ev: CustomEvent<{ value: { slot?: string; transparency?: number } }>) {
+  private _optionsChanged(
+    ev: CustomEvent<{ value: { slot?: string; transparency?: number; show_border?: boolean } }>,
+  ) {
     ev.stopPropagation();
-    const { slot, transparency } = ev.detail.value;
-    const config: CardWidgetConfig = { ...this.config, slot, transparency };
-    // Keep YAML minimal: default slot and solid background are implied.
+    const { slot, transparency, show_border } = ev.detail.value;
+    const config: CardWidgetConfig = { ...this.config, slot, transparency, show_border };
+    // Keep YAML minimal: default slot, solid background and a border are implied.
     if (!this.slots.length || slot === this.slots[0]) delete config.slot;
     if (!transparency) delete config.transparency;
+    if (show_border !== false) delete config.show_border;
     this._emit(stripEmpty(config));
   }
 

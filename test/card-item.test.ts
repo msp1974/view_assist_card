@@ -149,6 +149,21 @@ describe('embedded card item', () => {
     expect(item.style.getPropertyValue('--ha-card-background')).toBe('');
   });
 
+  it('removes the embedded card border when show_border is false', async () => {
+    const { card, item } = await createCard([
+      { type: 'card', show_border: false, card: { type: 'markdown' } },
+    ]);
+    expect(item.style.getPropertyValue('--ha-card-border-width')).toBe('0');
+
+    card.setConfig({
+      type: 'custom:view-assist-card',
+      widgets: [{ type: 'card', card: { type: 'markdown' } }],
+    });
+    await card.updateComplete;
+    await item.updateComplete;
+    expect(item.style.getPropertyValue('--ha-card-border-width')).toBe('');
+  });
+
   it('captures the theme card background for the mix', () => {
     const css = (customElements.get('view-assist-card') as unknown as { styles: object }).styles;
     expect(String(css)).toContain(
@@ -171,6 +186,12 @@ describe('embedded card item', () => {
     expect(() =>
       card.setConfig({ type: 'x', widgets: [{ type: 'card', card: {} as never }] }),
     ).toThrow(/type/);
+    expect(() =>
+      card.setConfig({
+        type: 'x',
+        widgets: [{ type: 'card', card: { type: 'markdown' }, show_border: 'no' as never }],
+      }),
+    ).toThrow(/show_border/);
   });
 });
 
@@ -297,7 +318,7 @@ describe('card item editor', () => {
     const form = shadow(itemEditor, 'ha-form') as HTMLElement & {
       schema: { name: string; selector: { number?: { mode: string; max: number } } }[];
     };
-    expect(form.schema.map((f) => f.name)).toEqual(['transparency']); // single-slot layout
+    expect(form.schema.map((f) => f.name)).toEqual(['transparency', 'show_border']); // one slot
     expect(form.schema[0].selector.number).toMatchObject({ mode: 'slider', max: 100 });
 
     const change = (value: unknown) =>
@@ -307,6 +328,25 @@ describe('card item editor', () => {
       { type: 'card', card: { type: 'markdown' }, transparency: 30 },
     ]);
     change({ slot: 'main', transparency: 0 });
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'card', card: { type: 'markdown' } },
+    ]);
+  });
+
+  it('sets show_border, omitting it when shown', async () => {
+    const { editor, changed } = await createEditor({
+      widgets: [{ type: 'card', card: { type: 'markdown' } }],
+    });
+    const itemEditor = await openItem(editor);
+    const form = shadow(itemEditor, 'ha-form') as HTMLElement & { data: Record<string, unknown> };
+    expect(form.data.show_border).toBe(true);
+    const change = (value: unknown) =>
+      form.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
+    change({ slot: 'main', transparency: 0, show_border: false });
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'card', card: { type: 'markdown' }, show_border: false },
+    ]);
+    change({ slot: 'main', transparency: 0, show_border: true });
     expect(changed.mock.lastCall![0].widgets).toEqual([
       { type: 'card', card: { type: 'markdown' } },
     ]);

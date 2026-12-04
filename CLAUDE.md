@@ -235,6 +235,8 @@ widgets:
 - Embedded card `transparency` (0-100) only overrides that card's `--ha-card-background`. It uses a
   `color-mix()` of `--va-card-base-background`, which `.body` captures from the theme, because a
   custom property can't reference its own inherited value. Text, border and shadow are untouched.
+  `show_border: false` sets `--ha-card-border-width: 0` on the item host (inherited by the card
+  and its nested cards; it overrides the panel view restore on `.body`).
 - **Definitions drive the editor.** `schema(t, config)` returns an ha-form schema (it can be
   conditional on current config), `stub` is what "Add widget" inserts, `validate()` throws for
   `setConfig`, and `describe()` gives the summary line in the widget list. The editor has no

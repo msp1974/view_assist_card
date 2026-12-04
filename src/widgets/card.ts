@@ -21,6 +21,8 @@ export interface CardWidgetConfig extends WidgetConfig {
   card?: LovelaceCardConfig;
   /** Background transparency 0-100 (0 = solid). Only the card background, not its content. */
   transparency?: number;
+  /** False removes the card's border (only the border: background and shadow are untouched). */
+  show_border?: boolean;
 }
 
 export { MAX_TRANSPARENCY, cardBackground };
@@ -88,6 +90,9 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
       const background = cardBackground(this.config.transparency);
       if (background) this.style.setProperty('--ha-card-background', background);
       else this.style.removeProperty('--ha-card-background');
+      // Inherited by the card (and any cards nested in it), like a panel view squaring its card.
+      if (this.config.show_border === false) this.style.setProperty('--ha-card-border-width', '0');
+      else this.style.removeProperty('--ha-card-border-width');
     }
     if (this._element) {
       if (changedProps.has('hass') && this.hass) this._element.hass = this.hass;
@@ -222,6 +227,9 @@ export const cardWidget = defineWidget<CardWidgetConfig>(
         throw new Error('card: `card` must be a card configuration with a type');
       }
       validateTransparency('card', config.transparency);
+      if (config.show_border !== undefined && typeof config.show_border !== 'boolean') {
+        throw new Error('card: `show_border` must be true or false');
+      }
     },
     describe: (t, config) => cardTypeName(config.card) ?? t('not_selected'),
   },
