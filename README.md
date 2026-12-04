@@ -79,16 +79,16 @@ white (override with `--va-background-text-color`).
 
 ### Night mode
 
-While the View Assist device's mode is `night` (set by voice, an automation or the device's mode
-select in View Assist), the card switches to night mode so it can stay on in a bedroom: the
+While the View Assist device's `night_mode` is on (set by choosing the `night` mode by voice, an
+automation or the device's mode select, and turned off again by the `normal` mode), the card
+switches to night mode so it can stay on in a bedroom: the
 background image is hidden, the card turns black with dark panels and light text (the notepaper
 to-do list becomes dark paper too), and then everything, including embedded Home Assistant cards
 and images, is dimmed and warmed (less blue light). It switches back when the mode changes.
 
 ```yaml
 night_mode:
-  enabled: true # follow the device's night mode (default)
-  brightness: 35 # 10-80, % brightness at night; lower is darker
+  brightness: 10 # 0-50, % brightness at night; lower is darker, 0 is a black screen (default 10)
 ```
 
 The options are in the editor's Background tab. Colours can be themed with `--va-night-background`,

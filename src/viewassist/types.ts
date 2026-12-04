@@ -61,6 +61,8 @@ export interface VAStatus {
   /** Current background image URL (rotates; devices/background.py). */
   background?: string | null;
   timers?: VATimer[] | null;
+  /** Night mode is on (devices/status.py `night_mode`; set by mode "night", cleared by "normal"). */
+  night_mode?: boolean;
   /** The to-do list entity the device last showed (devices/status.py `list`). */
   list?: string | null;
   config?: VADeviceConfig | null;

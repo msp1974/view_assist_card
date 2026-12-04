@@ -31,7 +31,7 @@ Report failures honestly; never disable a lint rule or test to get green without
 src/
   view-assist-card.ts         Entry point: card (renders header + layout + widgets), registration
   migrate.ts                  migrateConfig(): older configs -> current shape (setConfig + editor)
-  night-mode.ts               Night mode options, isNightMode() (VA mode `night`), nightFilter()
+  night-mode.ts               Night mode options, isNightMode() (VA `night_mode`), nightFilter()
   background/
     types.ts, config.ts       Background options, shorthand, validation, backgroundUrl()
     background.ts             <va-card-background>: cross-fading <img> layers + dim overlay
@@ -232,16 +232,17 @@ widgets:
   header/body, never via CSS `url()`, so config never reaches CSS. While an image is shown, the card
   switches `--primary/secondary-text-color` to light values (`--va-background-text-color` etc.),
   and all card text must use those variables to stay readable.
-- **Night mode** (`night-mode.ts`, card-wide): on while `night_mode.enabled` (default) and the VA
-  device `mode` is `night` (VAMode.NIGHT). The card drops the background image, adds
-  `ha-card.night` and sets `--va-night-filter` (`brightness(b) sepia(0.4) saturate(1.2)`). The
-  `.night` CSS first gives the card a dark palette (black background, `--va-night-surface-color`
-  for widget surfaces and embedded cards, light text including the `--va-theme-*` captures,
-  dark notepaper vars), then one `filter` on `ha-card` dims and warms everything, embedded cards
-  and images included, with a 1 s transition. New widgets need no night code if they use theme
-  variables / surfaces; a widget with its own fixed colours (like notepaper) gets night values
-  for its custom properties in the card's `.night` rule. Options are in the Background tab
-  (`va-card-night-mode-editor`).
+- **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
+  true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only
+  option is `night_mode.brightness` (0-50, default 10; an old `enabled` key is ignored and dropped
+  by the editor). The card drops the background image, adds `ha-card.night` and sets
+  `--va-night-filter` (`brightness(b) sepia(0.4) saturate(1.2)`). The `.night` CSS first gives the
+  card a dark palette (black background, `--va-night-surface-color` for widget surfaces and embedded
+  cards, light text including the `--va-theme-*` captures, dark notepaper vars), then one `filter`
+  on `ha-card` dims and warms everything, embedded cards and images included, with a 1 s transition.
+  New widgets need no night code if they use theme variables / surfaces; a widget with its own fixed
+  colours (like notepaper) gets night values for its custom properties in the card's `.night` rule.
+  Options are in the Background tab (`va-card-night-mode-editor`).
 - **VA placeholders in embedded cards**: `{va:<dot.path>}` anywhere in a `card` item's `card:`
   config (`viewassist/placeholders.ts`). Whole-value placeholders keep the VA value's type, or
   drop the key when missing; text placeholders interpolate. The syntax must never collide with

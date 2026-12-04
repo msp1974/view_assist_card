@@ -150,7 +150,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     const { background, header, layout, widgets, nightMode } = this._config;
     const layoutDef = getLayout(layout.type);
     // At night the card is black: no background image.
-    const night = isNightMode(nightMode, this._va.status);
+    const night = isNightMode(this._va.status);
     const imageUrl = night ? undefined : backgroundUrl(background, this._va.status);
 
     return html`

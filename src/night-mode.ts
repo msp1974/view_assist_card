@@ -1,26 +1,22 @@
 import type { VAStatus } from './viewassist/types';
 
 /**
- * Night mode: while the View Assist device is in its `night` mode (VAMode.NIGHT in VA's
- * const.py), the card turns black and is dimmed and warmed, so it stays readable in a dark room
- * without lighting it up.
+ * Night mode: while the View Assist device's `night_mode` status is on, the card turns black and
+ * is dimmed and warmed, so it stays readable in a dark room without lighting it up. (VA keeps it
+ * separate from `mode`: setting the mode to "night" turns `night_mode` on without changing
+ * `mode`, and "normal" turns it off; devices/status.py `_on_set_mode`.)
  */
 export interface NightModeConfig {
-  /** Follow the device's night mode. Default true. */
-  enabled?: boolean;
-  /** How bright the card is at night, in percent (10-80). */
+  /** How bright the card is at night, in percent (0-50; 0 is a black screen). */
   brightness?: number;
 }
 
 export type ResolvedNightModeConfig = Required<NightModeConfig>;
 
-export const MIN_NIGHT_BRIGHTNESS = 10;
-export const MAX_NIGHT_BRIGHTNESS = 80;
+export const MIN_NIGHT_BRIGHTNESS = 0;
+export const MAX_NIGHT_BRIGHTNESS = 50;
 
-export const NIGHT_MODE_DEFAULTS: ResolvedNightModeConfig = { enabled: true, brightness: 35 };
-
-/** The View Assist device mode that turns night mode on. */
-export const VA_NIGHT_MODE = 'night';
+export const NIGHT_MODE_DEFAULTS: ResolvedNightModeConfig = { brightness: 10 };
 
 /** Validate (throwing for setConfig) and apply defaults. */
 export function resolveNightMode(input: unknown): ResolvedNightModeConfig {
@@ -28,11 +24,7 @@ export function resolveNightMode(input: unknown): ResolvedNightModeConfig {
   if (typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('night_mode must be an object');
   }
-  const config = input as NightModeConfig;
-  if (config.enabled !== undefined && typeof config.enabled !== 'boolean') {
-    throw new Error('night_mode: enabled must be true or false');
-  }
-  const brightness: unknown = config.brightness;
+  const brightness: unknown = (input as NightModeConfig).brightness;
   if (
     brightness !== undefined &&
     (typeof brightness !== 'number' ||
@@ -42,11 +34,11 @@ export function resolveNightMode(input: unknown): ResolvedNightModeConfig {
       `night_mode: brightness must be a percentage from ${MIN_NIGHT_BRIGHTNESS} to ${MAX_NIGHT_BRIGHTNESS}`,
     );
   }
-  return { ...NIGHT_MODE_DEFAULTS, ...config };
+  // Only the brightness: an older `enabled` key is ignored (night mode always follows the device).
+  return { brightness: (brightness as number | undefined) ?? NIGHT_MODE_DEFAULTS.brightness };
 }
 
-export const isNightMode = (config: ResolvedNightModeConfig, status: VAStatus | undefined) =>
-  config.enabled && status?.mode === VA_NIGHT_MODE;
+export const isNightMode = (status: VAStatus | undefined) => status?.night_mode === true;
 
 /**
  * The card's night filter: dimmed, then warmed (sepia takes out most of the blue light).

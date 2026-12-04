@@ -27,25 +27,20 @@ export class NightModeEditor extends LitElement {
 
   protected override render() {
     if (!this.hass) return nothing;
-    const data = { ...NIGHT_MODE_DEFAULTS, ...this.nightMode };
+    const data = { brightness: this.nightMode?.brightness ?? NIGHT_MODE_DEFAULTS.brightness };
     const schema: HaFormSchema[] = [
-      { name: 'enabled', selector: { boolean: {} } },
-      ...(data.enabled
-        ? [
-            {
-              name: 'brightness',
-              selector: {
-                number: {
-                  min: MIN_NIGHT_BRIGHTNESS,
-                  max: MAX_NIGHT_BRIGHTNESS,
-                  step: 5,
-                  mode: 'slider' as const,
-                  unit_of_measurement: '%',
-                },
-              },
-            },
-          ]
-        : []),
+      {
+        name: 'brightness',
+        selector: {
+          number: {
+            min: MIN_NIGHT_BRIGHTNESS,
+            max: MAX_NIGHT_BRIGHTNESS,
+            step: 5,
+            mode: 'slider' as const,
+            unit_of_measurement: '%',
+          },
+        },
+      },
     ];
     return html`
       <div class="section-title">${localize(this.hass, 'editor.night_mode.title')}</div>
@@ -64,10 +59,11 @@ export class NightModeEditor extends LitElement {
 
   private _valueChanged(ev: CustomEvent<{ value: NightModeConfig }>): void {
     ev.stopPropagation();
-    const value = { ...ev.detail.value };
-    // Brightness doesn't apply while night mode is off.
-    if (value.enabled === false) delete value.brightness;
-    const nightMode = stripDefaults(value, NIGHT_MODE_DEFAULTS);
+    // Only the brightness is kept (an older `enabled` key is dropped).
+    const nightMode = stripDefaults(
+      { brightness: ev.detail.value.brightness },
+      NIGHT_MODE_DEFAULTS,
+    );
     fireEvent(this, 'night-mode-changed', {
       nightMode: Object.keys(nightMode).length ? nightMode : undefined,
     });
