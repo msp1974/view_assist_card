@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   configNameError,
   configNames,
@@ -17,6 +17,7 @@ import type { ViewAssistCard } from '../src/view-assist-card';
 import type { ViewAssistCardConfig } from '../src/types/config';
 import { POLL_INTERVAL_MS } from '../src/viewassist/store';
 import type { VAStatus } from '../src/viewassist/types';
+import { loadViewAssistDeviceNames } from '../src/viewassist/devices';
 import { mockHass } from './helpers';
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
@@ -27,8 +28,8 @@ const CONFIG: ViewAssistCardConfig = {
   layout: 'stack',
   widgets: [{ type: 'clock' }],
   alternates: [
-    { name: 'music', layout: 'grid', widgets: [{ type: 'timers' }] },
-    { name: 'night', widgets: [{ type: 'todo' }] },
+    { name: 'music', devices: ['Kitchen'], layout: 'grid', widgets: [{ type: 'timers' }] },
+    { name: 'night', devices: ['Bedroom', 'Kitchen'], widgets: [{ type: 'todo' }] },
   ],
 };
 
@@ -45,13 +46,16 @@ describe('configuration helpers', () => {
     expect(configNames({ type: 'x' })).toEqual(['default']);
   });
 
-  it('picks the display_layout configuration, else the default', () => {
-    const names = configNames(CONFIG);
-    expect(selectConfigName(names, 'music')).toBe('music');
-    expect(selectConfigName(names, 'party')).toBe('default');
-    expect(selectConfigName(names, undefined)).toBe('default');
-    expect(selectConfigName(names, null)).toBe('default');
-    expect(selectConfigName(names, 3)).toBe('default');
+  it("picks the first alternate listing the device's name, else the default", () => {
+    const alternates = CONFIG.alternates!;
+    expect(selectConfigName(alternates, 'Bedroom')).toBe('night');
+    // Kitchen is listed by both: the first wins.
+    expect(selectConfigName(alternates, 'Kitchen')).toBe('music');
+    expect(selectConfigName(alternates, 'Lounge')).toBe('default');
+    expect(selectConfigName(alternates, '')).toBe('default');
+    expect(selectConfigName(alternates, undefined)).toBe('default');
+    expect(selectConfigName(alternates, null)).toBe('default');
+    expect(selectConfigName([{ name: 'a' }], 'Kitchen')).toBe('default');
   });
 
   it('reads and replaces one configuration', () => {
@@ -69,7 +73,12 @@ describe('configuration helpers', () => {
     expect(top.widgets).toEqual([]);
     expect(top.alternates).toBe(CONFIG.alternates);
     const named = setDisplayConfig(CONFIG, 'night', { layout: 'stack' });
-    expect(named.alternates![1]).toEqual({ name: 'night', layout: 'stack' });
+    // Display keys are replaced; the name and devices stay.
+    expect(named.alternates![1]).toEqual({
+      name: 'night',
+      devices: ['Bedroom', 'Kitchen'],
+      layout: 'stack',
+    });
     expect(named.alternates![0]).toBe(CONFIG.alternates![0]);
     expect(named.widgets).toBe(CONFIG.widgets);
   });
@@ -82,6 +91,8 @@ describe('configuration helpers', () => {
     expect(() => validateConfigs([{ layout: 'stack' }])).toThrow(/must have a name/);
     expect(() => validateConfigs([{ name: 'default' }])).toThrow(/top-level/);
     expect(() => validateConfigs([{ name: 'a' }, { name: 'a' }])).toThrow(/used twice/);
+    expect(() => validateConfigs([{ name: 'a', devices: 'Kitchen' }])).toThrow(/devices/);
+    expect(() => validateConfigs([{ name: 'a', devices: [1] }])).toThrow(/devices/);
     expect(configNameError(' ', [])).toBe('empty');
     expect(configNameError('a', ['a'])).toBe('duplicate');
     expect(configNameError('b', ['a'])).toBeUndefined();
@@ -106,7 +117,8 @@ describe('configuration helpers', () => {
 });
 
 describe('card configurations', () => {
-  beforeEach(() => vi.useFakeTimers());
+  /** A View Assist device status with this device name (`config.core.name`). */
+  const device = (name: string): VAStatus => ({ config: { core: { name } } });
 
   async function createCard(status: VAStatus | undefined, preview = false) {
     window.viewassist = status ? { config: status } : undefined;
@@ -125,44 +137,47 @@ describe('card configurations', () => {
     header: !!card.shadowRoot!.querySelector('va-card-header'),
   });
 
-  it('draws the default without a display_layout, or off-device', async () => {
-    expect(shown(await createCard({ mode: 'normal' }))).toEqual({
+  it('draws the default on a device no alternate lists, or off-device', async () => {
+    expect(shown(await createCard(device('Lounge')))).toEqual({
       layout: 'va-card-layout-stack',
       widgets: ['va-card-widget-clock'],
       header: true,
     });
     document.body.innerHTML = '';
+    expect(shown(await createCard({ mode: 'normal' })).widgets).toEqual(['va-card-widget-clock']);
+    document.body.innerHTML = '';
     expect(shown(await createCard(undefined)).widgets).toEqual(['va-card-widget-clock']);
   });
 
-  it('draws the configuration named by display_layout, with its own header', async () => {
-    expect(shown(await createCard({ display_layout: 'music' }))).toEqual({
+  it('draws the alternate listing the device, with only its own options', async () => {
+    // Nothing is inherited from the default: no header of its own means none.
+    expect(shown(await createCard(device('Bedroom')))).toEqual({
+      layout: 'va-card-layout-stack',
+      widgets: ['va-card-widget-todo'],
+      header: false,
+    });
+    document.body.innerHTML = '';
+    // Listed by two alternates: the first.
+    expect(shown(await createCard(device('Kitchen')))).toEqual({
       layout: 'va-card-layout-grid',
       widgets: ['va-card-widget-timers'],
       header: false,
     });
   });
 
-  it('falls back to the default for an unknown name', async () => {
-    expect(shown(await createCard({ display_layout: 'party' })).widgets).toEqual([
-      'va-card-widget-clock',
-    ]);
-  });
-
-  it('follows display_layout as it changes', async () => {
-    const card = await createCard({ display_layout: 'default' });
-    window.viewassist = { config: { display_layout: 'night' } };
+  it('follows the device status once it arrives', async () => {
+    vi.useFakeTimers();
+    // VA fills window.viewassist.config only after registering, often after the card renders.
+    const card = await createCard(undefined);
+    expect(shown(card).widgets).toEqual(['va-card-widget-clock']);
+    window.viewassist = { config: device('Bedroom') };
     vi.advanceTimersByTime(POLL_INTERVAL_MS);
     await card.updateComplete;
     expect(shown(card).widgets).toEqual(['va-card-widget-todo']);
-    window.viewassist = { config: { mode: 'normal' } };
-    vi.advanceTimersByTime(POLL_INTERVAL_MS);
-    await card.updateComplete;
-    expect(shown(card).widgets).toEqual(['va-card-widget-clock']);
   });
 
   it('previews the configuration open in the editor', async () => {
-    const card = await createCard({ display_layout: 'night' }, true);
+    const card = await createCard(device('Bedroom'), true);
     setPreviewConfigName('music');
     await card.updateComplete;
     expect(shown(card).widgets).toEqual(['va-card-widget-timers']);
@@ -186,9 +201,9 @@ describe('card configurations', () => {
 });
 
 describe('editor configurations', () => {
-  async function createEditor(config: ViewAssistCardConfig) {
+  async function createEditor(config: ViewAssistCardConfig, hass = mockHass()) {
     const editor = document.createElement('view-assist-card-editor') as ViewAssistCardEditor;
-    editor.hass = mockHass();
+    editor.hass = hass;
     editor.setConfig(config);
     const changed = vi.fn();
     editor.addEventListener('config-changed', (ev) =>
@@ -236,7 +251,12 @@ describe('editor configurations', () => {
     };
     expect(list.widgets).toEqual([{ type: 'timers' }]);
     list.dispatchEvent(new CustomEvent('widgets-changed', { detail: { widgets: [] } }));
-    expect(last().alternates![0]).toEqual({ name: 'music', layout: 'grid', widgets: [] });
+    expect(last().alternates![0]).toEqual({
+      name: 'music',
+      devices: ['Kitchen'],
+      layout: 'grid',
+      widgets: [],
+    });
     expect(last().widgets).toEqual([{ type: 'clock' }]);
   });
 
@@ -328,6 +348,126 @@ describe('editor configurations', () => {
       .shadowRoot!.querySelector('#tab-config-default')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  describe('devices', () => {
+    /** View Assist's getAllInstances() helper, answering with these device names. */
+    function vaInstances(names: string[]) {
+      const getAllInstances = vi.fn(async () => ({
+        instances: names.map((name, index) => ({ config_entry_id: `entry_${index}`, name })),
+      }));
+      window.viewassist = { getAllInstances };
+      return getAllInstances;
+    }
+
+    /** Open an alternate's Devices tab and wait for the device names to load. */
+    async function openDevices(editor: ViewAssistCardEditor, name: string) {
+      await openConfig(editor, name);
+      await openSection(editor, 'devices');
+      await new Promise((resolve) => setTimeout(resolve));
+      await editor.updateComplete;
+    }
+
+    const tabIds = (editor: ViewAssistCardEditor) =>
+      (
+        editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)') as HTMLElement & {
+          tabs: { id: string }[];
+        }
+      ).tabs.map((t) => t.id);
+
+    const devicesForm = (editor: ViewAssistCardEditor) =>
+      editor.shadowRoot!.querySelector('ha-form.devices') as HTMLElement & {
+        data: { devices: string[] };
+        schema: { selector: { select: { options: { value: string; label: string }[] } } }[];
+      };
+
+    it('lists the View Assist device names from getAllInstances()', async () => {
+      const helper = vaInstances(['Kitchen', 'Bedroom', 'Kitchen', '']);
+      expect(await loadViewAssistDeviceNames(mockHass())).toEqual(['Bedroom', 'Kitchen']);
+      expect(helper).toHaveBeenCalledOnce();
+    });
+
+    it('calls the websocket command itself without the helper (older View Assist)', async () => {
+      const hass = mockHass();
+      const callWS = vi.fn(async () => ({ instances: [{ config_entry_id: 'a', name: 'Lounge' }] }));
+      hass.callWS = callWS as never;
+      expect(await loadViewAssistDeviceNames(hass)).toEqual(['Lounge']);
+      expect(callWS).toHaveBeenCalledWith({ type: 'view_assist/get_all_instances' });
+    });
+
+    it('gives no names when View Assist has none or fails', async () => {
+      window.viewassist = { getAllInstances: async () => undefined };
+      expect(await loadViewAssistDeviceNames(mockHass())).toEqual([]);
+      window.viewassist = {
+        getAllInstances: () => Promise.reject(new Error('down')),
+      };
+      expect(await loadViewAssistDeviceNames(mockHass())).toEqual([]);
+      window.viewassist = undefined;
+      const hass = mockHass();
+      hass.callWS = (() => Promise.reject(new Error('unknown command'))) as never;
+      expect(await loadViewAssistDeviceNames(hass)).toEqual([]);
+    });
+
+    it('has a Devices tab on alternates only', async () => {
+      vaInstances(['Kitchen']);
+      const { editor } = await createEditor(CONFIG);
+      expect(tabIds(editor)).toEqual(['card', 'header', 'layout']);
+      await openConfig(editor, 'music');
+      expect(tabIds(editor)).toEqual(['card', 'header', 'layout', 'devices']);
+      await openSection(editor, 'devices');
+      // Back to the default: no Devices tab, so the Card tab opens.
+      await openConfig(editor, 'default');
+      expect(tabIds(editor)).toEqual(['card', 'header', 'layout']);
+      expect(
+        (
+          editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)') as HTMLElement & {
+            selected: string;
+          }
+        ).selected,
+      ).toBe('card');
+    });
+
+    it('picks devices from the View Assist names, marking ones an earlier alternate uses', async () => {
+      const config = {
+        ...CONFIG,
+        alternates: [CONFIG.alternates![0], { ...CONFIG.alternates![1], devices: ['Garage'] }],
+      };
+      const helper = vaInstances(['Kitchen', 'Bedroom']);
+      const { editor, last } = await createEditor(config);
+      await openDevices(editor, 'night');
+      const form = devicesForm(editor);
+      expect(form.data).toEqual({ devices: ['Garage'] });
+      expect(form.schema[0].selector.select.options).toEqual([
+        { value: 'Bedroom', label: 'Bedroom' },
+        { value: 'Kitchen', label: 'Kitchen (uses music)' },
+        // Saved but no longer set up: still shown, so it can be unticked.
+        { value: 'Garage', label: 'Garage (not set up)' },
+      ]);
+      form.dispatchEvent(
+        new CustomEvent('value-changed', { detail: { value: { devices: ['Bedroom'] } } }),
+      );
+      expect(last().alternates![1]).toEqual({
+        name: 'night',
+        devices: ['Bedroom'],
+        widgets: [{ type: 'todo' }],
+      });
+      expect(last().alternates![0]).toBe(CONFIG.alternates![0]);
+      form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { devices: [] } } }));
+      expect(last().alternates![1]).not.toHaveProperty('devices');
+      // Loaded once per editor.
+      await openDevices(editor, 'music');
+      expect(helper).toHaveBeenCalledOnce();
+    });
+
+    it('says when no View Assist devices are set up', async () => {
+      vaInstances([]);
+      const { editor } = await createEditor({ ...CONFIG, alternates: [{ name: 'a' }] });
+      await openDevices(editor, 'a');
+      expect(devicesForm(editor)).toBeNull();
+      expect(editor.shadowRoot!.querySelector('ha-alert')!.textContent).toContain(
+        'No View Assist devices',
+      );
+    });
   });
 
   it('clears the preview selection when closed', async () => {

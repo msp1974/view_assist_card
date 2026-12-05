@@ -32,7 +32,7 @@ src/
   view-assist-card.ts         Entry point: card (renders header + layout + widgets), registration
   migrate.ts                  migrateConfig(): older configs -> current shape (setConfig + editor)
   night-mode.ts               Night mode options, isNightMode() (VA `night_mode`), nightFilter()
-  configs.ts                  Alternate display configurations, selectConfigName(), editor preview name
+  configs.ts                  Alternate display configurations, selectConfigName() (by device), preview name
   background/
     types.ts, config.ts       Background options, shorthand, validation, backgroundUrl()
     background.ts             <va-card-background>: cross-fading <img> layers + dim overlay
@@ -51,6 +51,7 @@ src/
     timers.ts                 Upcoming timer selection + countdown formatting
     status-items.ts           VA status bar items (status_icons/menu) -> icons + actions
     placeholders.ts           {va:path} placeholders in embedded card configs
+    devices.ts                loadViewAssistDeviceNames(): VA device names (getAllInstances), editor
   layouts/
     index.ts                  Layout registry, normalizeLayout(), DEFAULT_LAYOUT
     types.ts                  LayoutConfig, LayoutDefinition
@@ -236,19 +237,25 @@ widgets:
   and all card text must use those variables to stay readable.
 - **Alternate configurations** (`configs.ts`, experimental): the display keys (`DISPLAY_KEYS`:
   background, night_mode, header, layout, widgets) at the top level are the `default`
-  configuration; `alternates: [{ name, ...display keys }]` adds named ones (`validateConfigs()`:
+  configuration; `alternates: [{ name, devices, ...display keys }]` adds named ones (`validateConfigs()`:
   unique, non-empty, not `default`; `migrateConfig` migrates each). `setConfig` resolves every
   configuration once into a `Map` (errors prefixed `alternates "<name>":`), and the card's `_config`
   getter picks one per render: in `preview`, the editor's open configuration
   (`getPreviewConfigName()`, a page-level value the editor sets and clears on disconnect, since
-  HA builds the preview card separately), else `selectConfigName()` of the VA `display_layout`
-  status, falling back to `default`. `getGridOptions()` uses the default. In the editor a
+  HA builds the preview card separately), else `selectConfigName()`: the first alternate whose
+  `devices` list the VA device name (`va.config.core.name`), falling back to `default` (also
+  off-device and before VA registers). `getGridOptions()` uses the default. In the editor a
   configuration tab bar (`va-card-editor-tabs.configs`, a delete `action` on each alternate's
   tab, plus an add button) sits above the Card /
   Header / Layout tabs; every sub-editor works on `_display` (`getDisplayConfig`) and
   `_updateConfig` writes back with `setDisplayConfig`. Added alternates (`alternate_N`) copy
   the default; an alternate's Card tab has its name field (invalid names stay a draft with an
-  error). Everything else (night mode, background, widgets) is per configuration.
+  error) and a **Devices** tab (TabId `devices`, alternates only; switching to the default
+  leaves it for Card): a multi-select (`select` list) of `loadViewAssistDeviceNames(hass)`
+  (`viewassist/devices.ts`: VA's `window.viewassist.getAllInstances()` helper, else the same
+  `view_assist/get_all_instances` websocket command directly; entry titles, master config
+  excluded server-side; loaded once per editor when a Devices tab first opens), with saved names no longer set up kept and marked, and
+  names an earlier alternate uses marked with it. An empty list drops `devices`. Everything else (night mode, background, widgets) is per configuration.
 - **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
   true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only
   option is `night_mode.brightness` (0-50, default 10; an old `enabled` key is ignored and dropped

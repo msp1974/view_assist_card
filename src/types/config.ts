@@ -14,9 +14,11 @@ export interface DisplayConfig {
   night_mode?: NightModeConfig;
 }
 
-/** An alternate configuration, picked by the View Assist `display_layout` status value. */
+/** An alternate configuration, drawn on the View Assist devices it lists (configs.ts). */
 export interface NamedDisplayConfig extends DisplayConfig {
   name: string;
+  /** View Assist device names (`config.core.name`, the integration entry's name). */
+  devices?: string[];
 }
 
 /**

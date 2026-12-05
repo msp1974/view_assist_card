@@ -20,20 +20,28 @@
     "tabs": {
       "card": "Card",
       "header": "Header",
-      "layout": "Layout"
+      "layout": "Layout",
+      "devices": "Devices"
     },
     "configs": {
       "default": "Default",
       "add": "Add alternate configuration",
       "title": "Alternate configuration",
       "name": "Name",
-      "name_helper": "Shown while the View Assist device’s display_layout is this name; otherwise Default is shown.",
+      "name_helper": "A name for this alternate configuration in the editor.",
       "remove": "Delete alternate configuration \"{name}\"",
       "errors": {
         "empty": "Enter a name",
         "reserved": "\"default\" is the main configuration",
         "duplicate": "Another configuration has this name"
       }
+    },
+    "devices": {
+      "title": "View Assist devices",
+      "help": "The selected View Assist devices show this configuration instead of Default. A device selected in more than one alternate shows the first.",
+      "claimed": "{device} (uses {config})",
+      "missing": "{device} (not set up)",
+      "none": "No View Assist devices are set up in Home Assistant."
     },
     "layout_type": "Layout type",
     "widgets": "Widgets & cards",

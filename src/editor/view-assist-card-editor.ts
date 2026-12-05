@@ -1,5 +1,6 @@
 import {
   mdiCardOutline,
+  mdiTabletCellphone,
   mdiDeleteOutline,
   mdiPageLayoutHeader,
   mdiPlus,
@@ -22,9 +23,10 @@ import type { HeaderConfig, HeaderElementConfig } from '../header/types';
 import { getLayout, layoutList, normalizeLayout, type LayoutConfig } from '../layouts';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import { migrateConfig } from '../migrate';
-import type { DisplayConfig, ViewAssistCardConfig } from '../types/config';
+import type { DisplayConfig, NamedDisplayConfig, ViewAssistCardConfig } from '../types/config';
 import type { HaFormSchema, HomeAssistant, LovelaceCardEditor } from '../types/ha';
 import { stripDefaults } from '../utils/config';
+import { loadViewAssistDeviceNames } from '../viewassist/devices';
 import { fireEvent } from '../utils/fire-event';
 import { loadHaComponents } from '../utils/load-ha-components';
 import type { WidgetConfig } from '../widgets';
@@ -51,7 +53,8 @@ const LEGACY_KEYS = ['entity', 'name', 'icon', 'show_state', 'tap_action', 'hold
 /** Which list item has its sub-editor open. */
 type Editing = { kind: 'widget' | 'header_element'; index: number };
 
-type TabId = 'card' | 'header' | 'layout';
+/** `devices` exists only for alternate configurations. */
+type TabId = 'card' | 'header' | 'layout' | 'devices';
 
 /**
  * Card editor. Main view: tabs for the header, the layout (layout options + widgets) and the
@@ -73,6 +76,11 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   /** The configuration being edited (configs.ts); the preview shows it too. */
   @state() private _configName = DEFAULT_CONFIG_NAME;
+
+  /** View Assist device names for the Devices tab; undefined until loaded. */
+  @state() private _deviceNames?: string[];
+
+  private _loadingDeviceNames = false;
 
   /** A name being typed that can't be used yet (empty or taken), with why. */
   @state() private _nameDraft?: { value: string; error: string };
@@ -162,6 +170,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   private _selectConfig(name: string): void {
     this._configName = name;
+    if (name === DEFAULT_CONFIG_NAME && this._tab === 'devices') this._tab = 'card';
     this._nameDraft = undefined;
     this._editing = undefined;
     setPreviewConfigName(name);
@@ -296,6 +305,14 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         icon: mdiViewDashboardVariantOutline,
       },
     ];
+    // An alternate is drawn on the devices it lists; the default on every other device.
+    if (this._configName !== DEFAULT_CONFIG_NAME) {
+      tabs.push({
+        id: 'devices',
+        label: localize(this.hass, 'editor.tabs.devices'),
+        icon: mdiTabletCellphone,
+      });
+    }
     return html`
       <va-card-editor-tabs
         .tabs=${tabs}
@@ -308,10 +325,95 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
             ? this._renderHeaderTab()
             : this._tab === 'card'
               ? this._renderCardTab()
-              : this._renderLayoutTab()
+              : this._tab === 'devices'
+                ? this._renderDevicesTab()
+                : this._renderLayoutTab()
         }
       </div>
     `;
+  }
+
+  /** The View Assist devices that show this alternate, picked from the devices set up in HA. */
+  private _renderDevicesTab() {
+    const alternate = this._config?.alternates?.find((c) => c.name === this._configName);
+    if (!alternate) return nothing;
+    const available = this._deviceNames;
+    if (!available) {
+      this._loadDeviceNames();
+      return html`<p class="secondary devices-help">
+        ${localize(this.hass, 'editor.devices.help')}
+      </p>`;
+    }
+    const selected = Array.isArray(alternate.devices) ? alternate.devices : [];
+    // Keep names no longer set up (renamed or removed devices) visible, so they can be unticked.
+    const names = [...available, ...selected.filter((name) => !available.includes(name))];
+    // Devices an earlier alternate already claims (the first listing a device wins).
+    const claimedBy = new Map<string, string>();
+    for (const other of this._config?.alternates ?? []) {
+      if (other.name === this._configName) break;
+      for (const device of other.devices ?? []) {
+        if (!claimedBy.has(device)) claimedBy.set(device, other.name);
+      }
+    }
+    const schema: HaFormSchema[] = [
+      {
+        name: 'devices',
+        selector: {
+          select: {
+            multiple: true,
+            mode: 'list' as const,
+            options: names.map((name) => ({
+              value: name,
+              label: claimedBy.has(name)
+                ? localize(this.hass, 'editor.devices.claimed', {
+                    device: name,
+                    config: claimedBy.get(name)!,
+                  })
+                : available.includes(name)
+                  ? name
+                  : localize(this.hass, 'editor.devices.missing', { device: name }),
+            })),
+          },
+        },
+      },
+    ];
+    return html`
+      <p class="secondary devices-help">${localize(this.hass, 'editor.devices.help')}</p>
+      ${
+        names.length
+          ? html`<ha-form
+              class="devices"
+              .hass=${this.hass}
+              .data=${{ devices: selected }}
+              .schema=${schema}
+              .computeLabel=${() => localize(this.hass, 'editor.devices.title')}
+              @value-changed=${this._devicesChanged}
+            ></ha-form>`
+          : html`<ha-alert alert-type="info"
+              >${localize(this.hass, 'editor.devices.none')}</ha-alert
+            >`
+      }
+    `;
+  }
+
+  /** Fetched once per editor, when a Devices tab first opens. */
+  private _loadDeviceNames(): void {
+    if (this._loadingDeviceNames) return;
+    this._loadingDeviceNames = true;
+    void loadViewAssistDeviceNames(this.hass).then((names) => (this._deviceNames = names));
+  }
+
+  private _devicesChanged(ev: CustomEvent<{ value: { devices?: string[] } }>): void {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const devices = ev.detail.value.devices ?? [];
+    const alternates = (this._config.alternates ?? []).map((c) => {
+      if (c.name !== this._configName) return c;
+      const next: NamedDisplayConfig = { ...c, devices };
+      if (!devices.length) delete next.devices;
+      return next;
+    });
+    this._setConfig({ ...this._config, alternates });
   }
 
   private _renderHeaderTab() {
@@ -488,6 +590,9 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       }
       div.configs {
         margin-bottom: 8px;
+      }
+      .devices-help {
+        margin: 0 0 8px;
       }
       .config-name {
         display: block;

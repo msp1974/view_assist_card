@@ -99,9 +99,10 @@ The options are in the editor's Card tab. Colours can be themed with `--va-night
 
 ### Alternate configurations (experimental)
 
-A card can hold alternate configurations, each with its own background, night mode, header,
-layout and widgets. The top-level options are the main configuration, `default`; `alternates`
-lists the others with the same options plus a `name`:
+A card can hold alternate configurations for particular View Assist devices, each with its own
+background, night mode, header, layout and widgets. The top-level options are the main
+configuration, `default`; `alternates` lists the others with the same options plus a `name` and
+the `devices` that show it:
 
 ```yaml
 type: custom:view-assist-card
@@ -110,6 +111,9 @@ widgets:
   - type: clock
 alternates:
   - name: music
+    devices: # View Assist device names, as set up in the integration
+      - Kitchen
+      - Lounge
     header:
       elements:
         - type: clock
@@ -119,13 +123,16 @@ alternates:
         card: { type: media-control, entity: media_player.kitchen }
 ```
 
-The View Assist device's `display_layout` status value picks the configuration to draw, and the
-card switches as it changes. When it is unset or names no alternate, `default` is drawn. Names
-must be unique, and `default` is taken by the main configuration.
+On a View Assist device, the card draws the first alternate whose `devices` include that device's
+name (its `config.core.name`), and `default` everywhere else, including browsers that aren't View
+Assist devices. An alternate inherits nothing from `default`. Names must be unique, and `default`
+is taken by the main configuration.
 
 In the editor, each configuration is a tab above the Card, Header and Layout tabs, and the preview
 shows the one being edited. **+** adds an alternate as a copy of the default, the delete icon on an
-alternate's tab removes it, and an alternate's Card tab has its name.
+alternate's tab removes it, and an alternate's Card tab has its name. Its **Devices** tab lists the
+View Assist devices set up in Home Assistant to tick; a device another alternate already uses is
+marked, since the first one wins.
 
 ### Header
 

@@ -1,10 +1,10 @@
 import type { DisplayConfig, NamedDisplayConfig, ViewAssistCardConfig } from './types/config';
 
 /**
- * Named display configurations (experimental). The card's top-level display keys are the first
- * configuration, `default`; `alternates` lists further named ones with the same keys. The View
- * Assist device's `display_layout` status value picks which one is drawn, falling back to the
- * default when it is unset or names no configuration.
+ * Alternate display configurations (experimental). The card's top-level display keys are the first
+ * configuration, `default`; `alternates` lists further named ones with the same keys plus
+ * `devices`, the View Assist device names (`config.core.name`) that show it. A device draws the
+ * first alternate listing its name, else the default.
  */
 export const DEFAULT_CONFIG_NAME = 'default';
 
@@ -18,11 +18,14 @@ export function configNames(config: ViewAssistCardConfig | undefined): string[] 
   return [DEFAULT_CONFIG_NAME, ...namedConfigs(config).map((c) => c.name)];
 }
 
-/** The configuration to draw for a `display_layout` value. */
-export function selectConfigName(names: readonly string[], displayLayout: unknown): string {
-  return typeof displayLayout === 'string' && names.includes(displayLayout)
-    ? displayLayout
-    : DEFAULT_CONFIG_NAME;
+/** The configuration a View Assist device draws: the first alternate listing it, else default. */
+export function selectConfigName(
+  alternates: readonly Pick<NamedDisplayConfig, 'name' | 'devices'>[],
+  deviceName: unknown,
+): string {
+  if (typeof deviceName !== 'string' || !deviceName) return DEFAULT_CONFIG_NAME;
+  const match = alternates.find((c) => Array.isArray(c.devices) && c.devices.includes(deviceName));
+  return match?.name ?? DEFAULT_CONFIG_NAME;
 }
 
 /** The display keys of one configuration (the top level for the default). */
@@ -70,7 +73,10 @@ export function configNameError(
   return undefined;
 }
 
-/** Throws (for setConfig) unless `alternates` is a list of objects with valid, unique names. */
+/**
+ * Throws (for setConfig) unless `alternates` is a list of objects with valid, unique names and
+ * `devices` (if any) a list of names.
+ */
 export function validateConfigs(alternates: unknown): void {
   if (alternates === undefined) return;
   if (!Array.isArray(alternates)) throw new Error('alternates must be a list');
@@ -87,6 +93,13 @@ export function validateConfigs(alternates: unknown): void {
     }
     if (error === 'duplicate')
       throw new Error(`alternates: the name "${String(name)}" is used twice`);
+    const devices: unknown = (entry as { devices?: unknown }).devices;
+    if (
+      devices !== undefined &&
+      (!Array.isArray(devices) || devices.some((device) => typeof device !== 'string'))
+    ) {
+      throw new Error(`alternates "${String(name)}": devices must be a list of device names`);
+    }
     seen.push(name as string);
   });
 }

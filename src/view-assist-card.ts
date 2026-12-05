@@ -37,7 +37,7 @@ import {
   resolveNightMode,
   type ResolvedNightModeConfig,
 } from './night-mode';
-import type { DisplayConfig, ViewAssistCardConfig } from './types/config';
+import type { DisplayConfig, NamedDisplayConfig, ViewAssistCardConfig } from './types/config';
 import type {
   HomeAssistant,
   LovelaceCard,
@@ -117,6 +117,9 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
   /** Every configuration, by name (`default` first), resolved once in setConfig. */
   @state() private _configs?: Map<string, ResolvedConfig>;
 
+  /** Each alternate's devices, in order (the first listing a device wins). */
+  private _alternates: Pick<NamedDisplayConfig, 'name' | 'devices'>[] = [];
+
   /** Live View Assist device status (window.viewassist.config); undefined off-device. */
   private _va = new ViewAssistController(this);
 
@@ -142,6 +145,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       }
     }
     this._configs = configs;
+    this._alternates = (config.alternates ?? []).map(({ name, devices }) => ({ name, devices }));
   }
 
   /** Legacy masonry height, in units of ~50px. */
@@ -174,16 +178,18 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     this._unsubscribePreview = undefined;
   }
 
-  /** The configuration to draw: the editor's while previewing, else the device's display_layout. */
+  /**
+   * The configuration to draw: the editor's while previewing, else the first alternate listing
+   * this View Assist device's name, else the default.
+   */
   private get _config(): ResolvedConfig | undefined {
     const configs = this._configs;
     if (!configs) return undefined;
-    const names = [...configs.keys()];
     const preview = this.preview ? getPreviewConfigName() : undefined;
     const name =
       preview && configs.has(preview)
         ? preview
-        : selectConfigName(names, this._va.status?.display_layout);
+        : selectConfigName(this._alternates, this._va.status?.config?.core?.name);
     return configs.get(name);
   }
 

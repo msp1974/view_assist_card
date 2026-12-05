@@ -30,7 +30,12 @@ export interface VATimer {
 
 /** typed.py DisplayConfig / DashboardConfig / DefaultConfig (subset). */
 export interface VADeviceConfig {
-  core?: { mic_device?: string | null; mediaplayer_device?: string | null };
+  core?: {
+    /** The device's name in the integration (picks the card's alternate configuration). */
+    name?: string | null;
+    mic_device?: string | null;
+    mediaplayer_device?: string | null;
+  };
   default?: { weather_entity?: string | null };
   dashboard?: {
     /** Dashboard base path, e.g. `/view-assist`. */
@@ -65,10 +70,19 @@ export interface VAStatus {
   night_mode?: boolean;
   /** The to-do list entity the device last showed (devices/status.py `list`). */
   list?: string | null;
-  /** Which of the card's named configurations to draw (configs.ts; experimental). */
-  display_layout?: string | null;
   config?: VADeviceConfig | null;
   [key: string]: unknown;
+}
+
+/** One View Assist integration entry (core/websocket.py `view_assist/get_all_instances`). */
+export interface VAInstance {
+  config_entry_id: string;
+  /** The entry title, i.e. the device name. */
+  name: string;
+}
+
+export interface VAInstances {
+  instances: VAInstance[];
 }
 
 /** The `VAData` instance view_assist.js assigns to `window.viewassist`. */
@@ -77,6 +91,8 @@ export interface VAGlobal {
   server_time_delta?: number;
   browser_id?: string;
   registered?: boolean;
+  /** Every View Assist device set up in HA (newer view_assist.js; undefined on error). */
+  getAllInstances?: () => Promise<VAInstances | undefined>;
 }
 
 declare global {
