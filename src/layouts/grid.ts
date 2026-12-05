@@ -1,4 +1,10 @@
-import { mdiViewGridOutline } from '@mdi/js';
+import {
+  mdiAlignVerticalBottom,
+  mdiAlignVerticalCenter,
+  mdiAlignVerticalTop,
+  mdiArrowExpandVertical,
+  mdiViewGridOutline,
+} from '@mdi/js';
 import { css, html } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { VALayout, defineLayout } from './base-layout';
@@ -38,6 +44,13 @@ export interface GridPlacement {
 export const GRID_ALIGNS = ['stretch', 'start', 'center', 'end'] as const;
 export type GridAlign = (typeof GRID_ALIGNS)[number];
 const DEFAULT_ALIGN: GridAlign = 'stretch';
+
+const ALIGN_ICONS: Record<GridAlign, string> = {
+  stretch: mdiArrowExpandVertical,
+  start: mdiAlignVerticalTop,
+  center: mdiAlignVerticalCenter,
+  end: mdiAlignVerticalBottom,
+};
 
 const PLACEMENT_KEYS = ['row', 'column', 'row_span', 'column_span'] as const;
 
@@ -276,17 +289,20 @@ export const gridLayout = defineLayout<GridLayoutConfig>(
       return next;
     },
     schema: () => [
+      // Columns and rows side by side, on one row: a small minimum column width (HA's grid
+      // otherwise wraps below 2 x 200px), since the editor is often narrow.
       {
         name: '',
         type: 'grid',
+        column_min_width: '100px',
         schema: [
           {
             name: 'columns',
-            selector: { number: { min: 1, max: MAX_GRID_COLUMNS, step: 1, mode: 'box' } },
+            selector: { number: { min: 1, max: MAX_GRID_COLUMNS, step: 1, mode: 'slider' } },
           },
           {
             name: 'rows',
-            selector: { number: { min: 1, max: MAX_GRID_ROWS, step: 1, mode: 'box' } },
+            selector: { number: { min: 1, max: MAX_GRID_ROWS, step: 1, mode: 'slider' } },
           },
         ],
       },
@@ -376,20 +392,21 @@ export const gridLayout = defineLayout<GridLayoutConfig>(
               { name: 'row_span', selector: span(rows - row + 1) },
             ],
           },
-          {
-            name: 'align',
-            selector: {
-              select: {
-                mode: 'dropdown',
-                options: GRID_ALIGNS.map((value) => ({
-                  value,
-                  label: t(`align_options.${value}`),
-                })),
-              },
-            },
-          },
         ];
       },
+      // Placed by dragging on a picture of the grid (editor/placement-grid.ts).
+      editorElement: 'va-card-placement-grid',
+      // Vertical alignment as icon tiles under the fields.
+      iconChoices: (t) => [
+        {
+          name: 'align',
+          options: GRID_ALIGNS.map((value) => ({
+            value,
+            label: t(`align_options.${value}`),
+            icon: ALIGN_ICONS[value],
+          })),
+        },
+      ],
     },
   },
   GridLayout,

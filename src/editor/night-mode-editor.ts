@@ -19,7 +19,7 @@ declare global {
   }
 }
 
-/** Night mode options, shown in the Card tab under the background options. */
+/** Night mode options (the editor's Night mode page, which shows the title). */
 export class NightModeEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
@@ -43,7 +43,6 @@ export class NightModeEditor extends LitElement {
       },
     ];
     return html`
-      <div class="section-title">${localize(this.hass, 'editor.night_mode.title')}</div>
       <ha-form
         .hass=${this.hass}
         .data=${data}

@@ -33,6 +33,7 @@ import {
   MAX_TODO_COLUMNS,
 } from '../utils/todo';
 import { getViewAssistStatus } from '../viewassist/store';
+import { formSection, numberedChoice } from '../utils/form-sections';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
 
@@ -928,41 +929,48 @@ export const todoWidget = defineWidget<TodoWidgetConfig>(
         name: field,
         selector: {
           select: {
-            mode: 'dropdown' as const,
+            mode: 'list' as const,
             options: values.map((value) => ({ value, label: t(`options.${field}.${value}`) })),
           },
         },
       });
       return [
-        {
-          name: '',
-          type: 'grid' as const,
-          schema: [select('layout', TODO_LAYOUTS), select('style', TODO_STYLES)],
-        },
-        { name: 'title', selector: { text: {} } },
-        { name: 'show_completed', selector: { boolean: {} } },
-        {
-          name: '',
-          type: 'grid' as const,
-          schema: [
-            ...(panel || notepaper ? [] : [{ name: 'show_background', selector: { boolean: {} } }]),
-            ...(!notepaper && (panel || config.show_background)
-              ? [{ name: 'transparency', selector: transparencySelector }]
-              : []),
-          ],
-        },
-        {
-          name: 'scale',
-          selector: {
-            number: {
-              min: MIN_ITEM_SCALE,
-              max: MAX_ITEM_SCALE,
-              step: 5,
-              mode: 'slider' as const,
-              unit_of_measurement: '%',
+        formSection('style', [
+          // The `layout` option, shown as "Mode"; `style` is shown as "Theme".
+          numberedChoice(
+            'layout',
+            TODO_LAYOUTS.map((value) => ({ value, label: t(`options.layout.${value}`) })),
+          ),
+          select('style', TODO_STYLES),
+          {
+            name: '',
+            type: 'grid' as const,
+            schema: [
+              ...(panel || notepaper
+                ? []
+                : [{ name: 'show_background', selector: { boolean: {} } }]),
+              ...(!notepaper && (panel || config.show_background)
+                ? [{ name: 'transparency', selector: transparencySelector }]
+                : []),
+            ],
+          },
+          {
+            name: 'scale',
+            selector: {
+              number: {
+                min: MIN_ITEM_SCALE,
+                max: MAX_ITEM_SCALE,
+                step: 5,
+                mode: 'slider' as const,
+                unit_of_measurement: '%',
+              },
             },
           },
-        },
+        ]),
+        formSection('settings', [
+          { name: 'title', selector: { text: {} } },
+          { name: 'show_completed', selector: { boolean: {} } },
+        ]),
       ];
     },
   },

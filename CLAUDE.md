@@ -56,7 +56,7 @@ src/
     index.ts                  Layout registry, normalizeLayout(), DEFAULT_LAYOUT
     types.ts                  LayoutConfig, LayoutDefinition
     base-layout.ts            VALayout base element + defineLayout()
-    <name>.ts                 One file per layout (stack, grid, view)
+    <name>.ts                 One file per layout (grid, view)
   widgets/
     index.ts                  Widget registry
     types.ts                  WidgetConfig, WidgetDefinition
@@ -64,10 +64,15 @@ src/
     <name>.ts                 One file per widget (clock, weather, timers, todo)
     card.ts                   Built-in `card` item: embeds any HA/custom card
   editor/
-    view-assist-card-editor.ts  Main editor: Card / Header / Layout tabs; sub-editors
-    background-editor.ts      Background options (Card tab)
-    night-mode-editor.ts      Night mode options (Card tab)
-    header-editor.ts          Header tab: show toggle + element list (add / reorder / remove / open)
+    view-assist-card-editor.ts  Main editor: configuration tabs, grouped main page, pages, sub-editors
+    confirm-dialog.ts         <va-card-confirm-dialog>: "Delete ...?" confirmation window
+    card-picker-dialog.ts     <va-card-picker-dialog>: "Add card" window with HA's card picker
+    groups.ts                 Group panels, nav rows (renderNavRow) and page headers (renderPageHeader)
+    layout-picker.ts          <va-card-layout-picker>: layout tiles (radio, picture, name, description)
+    add-picker.ts             <va-card-add-picker>: "+ Add ..." pill that lists the types to add
+    background-editor.ts      Background options (Background page)
+    night-mode-editor.ts      Night mode options (Night mode page)
+    header-editor.ts          Header page: show toggle + element list (add / reorder / remove / open)
     header-element-editor.ts  One header element's options (sub-editor)
     widget-list.ts            Add / reorder / remove / open widgets
     widget-editor.ts          One widget's options (sub-editor)
@@ -105,9 +110,10 @@ header: # omit (or show: false) for no header
       attribute: muted # dot path into window.viewassist.config
       position: right
       tap_action: { action: perform-action, perform_action: ... }
-layout: # or shorthand `layout: stack`
-  type: stack
-  direction: vertical
+layout: # or shorthand `layout: grid`
+  type: grid
+  columns: 1
+  rows: 1
 widgets:
   - type: clock
     show_seconds: true
@@ -118,9 +124,12 @@ widgets:
   `defaults` **once in `setConfig`** (so config object identities stay stable across `hass`
   updates), then renders `<layout-element>` with every widget element as a light-DOM child carrying
   `slot="<slot>"`. Unknown layout/widget types render an `ha-alert` and never throw.
+- **Grid is the default layout.** The stack layout was removed: `migrateConfig` (`migrateStack`)
+  turns a stack, or a missing layout, into a grid with a box per widget (1 column for vertical,
+  1 row for horizontal, capped at 3 rows / 4 columns, gap kept; align/justify dropped).
 - **Layout** = a definition (`LayoutDefinition`) + an element extending `VALayout`. It arranges its
   named `<slot>`s and never knows which widgets it holds. It receives `config`, `hass` and `va`.
-  Structural layouts (stack, grid) ignore `hass`; layouts that show content (view) override
+  Structural layouts (grid) ignore `hass`; layouts that show content (view) override
   `entities` or `shouldUpdate` and own any subscriptions (unsubscribe on disconnect and on change).
   Content belongs in widgets, so it can share a grid with other items (weather and timers started
   as layouts; `migrate.ts` turns old `layout: weather|timers` configs into a 1×1 grid holding that
@@ -198,7 +207,8 @@ widgets:
   `MIN_TRACK_PERCENT` minimum.
 - Layout definitions can take `hass` in `schema()` and provide `loadEditorData()` for options
   listed from HA (the editor awaits it and re-renders).
-- **Item placement** (grid layout): a layout can define `placement` (`LayoutPlacement` in
+- **Item placement** (grid layout; `editorElement` replaces the fields with an interactive
+  placer, `iconChoices` adds icon-tile choices such as alignment): a layout can define `placement` (`LayoutPlacement` in
   `layouts/types.ts`): `validate` (called from `setConfig`), `style` (the card applies it to each
   item element; slotted items are the layout container's grid items because `<slot>` is
   `display: contents`) and `schema`/`toForm`/`fromForm` for the item editors, which render it with
@@ -264,15 +274,14 @@ widgets:
   `devices` list the VA device name (`va.config.core.name`), falling back to `default` (also
   off-device and before VA registers). `getGridOptions()` uses the default. In the editor a
   configuration tab bar (`va-card-editor-tabs.configs`, a delete `action` on each alternate's
-  tab, plus an add button) sits above the Card /
-  Header / Layout tabs; every sub-editor works on `_display` (`getDisplayConfig`) and
-  `_updateConfig` writes back with `setDisplayConfig`. Added alternates (`alternate_N`) copy
-  the default; an alternate's Card tab has its name field (invalid names stay a draft with an
-  error) and a **Devices** tab (TabId `devices`, alternates only; switching to the default
-  leaves it for Card): a multi-select (`select` list) of `loadViewAssistDeviceNames(hass)`
+  tab, plus an add button) sits above the main page; every page and sub-editor works on
+  `_display` (`getDisplayConfig`) and `_updateConfig` writes back with `setDisplayConfig`. Added
+  alternates (`Alt1`, `Alt2`, ...) copy the default; an alternate's main page starts with an
+  **Alternate configuration** group: its name field (invalid names stay a draft with an error)
+  and a **Devices** row (summary: the device names) opening the Devices page: a multi-select (`select` list) of `loadViewAssistDeviceNames(hass)`
   (`viewassist/devices.ts`: VA's `window.viewassist.getAllInstances()` helper, else the same
   `view_assist/get_all_instances` websocket command directly; entry titles, master config
-  excluded server-side; loaded once per editor when a Devices tab first opens), with saved names no longer set up kept and marked, and
+  excluded server-side; loaded once per editor when the Devices page first opens), with saved names no longer set up kept and marked, and
   names an earlier alternate uses marked with it. An empty list drops `devices`. Everything else (night mode, background, widgets) is per configuration.
 - **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
   true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only
@@ -284,7 +293,7 @@ widgets:
   on `ha-card` dims and warms everything, embedded cards and images included, with a 1 s transition.
   New widgets need no night code if they use theme variables / surfaces; a widget with its own fixed
   colours (like notepaper) gets night values for its custom properties in the card's `.night` rule.
-  Options are in the Card tab (`va-card-night-mode-editor`).
+  Options are on the editor's Night mode page (`va-card-night-mode-editor`).
 - **VA placeholders in embedded cards**: `{va:<dot.path>}` anywhere in a `card` item's `card:`
   config (`viewassist/placeholders.ts`). Whole-value placeholders keep the VA value's type, or
   drop the key when missing; text placeholders interpolate. The syntax must never collide with
@@ -301,11 +310,23 @@ widgets:
   `card: <any card config>`, so slots, ordering and the add menu work identically. The item renders
   through HA's `loadCardHelpers().createCardElement()` (core, custom and error cards), forwards
   every `hass` (the inner card filters itself), rebuilds only when `card` changes or on
-  `ll-rebuild`, and passes `preview`. Its editor is HA's own `hui-card-picker` /
+  `ll-rebuild`, and passes `preview`. Its editor is HA's own `hui-card-picker` (in the Add card window) /
   `hui-card-element-editor`, as in HA's stack card editor. These fire `config-changed`, which must
   be stopped inside our editor and re-emitted (`widget-config-changed`), or HA would treat it as
   this card's config. `loadHaComponents()` loads them via the vertical-stack editor. The main
   editor accepts and forwards `lovelace`.
+- Adding a Home Assistant card opens `va-card-picker-dialog` (`editor/card-picker-dialog.ts`): a
+  native `<dialog>` (`showModal()`, so it's in the top layer above HA's edit dialog, with backdrop,
+  Escape and focus built in; no HA dialog element) holding `hui-card-picker`, created only while
+  open. Its `config-changed` is stopped there; the pick is added as `{ type: card, card }` and that
+  item's editor opens. The card item editor uses the same window for "Change card type" (the pick
+  replaces `card`, keeping the item's options; closing keeps the current card) and, for an item
+  without a card, a "Choose a card" button. No picker is shown inline.
+- Deleting asks first: `va-card-confirm-dialog` (`editor/confirm-dialog.ts`, a native `<dialog>`
+  like the Add card window; `ask({ title, message, confirm, cancel })` resolves true only for the
+  confirm button, Cancel focused first; it answers before closing, since closing fires `close`,
+  which answers no). Used for an alternate's delete (tab icon or Delete key) and a widget's or
+  card's remove in the widget list.
 - A `custom:` card whose element isn't defined is not handed to HA (which would build its
   "configuration error" card): the card item waits up to `CUSTOM_CARD_WAIT_MS` (2 s, as HA) for
   `customElements.whenDefined`, rendering nothing, then shows a solid error bar at the
@@ -377,7 +398,11 @@ widgets:
      (`va-card-widget-<name>`), `icon`, `defaults`, `stub`, `schema` and optionally `validate` and
      `describe`.
 2. Add it to `WIDGET_LIST` in `src/widgets/index.ts`.
-3. Add `widgets.<name>.{name, fields.*, helpers.*, options.*}` to `en.json`.
+3. Group its fields with `formSection()` into `style` (first its full/panel `layout` as
+   `numberedChoice('layout', ...)`, labelled "Mode"; then background, transparency, sizes, font
+   weights, spacing) and `settings` (the rest),
+   and add `widgets.<name>.{name, fields.*, helpers.*, options.*}` (plus optional
+   `sections.<section>.help`) to `en.json`.
 4. If it shows entities, override `entities` and use `hass.formatEntityState()`. For View Assist
    device data, read `this.va`.
 5. Add `test/<name>.test.ts`.
@@ -517,16 +542,54 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
 
 ### Editor
 
-- Above everything, one tab per display configuration (`configs.ts`); the tabs below edit the
-  selected one.
-- The main editor is tabbed, in this order: **Card** (card-wide options: background, then night
-  mode), **Header** (show toggle + header elements) and **Layout** (layout options + widgets,
-  since widgets are placed into the layout). Layout is the default tab. New
-  top-level areas get their own tab, and options go in the tab they configure. Sub-editors replace
-  the tabbed view, and the selected tab is kept so "back" returns to it. Widget and card sub-editors
-  have **Options** / **Position** tabs (`renderItemTabs` in `editor/placement.ts`) only while the
-  layout places items; otherwise just the options. Inactive tab content that holds state (HA's card
-  editor) is kept mounted and `hidden` (editor styles force `[hidden]` to `display: none`).
+- Above everything, one tab per display configuration (`configs.ts`); the main page below edits
+  the selected one. The look follows grouped settings editors (e.g. Calendar Card Pro): rounded
+  **groups** (`.group`, `.group-title`, `.group-help` in `groups.ts`), each with a short help line.
+  `groupStyles` puts a 12px gap under every heading (title, title row or help) before the first
+  part, whatever it is, so panel content goes directly in the `.group` (block-level: `ha-form`
+  and `ha-alert` are made block there).
+- The main page, in order: **Alternate configuration** (alternates only: name + Devices row),
+  **Card settings** (`#group-card`, nav rows with summaries: Header, Background, Night mode),
+  **Layout** (`va-card-layout-picker` tiles: the radio chooses a layout, the rest of the tile
+  chooses it and opens its options page) and **Widgets & cards** (the item list + an
+  `va-card-add-picker` pill). Rows (`renderNavRow`, ids `row-<page>`) open a page (`PageId`, rendered by
+  `_renderPage` with `renderPageHeader`'s back arrow, content in `#page-<page>`). The
+  configuration tabs show only on the main page. The layout's page puts its options in a group too
+  (`#group-layout-options`, title/help from `layouts.<type>.page.*`, else `editor.layout_options`),
+  and a layout's `editorElement` should render itself as a `.group` (the grid sizer does). New areas get a row in the group they belong
+  to and their own page. Sub-editors (an item's options) replace the page, and the open page
+  is kept so "back" returns to it (a header element goes back to the Header page). List rows
+  (`va-card-item-list`) open the item from the row itself (chevron), with move up/down and
+  remove beside it. "Add" lists are `va-card-add-picker` (our own, with icons), not HA menus or
+  an ha-form dropdown. Item editors are panels too,
+  on one page (no tabs): a widget's schema is split into panels by `formSection(name, fields)`
+  (`utils/form-sections.ts`: HA's `expandable` with `flatten`, so data stays flat;
+  `splitFormSections()` in the widget editor, one ha-form per panel sharing the data, empty panels
+  dropped; titles/help from `widgets.<type>.sections.<name>.{title,help}`, loose fields in an
+  "Options" panel). Every widget/card editor has three panels, in this order: **Layout and Positioning**,
+  **Style** and **Settings** (section names `layout` / `style` / `settings`, titles from
+  `editor.sections.*`, optional help from `widgets.<type>.sections.<name>.help`). Style holds the
+  widget's mode (its `layout` option, labelled "Mode": `numberedChoice()` tiles numbered 1, 2, 3
+  in option order), the background (`show_background`, `transparency`), sizes, font weights and
+  spacing (and choices such as the to-do `style`, labelled "Theme": Home Assistant / Notepaper);
+  Settings holds everything else. The first panel (`renderLayoutPanel` in
+  `editor/placement.ts`) is only where the item sits, in a placing layout: its position
+  (`renderPlacement`: the placement's `editorElement` if it has one, else its ha-form fields;
+  then its `iconChoices`, e.g. the grid's vertical alignment, as `va-card-icon-radio` tiles).
+  The grid's is `va-card-placement-grid` (`editor/placement-grid.ts`): the grid in proportion,
+  other items muted (`gridAreas`), this one highlighted where it lands (an automatic item in its
+  next free box; nothing saved until it changes). Drag it to move (pointer capture, live
+  `_preview`, saved on release), drag an edge handle to resize (`resizeArea`), click a box to
+  move there, arrows / Shift+arrows to move / resize, "Place automatically" to clear the box.
+  Pure helpers `trackAt`, `moveArea`, `resizeArea`, `areaPlacement` are tested. The item editors
+  get `widgets` + `index` from the main editor for it (`PlacementContext`). No panel when there's neither. The card item editor's Style is transparency, scale and border, and its Settings
+  is HA's card editor. Header element editors: the element's own Options, then Position (&
+  tap action). Tests that read a widget's fields use `flattenFormSections()`. A choice can be shown
+  as icon tiles with `iconChoice(name, [{ value, label, icon }])` (a plain `mode: 'list'` select
+  for ha-form, plus our `icon_choice` key; the widget editor renders it as `va-card-icon-radio`
+  and writes back each option's typed `value`, so booleans stay booleans). The clock uses it for
+  alignment (left/center/right format-align icons) and the date format (show seconds / show
+  date are switches, one per line); its `language` is YAML only.
 - Tabs can carry an `action` icon button (`tab-action` event; also the Delete key on that tab).
   It is a sibling of the tab button inside a `.tab` wrapper, never nested in it.
   Tabs grow to fill the bar but never shrink below their label + action (no ellipsis); a bar

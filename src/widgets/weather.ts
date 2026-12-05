@@ -37,6 +37,7 @@ import {
   transparencySelector,
   validateTransparency,
 } from '../utils/surface';
+import { formSection, numberedChoice } from '../utils/form-sections';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
 
@@ -495,7 +496,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       :host {
         container-type: size;
         /*
-         * Without a given height (stack layout, masonry, editor preview) use a ratio, capped at the
+         * Without a given height (masonry, editor preview) use a ratio, capped at the
          * height available. The explicit width matters: with a definite height and auto width,
          * aspect-ratio would derive the width from the height and leave it narrower than its box.
          * In a grid box the layout stretches it to the box instead.
@@ -917,66 +918,58 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       return next;
     },
     schema: (t, config) => [
-      {
-        name: 'layout',
-        selector: {
-          select: {
-            mode: 'dropdown',
-            options: WEATHER_LAYOUTS.map((value) => ({
-              value,
-              label: t(`options.layout.${value}`),
-            })),
-          },
+      formSection('style', [
+        // The `layout` option, shown as "Mode".
+        numberedChoice(
+          'layout',
+          WEATHER_LAYOUTS.map((value) => ({ value, label: t(`options.layout.${value}`) })),
+        ),
+        {
+          name: '',
+          type: 'grid',
+          schema: [
+            { name: 'show_background', selector: { boolean: {} } },
+            ...(config.show_background
+              ? [{ name: 'transparency', selector: transparencySelector }]
+              : []),
+          ],
         },
-      },
-      {
-        name: '',
-        type: 'grid',
-        schema: [
-          {
-            name: 'days',
-            selector: { number: { min: MIN_DAYS, max: MAX_DAYS, step: 1, mode: 'slider' } },
-          },
-          { name: 'show_details', selector: { boolean: {} } },
-        ],
-      },
-      // The hourly panel only fits beside the current conditions in the full layout.
-      ...(config.layout !== 'panel'
-        ? [
-            {
-              name: '',
-              type: 'grid' as const,
-              schema: [
-                { name: 'show_hourly', selector: { boolean: {} } },
-                ...(config.show_hourly
-                  ? [
-                      {
-                        name: 'hours',
-                        selector: {
-                          number: {
-                            min: MIN_HOURS,
-                            max: MAX_HOURS,
-                            step: 1,
-                            mode: 'slider' as const,
+      ]),
+      formSection('settings', [
+        // Each on its own line.
+        {
+          name: 'days',
+          selector: { number: { min: MIN_DAYS, max: MAX_DAYS, step: 1, mode: 'slider' } },
+        },
+        { name: 'show_details', selector: { boolean: {} } },
+        // The hourly panel only fits beside the current conditions in the full layout.
+        ...(config.layout !== 'panel'
+          ? [
+              {
+                name: '',
+                type: 'grid' as const,
+                schema: [
+                  { name: 'show_hourly', selector: { boolean: {} } },
+                  ...(config.show_hourly
+                    ? [
+                        {
+                          name: 'hours',
+                          selector: {
+                            number: {
+                              min: MIN_HOURS,
+                              max: MAX_HOURS,
+                              step: 1,
+                              mode: 'slider' as const,
+                            },
                           },
                         },
-                      },
-                    ]
-                  : []),
-              ],
-            },
-          ]
-        : []),
-      {
-        name: '',
-        type: 'grid',
-        schema: [
-          { name: 'show_background', selector: { boolean: {} } },
-          ...(config.show_background
-            ? [{ name: 'transparency', selector: transparencySelector }]
-            : []),
-        ],
-      },
+                      ]
+                    : []),
+                ],
+              },
+            ]
+          : []),
+      ]),
     ],
   },
   WeatherWidget,

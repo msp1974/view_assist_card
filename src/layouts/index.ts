@@ -4,23 +4,25 @@
  * language files.
  */
 import { gridLayout } from './grid';
-import { stackLayout } from './stack';
 import { viewLayout } from './view';
 import type { LayoutConfig, LayoutDefinition } from './types';
 
 export type { LayoutConfig, LayoutDefinition } from './types';
 
-const LAYOUT_LIST: readonly LayoutDefinition[] = [stackLayout, gridLayout, viewLayout];
+const LAYOUT_LIST: readonly LayoutDefinition[] = [gridLayout, viewLayout];
 
 const LAYOUTS = new Map(LAYOUT_LIST.map((layout) => [layout.type, layout]));
 
-export const DEFAULT_LAYOUT = stackLayout.type;
+export const DEFAULT_LAYOUT = gridLayout.type;
 
 export const getLayout = (type: string): LayoutDefinition | undefined => LAYOUTS.get(type);
 
 export const layoutList = (): readonly LayoutDefinition[] => LAYOUT_LIST;
 
-/** Accept `layout: stack` shorthand or a full object; default to the stack layout. */
+/**
+ * Accept `layout: grid` shorthand or a full object; default to the grid. (A missing or stack
+ * layout is already a grid by now: migrateConfig converts it.)
+ */
 export function normalizeLayout(raw: unknown): LayoutConfig {
   if (typeof raw === 'string' && raw) return { type: raw };
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {

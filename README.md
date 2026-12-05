@@ -47,10 +47,9 @@ header:
       position: right
       show_menu: true # include the menu button / open-menu items
 layout:
-  type: stack # layout: stack  (shorthand also accepted)
-  direction: vertical # vertical | horizontal
-  align: stretch # start | center | end | stretch
-  justify: center # start | center | end | space-between | space-evenly
+  type: grid # layout: grid  (shorthand also accepted); the default
+  columns: 1
+  rows: 2
   gap: 8
 widgets:
   - type: clock # 12/24 hour follows the View Assist device, then your HA profile
@@ -58,7 +57,7 @@ widgets:
     show_date: true
     date_format: full # short | medium | long | full
     align: center # left | center | right (time and date)
-    language: fr # optional, defaults to your HA language
+    language: fr # optional, YAML only (not in the editor); defaults to your HA language
     time_font_size: 8rem # optional: px number or CSS size (rem, em, %, vw, cqi = % of card width)
     date_font_size: 32 # optional, 32 = 32px
     date_spacing: 2vh # optional: extra space between time and date (px or CSS size; negative pulls closer)
@@ -74,6 +73,17 @@ removed on the next edit.
 
 All options are optional and everything can be configured in the visual editor. The header
 appears when `header:` is present (`show: false` hides it but keeps its settings).
+
+### The editor
+
+The visual editor groups the options on one page: **Card settings** (the header, background and
+night mode, each with a summary, opening its own page), **Layout** (pick a layout from the tiles;
+select the chosen one to change its settings) and **Widgets & cards** (open one to change it;
+**Add widget or card** lists what can be added). Every page has a back arrow to return. A widget's or card's
+options are in three panels: **Layout and Positioning** (in a grid, an interactive picture to drag
+it into place and size it, and its vertical alignment), **Style** (its **Mode**, full page or panel,
+as numbered tiles; background, sizes, font weights and spacing; the to-do list's **Theme**: Home
+Assistant or Notepaper) and **Settings** (everything else).
 
 ### Background
 
@@ -97,7 +107,7 @@ night_mode:
   brightness: 10 # 0-50, % brightness at night; lower is darker, 0 is a black screen (default 10)
 ```
 
-The options are in the editor's Card tab. Colours can be themed with `--va-night-background`,
+The options are on the editor's **Night mode** page (under **Card settings**). Colours can be themed with `--va-night-background`,
 `--va-night-surface-color`, `--va-night-text-color` and `--va-night-secondary-text-color`.
 
 ### Alternate configurations (experimental)
@@ -109,7 +119,7 @@ the `devices` that show it:
 
 ```yaml
 type: custom:view-assist-card
-layout: stack
+layout: { type: grid, columns: 1 }
 widgets:
   - type: clock
 alternates:
@@ -131,15 +141,15 @@ name (its `config.core.name`), and `default` everywhere else, including browsers
 Assist devices. An alternate inherits nothing from `default`. Names must be unique, and `default`
 is taken by the main configuration.
 
-In the editor, each configuration is a tab above the Card, Header and Layout tabs, and the preview
-shows the one being edited. **+** adds an alternate as a copy of the default, the delete icon on an
-alternate's tab removes it, and an alternate's Card tab has its name. Its **Devices** tab lists the
+In the editor, each configuration is a tab above its options, and the preview shows the one being
+edited. **+** adds an alternate as a copy of the default, the delete icon on an
+alternate's tab removes it (after asking), and an alternate's page starts with its name and a **Devices** row, which lists the
 View Assist devices set up in Home Assistant to tick; a device another alternate already uses is
 marked, since the first one wins.
 
 ### Header
 
-The header is a list of elements, added in the editor's Header tab like widgets. Each has a
+The header is a list of elements, added on the editor's **Header** page (under **Card settings**) like widgets. Each has a
 `position` (`left`, `center` or `right`; elements in the same zone keep their list order) and a
 `tap_action`, plus its own options. The same element can be added more than once (e.g. two status
 icons).
@@ -194,8 +204,10 @@ widgets:
       entities: [light.kitchen, light.lounge]
 ```
 
-In the editor, choose **Home Assistant card** from **Add widget or card** to get Home Assistant's
-own card picker and card editor (visual or code).
+In the editor, choose **Home Assistant card** from **Add widget or card**: an **Add card** window
+opens with Home Assistant's own card picker. Pick a card and its editor (visual or code) opens.
+**Change card type** in that editor uses the same window, keeping the card's transparency, scale and
+border.
 
 If a custom card (`custom:...`) isn't installed, a large error bar at the bottom of its area says
 so, instead of Home Assistant's configuration error. It shows the card as soon as it is installed.
@@ -234,11 +246,14 @@ status, as for header status icons:
 
 ### Layouts
 
-| Type    | Slots  | Description                                                                                                                               |
-| ------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `stack` | `main` | Widgets in a single column/row                                                                                                            |
-| `grid`  | `main` | A 1×1 to 4×3 grid of boxes (equal, or sized per column and row); each widget or card picks its box and how many columns and rows it fills |
-| `view`  | `main` | An existing dashboard view shown inside the card (widgets sit above)                                                                      |
+| Type   | Slots  | Description                                                                                                                               |
+| ------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `grid` | `main` | A 1×1 to 4×3 grid of boxes (equal, or sized per column and row); each widget or card picks its box and how many columns and rows it fills |
+| `view` | `main` | An existing dashboard view shown inside the card (widgets sit above)                                                                      |
+
+The grid is the default layout. The stack layout has been removed: a card that used it, or had no
+layout, is shown as a grid with a box per widget (one column for a vertical stack, one row for a
+horizontal one, keeping its gap), and the editor saves it that way on the next change.
 
 Grid layout options:
 
@@ -260,10 +275,12 @@ widgets:
     card: { type: tile, entity: light.kitchen }
 ```
 
-The grid fills the card, with equal boxes. In the editor, each widget and card has two tabs: **Options** and **Position in
-grid**, which sets the box it starts in (top-left), and how many columns and rows it fills, limited to
-what fits from that box, plus its **vertical alignment**: fill the box (default), or sit at the
-top, middle or bottom of it at its own height. Items left on **Automatic** fill the free boxes in
+The grid fills the card, with equal boxes unless sized (below). In the editor, each widget's and
+card's **Layout and Positioning** panel shows the grid with the other items in it: drag the item to
+another box, drag its edges to fill more or fewer columns and rows, or click a box to move it there
+(an item on **Automatic** is shown in the next free box until you move it; **Place automatically**
+puts it back). Below the grid is its **vertical alignment**: fill the box (default), or
+sit at the top, middle or bottom of it at its own height. Items left on **Automatic** fill the free boxes in
 order. Embedded cards
 stretch to fill their boxes. If the grid is made smaller later, items are kept inside it.
 

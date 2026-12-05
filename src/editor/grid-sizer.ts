@@ -11,13 +11,14 @@ import {
   type GridPlacement,
 } from '../layouts/grid';
 import type { LayoutConfig } from '../layouts/types';
-import { localize, scopedLocalize } from '../localize/localize';
+import { localize } from '../localize/localize';
 import type { HomeAssistant } from '../types/ha';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
-import { getWidget, type WidgetConfig } from '../widgets';
-import { isCardItem } from '../widgets/card';
+import type { WidgetConfig } from '../widgets';
+import { groupStyles } from './groups';
 import { editorStyles } from './styles';
+import { widgetLabel } from './widget-label';
 
 declare global {
   interface HASSDomEvents {
@@ -79,41 +80,43 @@ export class GridSizer extends LitElement {
     const customised =
       this.config.column_widths !== undefined || this.config.row_heights !== undefined;
     return html`
-      <div class="section-title">
-        <span>${t('title')}</span>
-        ${
-          customised
-            ? html`<button class="reset" @click=${this._reset}>${t('reset')}</button>`
-            : nothing
-        }
-      </div>
-      <p class="secondary help">${t('help', { min: MIN_TRACK_PERCENT })}</p>
-      <div
-        class="sizer"
-        style=${styleMap({ '--columns': template(columns), '--rows': template(rows) })}
-      >
-        <div class="column-labels" aria-hidden="true">
-          ${columns.map((size) => html`<span>${Math.round(size)}%</span>`)}
+      <div class="group">
+        <div class="title-row">
+          <span class="group-title">${t('title')}</span>
+          ${
+            customised
+              ? html`<button class="reset" @click=${this._reset}>${t('reset')}</button>`
+              : nothing
+          }
         </div>
-        <div class="row-labels" aria-hidden="true">
-          ${rows.map((size) => html`<span>${Math.round(size)}%</span>`)}
-        </div>
-        <div class="frame">
-          <div class="cells">
-            ${rows.map((_r, r) =>
-              columns.map(
-                (_c, c) =>
-                  html`<div
-                    class="cell"
-                    style=${styleMap({ gridRow: String(r + 1), gridColumn: String(c + 1) })}
-                  >
-                    ${t('box', { row: r + 1, column: c + 1 })}
-                  </div>`,
-              ),
-            )}
-            ${this._renderItems()}
+        <div class="group-help">${t('help', { min: MIN_TRACK_PERCENT })}</div>
+        <div
+          class="sizer"
+          style=${styleMap({ '--columns': template(columns), '--rows': template(rows) })}
+        >
+          <div class="column-labels" aria-hidden="true">
+            ${columns.map((size) => html`<span>${Math.round(size)}%</span>`)}
           </div>
-          ${this._renderDividers('columns', columns, t)} ${this._renderDividers('rows', rows, t)}
+          <div class="row-labels" aria-hidden="true">
+            ${rows.map((size) => html`<span>${Math.round(size)}%</span>`)}
+          </div>
+          <div class="frame">
+            <div class="cells">
+              ${rows.map((_r, r) =>
+                columns.map(
+                  (_c, c) =>
+                    html`<div
+                      class="cell"
+                      style=${styleMap({ gridRow: String(r + 1), gridColumn: String(c + 1) })}
+                    >
+                      ${t('box', { row: r + 1, column: c + 1 })}
+                    </div>`,
+                ),
+              )}
+              ${this._renderItems()}
+            </div>
+            ${this._renderDividers('columns', columns, t)} ${this._renderDividers('rows', rows, t)}
+          </div>
         </div>
       </div>
     `;
@@ -123,7 +126,7 @@ export class GridSizer extends LitElement {
   private _renderItems() {
     const placements = this.widgets.map((w) => w.placement as GridPlacement | undefined);
     return gridAreas(placements, this.config ?? { type: 'grid' }).map((area) => {
-      const label = this._label(this.widgets[area.index]);
+      const label = widgetLabel(this.hass, this.widgets[area.index]);
       return html`<div
         class="item"
         title=${label}
@@ -135,16 +138,6 @@ export class GridSizer extends LitElement {
         <span>${label}</span>
       </div>`;
     });
-  }
-
-  /** A widget's name; an embedded card's type (as in the widget list). */
-  private _label(widget: WidgetConfig): string {
-    const definition = getWidget(widget.type);
-    if (!definition) return widget.type;
-    const t = scopedLocalize(this.hass, `widgets.${widget.type}`);
-    return isCardItem(widget)
-      ? (definition.describe?.(t, { ...definition.defaults, ...widget }) ?? t('name'))
-      : t('name');
   }
 
   private _renderDividers(
@@ -245,15 +238,18 @@ export class GridSizer extends LitElement {
 
   static override styles = [
     editorStyles,
+    groupStyles,
     css`
       :host {
         display: block;
-        margin-top: 16px;
       }
-      .section-title {
+      /* A group like the editor's others, the reset link beside its title. */
+      .title-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
+        min-height: 28px;
       }
       .reset {
         border: none;
@@ -267,9 +263,6 @@ export class GridSizer extends LitElement {
       }
       .reset:focus-visible {
         outline: 2px solid var(--primary-color);
-      }
-      .help {
-        margin: 0 0 12px;
       }
       .sizer {
         display: grid;

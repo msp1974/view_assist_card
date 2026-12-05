@@ -5,6 +5,7 @@ import { timersWidget } from '../src/widgets/timers';
 import { listedTimers, timerName } from '../src/viewassist/timers';
 import { POLL_INTERVAL_MS } from '../src/viewassist/store';
 import type { VATimer } from '../src/viewassist/types';
+import { flattenFormSections } from '../src/utils/form-sections';
 import { mockHass } from './helpers';
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
@@ -403,10 +404,13 @@ describe('timers widget', () => {
   it('offers each layout its own options in the editor', () => {
     const names = (config: Record<string, unknown>) =>
       JSON.stringify(
-        timersWidget.schema(
-          (k) => k,
-          { type: 'timers', ...config },
-          (k) => k,
+        // The fields themselves (a section's own name isn't a field).
+        flattenFormSections(
+          timersWidget.schema(
+            (k) => k,
+            { type: 'timers', ...config },
+            (k) => k,
+          ),
         ),
       );
     const full = names({ layout: 'full' });

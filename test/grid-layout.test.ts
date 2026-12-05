@@ -1,7 +1,15 @@
+import { mdiNumeric1BoxOutline, mdiNumeric2BoxOutline } from '@mdi/js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../src/view-assist-card';
 import type { ViewAssistCardEditor } from '../src/editor/view-assist-card-editor';
 import { resizePair, type GridSizer } from '../src/editor/grid-sizer';
+import {
+  areaPlacement,
+  moveArea,
+  resizeArea,
+  trackAt,
+  type PlacementGrid,
+} from '../src/editor/placement-grid';
 import {
   equalSizes,
   gridAreas,
@@ -17,6 +25,8 @@ import type { ViewAssistCardConfig } from '../src/types/config';
 import { mockHass } from './helpers';
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
+
+const shadow = (el: Element, selector: string) => el.shadowRoot!.querySelector(selector)!;
 
 const grid = (columns: number, rows: number): GridLayoutConfig => ({ type: 'grid', columns, rows });
 const placement = gridLayout.placement!;
@@ -165,10 +175,26 @@ describe('grid layout', () => {
     expect(() =>
       card.setConfig({
         type: 'custom:view-assist-card',
-        layout: { type: 'stack' },
+        layout: { type: 'view' },
         widgets: [{ type: 'clock', placement: { row: -1 } }],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('grid options', () => {
+  it('sets the columns and rows with sliders, side by side on one row', () => {
+    const [row] = gridLayout.schema((k) => k, grid(2, 2)) as unknown as {
+      type: string;
+      column_min_width: string;
+      schema: { name: string; selector: { number: { mode: string; max: number } } }[];
+    }[];
+    expect(row.type).toBe('grid');
+    expect(row.column_min_width).toBe('100px');
+    expect(row.schema.map((f) => [f.name, f.selector.number.mode, f.selector.number.max])).toEqual([
+      ['columns', 'slider', 4],
+      ['rows', 'slider', 3],
+    ]);
   });
 });
 
@@ -359,16 +385,25 @@ describe('grid sizer', () => {
     expect(equal.sizer.shadowRoot!.querySelector('.reset')).toBeNull();
   });
 
-  it('is shown under the grid options and saves through the card editor', async () => {
+  it("is shown on the grid's page and saves through the card editor", async () => {
     const editor = document.createElement('view-assist-card-editor') as ViewAssistCardEditor;
     editor.hass = mockHass();
     editor.setConfig({ type: 'custom:view-assist-card', layout: { type: 'grid', columns: 3 } });
+    const openLayoutPage = async () => {
+      const picker = editor.shadowRoot!.querySelector('va-card-layout-picker') as Updatable;
+      await picker.updateComplete;
+      (picker.shadowRoot!.querySelector('.tile.active .body') as HTMLElement).click();
+      await editor.updateComplete;
+    };
     const changed = vi.fn();
     editor.addEventListener('config-changed', (ev) =>
       changed((ev as CustomEvent<{ config: ViewAssistCardConfig }>).detail.config),
     );
     document.body.appendChild(editor);
     await editor.updateComplete;
+    // On the layout's page, under its options.
+    expect(editor.shadowRoot!.querySelector('va-card-grid-sizer')).toBeNull();
+    await openLayoutPage();
     const sizer = editor.shadowRoot!.querySelector('va-card-grid-sizer') as GridSizer;
     expect(sizer.config).toEqual({ type: 'grid', columns: 3, rows: 2, gap: 8 });
     expect(sizer.widgets).toEqual([]);
@@ -428,40 +463,56 @@ describe('grid placement editor', () => {
     return { editor, widgetEditor, changed };
   }
 
-  const tabs = (widgetEditor: HTMLElement) =>
-    widgetEditor.shadowRoot!.querySelector('va-card-editor-tabs') as Updatable | null;
-
-  async function selectTab(widgetEditor: Updatable, id: string) {
-    const bar = tabs(widgetEditor)!;
-    await bar.updateComplete;
-    (bar.shadowRoot!.querySelector(`#tab-${id}`) as HTMLElement).click();
-    await widgetEditor.updateComplete;
-  }
-
-  it('shows options and position as two tabs, opening on options', async () => {
-    const { widgetEditor } = await openWidget({ type: 'grid' });
-    const bar = tabs(widgetEditor)!;
-    expect((bar as unknown as { tabs: { id: string; label: string }[] }).tabs).toEqual([
-      expect.objectContaining({ id: 'options', label: 'Options' }),
-      expect.objectContaining({ id: 'position', label: 'Position in grid' }),
+  const panels = (widgetEditor: HTMLElement) =>
+    [...widgetEditor.shadowRoot!.querySelectorAll('.group')].map((group) => [
+      group.getAttribute('data-section') ?? group.id,
+      group.querySelector('.group-title')!.textContent!.trim(),
     ]);
-    const forms = () => [...widgetEditor.shadowRoot!.querySelectorAll('ha-form')];
-    expect(forms()).toHaveLength(1);
-    expect(forms()[0].hasAttribute('hidden')).toBe(false);
 
-    await selectTab(widgetEditor, 'position');
-    expect(forms()).toHaveLength(2);
-    expect(forms().map((f) => f.hasAttribute('hidden'))).toEqual([false, true]);
+  it('starts with Layout and Positioning: position, columns and rows to fill, and alignment', async () => {
+    const { widgetEditor } = await openWidget({ type: 'grid' });
+    expect(widgetEditor.shadowRoot!.querySelector('va-card-editor-tabs')).toBeNull();
+    expect(panels(widgetEditor)).toEqual([
+      ['group-layout', 'Layout and Positioning'],
+      ['style', 'Style'],
+      ['settings', 'Settings'],
+    ]);
+    // The clock has no layout options of its own: just its place in the grid.
+    expect(widgetEditor.shadowRoot!.querySelector('#group-layout .layout-options')).toBeNull();
+    // An interactive grid instead of a box dropdown and span sliders.
+    const grid = shadow(widgetEditor, '#group-layout va-card-placement-grid') as Updatable & {
+      layout: GridLayoutConfig;
+      widgets: unknown[];
+      index: number;
+    };
+    expect(grid.layout).toMatchObject({ type: 'grid', columns: 2, rows: 2 });
+    expect(grid.widgets).toEqual([{ type: 'clock' }]);
+    expect(grid.index).toBe(0);
+    expect(widgetEditor.shadowRoot!.querySelector('#group-layout ha-form')).toBeNull();
+    // Alignment as icon tiles under it.
+    const align = shadow(widgetEditor, 'va-card-icon-radio[data-name=align]') as Updatable & {
+      label: string;
+      value: string;
+      options: { value: string; label: string; icon: string }[];
+    };
+    expect(align.label).toBe('Vertical alignment');
+    expect(align.value).toBe('stretch');
+    expect(align.options.map((o) => [o.value, o.label, !!o.icon])).toEqual([
+      ['stretch', 'Fill the box', true],
+      ['start', 'Top', true],
+      ['center', 'Middle', true],
+      ['end', 'Bottom', true],
+    ]);
+    expect(
+      widgetEditor.shadowRoot!.querySelector('[data-section=style] .group-help')!.textContent,
+    ).toBe('Leave sizes empty to fit the space the clock is given.');
   });
 
-  it('sets a widget box and size on the position tab', async () => {
+  it('saves the placement the grid reports', async () => {
     const { widgetEditor, changed } = await openWidget({ type: 'grid', columns: 3, rows: 2 });
-    await selectTab(widgetEditor, 'position');
-    const placementForm = widgetEditor.shadowRoot!.querySelector('ha-form:not([hidden])')!;
-    placementForm.dispatchEvent(
-      new CustomEvent('value-changed', {
-        detail: { value: { box: '2:1', column_span: 2, row_span: 1 } },
-        bubbles: true,
+    shadow(widgetEditor, '#group-layout va-card-placement-grid').dispatchEvent(
+      new CustomEvent('placement-changed', {
+        detail: { placement: { row: 2, column: 1, column_span: 2 } },
       }),
     );
     expect(changed).toHaveBeenLastCalledWith(
@@ -469,12 +520,228 @@ describe('grid placement editor', () => {
         widgets: [{ type: 'clock', placement: { row: 2, column: 1, column_span: 2 } }],
       }),
     );
+    shadow(widgetEditor, '#group-layout va-card-placement-grid').dispatchEvent(
+      new CustomEvent('placement-changed', { detail: { placement: undefined } }),
+    );
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'clock' }]);
   });
 
-  it('has no tabs for layouts that arrange items themselves', async () => {
-    const { widgetEditor } = await openWidget({ type: 'stack' });
-    expect(tabs(widgetEditor)).toBeNull();
-    expect(widgetEditor.shadowRoot!.querySelectorAll('ha-form')).toHaveLength(1);
-    expect(widgetEditor.shadowRoot!.textContent).not.toContain('Position in grid');
+  it('sets the vertical alignment from the icon tiles, keeping the position', async () => {
+    const { editor, widgetEditor, changed } = await openWidget({ type: 'grid' });
+    shadow(widgetEditor, 'va-card-icon-radio[data-name=align]').dispatchEvent(
+      new CustomEvent('icon-radio-changed', { detail: { value: 'center' } }),
+    );
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'clock', placement: { align: 'center' } },
+    ]);
+    await editor.updateComplete;
+  });
+
+  it("shows a widget's full/panel choice as Mode, numbered tiles at the top of Style", async () => {
+    const editor = document.createElement('view-assist-card-editor') as ViewAssistCardEditor;
+    editor.hass = mockHass();
+    const changed = vi.fn();
+    editor.addEventListener('config-changed', (ev) =>
+      changed((ev as CustomEvent<{ config: ViewAssistCardConfig }>).detail.config),
+    );
+    editor.setConfig({
+      type: 'custom:view-assist-card',
+      layout: { type: 'grid' },
+      widgets: [{ type: 'todo' }],
+    });
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+    editor
+      .shadowRoot!.querySelector('va-card-widget-list')!
+      .dispatchEvent(new CustomEvent('edit-widget', { detail: { index: 0 } }));
+    await editor.updateComplete;
+    const widgetEditor = editor.shadowRoot!.querySelector('va-card-widget-editor') as Updatable;
+    await widgetEditor.updateComplete;
+    // Nothing of the widget's own in Layout and Positioning: just where it sits.
+    expect(widgetEditor.shadowRoot!.querySelector('#group-layout [data-name=layout]')).toBeNull();
+    expect(
+      widgetEditor.shadowRoot!.querySelector('#group-layout va-card-icon-radio[data-name=align]'),
+    ).not.toBeNull();
+    const mode = shadow(
+      widgetEditor,
+      '[data-section=style] > .fields:first-of-type',
+    ) as Updatable & {
+      label: string;
+      value: string;
+      options: { value: string; label: string; icon: string }[];
+    };
+    expect(mode.getAttribute('data-name')).toBe('layout');
+    expect(mode.label).toBe('Mode');
+    expect(mode.value).toBe('full');
+    expect(mode.options.map((o) => [o.value, o.label, o.icon])).toEqual([
+      ['full', 'Full page', mdiNumeric1BoxOutline],
+      ['panel', 'Panel', mdiNumeric2BoxOutline],
+    ]);
+    mode.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'panel' } }));
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'todo', layout: 'panel' }]);
+    // The to-do style is the Theme: Home Assistant or Notepaper.
+    const theme = shadow(widgetEditor, '[data-section=style] ha-form') as unknown as {
+      schema: { name: string; selector: { select: { options: { label: string }[] } } }[];
+      computeLabel: (field: { name: string }) => string;
+    };
+    expect(theme.schema[0].name).toBe('style');
+    expect(theme.computeLabel(theme.schema[0])).toBe('Theme');
+    expect(theme.schema[0].selector.select.options.map((o) => o.label)).toEqual([
+      'Home Assistant',
+      'Notepaper',
+    ]);
+  });
+
+  it('has no position fields for layouts that arrange items themselves', async () => {
+    const { widgetEditor } = await openWidget({ type: 'view' });
+    // The clock has no layout options either, so no Layout panel at all.
+    expect(widgetEditor.shadowRoot!.querySelector('#group-layout')).toBeNull();
+    expect(widgetEditor.shadowRoot!.querySelector('va-card-placement-grid')).toBeNull();
+  });
+});
+
+describe('placement grid', () => {
+  it('moves, resizes and finds boxes within the grid', () => {
+    expect(trackAt(0.1, [50, 50])).toBe(1);
+    expect(trackAt(0.6, [50, 50])).toBe(2);
+    expect(trackAt(0.6, [70, 30])).toBe(1);
+    const area = { row: 1, column: 1, rowSpan: 1, columnSpan: 2 };
+    // Moving keeps it whole inside the grid.
+    expect(moveArea(area, 2, 3, 2, 3)).toEqual({ row: 2, column: 2, rowSpan: 1, columnSpan: 2 });
+    // Each edge: never less than one box, never outside.
+    expect(resizeArea(area, 's', 2, 1, 2, 3)).toMatchObject({ row: 1, rowSpan: 2 });
+    expect(resizeArea(area, 'e', 1, 9, 2, 3)).toMatchObject({ column: 1, columnSpan: 3 });
+    expect(resizeArea(area, 'e', 1, 1, 2, 3)).toMatchObject({ columnSpan: 1 });
+    const lower = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 };
+    expect(resizeArea(lower, 'n', 1, 2, 2, 3)).toEqual({
+      row: 1,
+      column: 2,
+      rowSpan: 2,
+      columnSpan: 1,
+    });
+    expect(resizeArea(lower, 'w', 2, 1, 2, 3)).toEqual({
+      row: 2,
+      column: 1,
+      rowSpan: 1,
+      columnSpan: 2,
+    });
+    expect(resizeArea(lower, 'w', 2, 3, 2, 3)).toEqual(lower);
+    // Spans of 1 are left out; the alignment is kept.
+    expect(
+      areaPlacement({ row: 2, column: 1, rowSpan: 1, columnSpan: 2 }, { align: 'end' }),
+    ).toEqual({
+      align: 'end',
+      row: 2,
+      column: 1,
+      column_span: 2,
+    });
+  });
+
+  async function createGrid(widgets: Record<string, unknown>[], index = 0, layout = grid(3, 2)) {
+    const element = document.createElement('va-card-placement-grid') as PlacementGrid;
+    element.hass = mockHass();
+    element.layout = layout;
+    element.widgets = widgets as never;
+    element.index = index;
+    const changed = vi.fn();
+    element.addEventListener('placement-changed', (ev) =>
+      changed((ev as CustomEvent<{ placement: unknown }>).detail.placement),
+    );
+    document.body.appendChild(element);
+    await element.updateComplete;
+    // A 300 x 200 frame: 100 px columns, 100 px rows.
+    (shadow(element, '.frame') as HTMLElement).getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+    return { element, changed };
+  }
+
+  const pointer = (target: Element, type: string, x: number, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true }),
+    );
+
+  it('shows an automatic item in the next free box, the others muted, nothing saved', async () => {
+    const { element, changed } = await createGrid(
+      [{ type: 'clock', placement: { row: 1, column: 1, column_span: 2 } }, { type: 'weather' }],
+      1,
+    );
+    const current = shadow(element, '.current') as HTMLElement;
+    expect([current.style.gridRow, current.style.gridColumn]).toEqual(['1 / span 1', '3 / span 1']);
+    expect(current.textContent).toContain('Weather');
+    expect(
+      [...element.shadowRoot!.querySelectorAll<HTMLElement>('.other')].map((o) => [
+        o.textContent!.trim(),
+        o.style.gridColumn,
+      ]),
+    ).toEqual([['Clock', '1 / span 2']]);
+    expect(shadow(element, '.status').textContent).toContain('Automatic (next free box)');
+    expect(element.shadowRoot!.querySelector('.automatic')).toBeNull();
+    expect(element.shadowRoot!.querySelectorAll('.cell')).toHaveLength(6);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('moves the item by dragging it, saving when released', async () => {
+    const { element, changed } = await createGrid([{ type: 'clock' }]);
+    const current = shadow(element, '.current') as HTMLElement;
+    pointer(current, 'pointerdown', 50, 50);
+    pointer(current, 'pointermove', 250, 150);
+    await element.updateComplete;
+    expect((shadow(element, '.current') as HTMLElement).style.gridColumn).toBe('3 / span 1');
+    expect(changed).not.toHaveBeenCalled();
+    pointer(current, 'pointerup', 250, 150);
+    expect(changed).toHaveBeenLastCalledWith({ row: 2, column: 3 });
+  });
+
+  it('fills more columns and rows by dragging an edge', async () => {
+    const { element, changed } = await createGrid([
+      { type: 'clock', placement: { row: 1, column: 1 } },
+    ]);
+    const east = shadow(element, '.handle.e');
+    pointer(east, 'pointerdown', 95, 50);
+    pointer(east, 'pointermove', 280, 50);
+    pointer(east, 'pointerup', 280, 50);
+    expect(changed).toHaveBeenLastCalledWith({ row: 1, column: 1, column_span: 3 });
+    const south = shadow(element, '.handle.s');
+    pointer(south, 'pointerdown', 50, 95);
+    pointer(south, 'pointermove', 50, 190);
+    pointer(south, 'pointerup', 50, 190);
+    expect(changed).toHaveBeenLastCalledWith({ row: 1, column: 1, row_span: 2 });
+  });
+
+  it('moves to a clicked box, keeping its size where it fits', async () => {
+    const { element, changed } = await createGrid([
+      { type: 'clock', placement: { row: 1, column: 1, column_span: 2, align: 'end' } },
+    ]);
+    (shadow(element, '.cell[data-row="2"][data-column="3"]') as HTMLElement).click();
+    expect(changed).toHaveBeenLastCalledWith({ row: 2, column: 2, column_span: 2, align: 'end' });
+  });
+
+  it('moves with the arrow keys and resizes with Shift', async () => {
+    const { element, changed } = await createGrid([
+      { type: 'clock', placement: { row: 1, column: 1 } },
+    ]);
+    const key = (key: string, shiftKey = false) =>
+      shadow(element, '.current').dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey }));
+    key('ArrowRight');
+    expect(changed).toHaveBeenLastCalledWith({ row: 1, column: 2 });
+    key('ArrowDown', true);
+    expect(changed).toHaveBeenLastCalledWith({ row: 1, column: 1, row_span: 2 });
+    changed.mockClear();
+    key('ArrowLeft'); // already at the left edge
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('goes back to automatic, keeping the alignment', async () => {
+    const { element, changed } = await createGrid([
+      { type: 'clock', placement: { row: 2, column: 2, align: 'center' } },
+    ]);
+    (shadow(element, '.automatic') as HTMLElement).click();
+    expect(changed).toHaveBeenLastCalledWith({ align: 'center' });
+  });
+
+  it('says when an automatic item has no free box', async () => {
+    const { element } = await createGrid([{ type: 'clock' }, { type: 'weather' }], 1, grid(1, 1));
+    expect(element.shadowRoot!.querySelector('.current')).toBeNull();
+    expect(shadow(element, '.status').textContent).toContain('No free box');
   });
 });

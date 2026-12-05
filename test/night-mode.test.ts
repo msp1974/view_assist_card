@@ -136,9 +136,7 @@ describe('night mode editor', () => {
     );
     document.body.appendChild(editor);
     await editor.updateComplete;
-    const tabs = editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)') as Updatable;
-    await tabs.updateComplete;
-    (tabs.shadowRoot!.querySelector('#tab-card') as HTMLElement).click();
+    (editor.shadowRoot!.querySelector('#row-night_mode') as HTMLElement).click();
     await editor.updateComplete;
     const night = editor.shadowRoot!.querySelector('va-card-night-mode-editor') as Updatable;
     await night.updateComplete;

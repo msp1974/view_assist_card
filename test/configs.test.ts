@@ -26,7 +26,7 @@ type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
 const CONFIG: ViewAssistCardConfig = {
   type: 'custom:view-assist-card',
   header: { elements: [{ type: 'clock' }] },
-  layout: 'stack',
+  layout: 'grid',
   widgets: [{ type: 'clock' }],
   alternates: [
     { name: 'music', devices: ['Kitchen'], layout: 'grid', widgets: [{ type: 'timers' }] },
@@ -62,7 +62,7 @@ describe('configuration helpers', () => {
   it('reads and replaces one configuration', () => {
     expect(getDisplayConfig(CONFIG, 'default')).toEqual({
       header: CONFIG.header,
-      layout: 'stack',
+      layout: 'grid',
       widgets: [{ type: 'clock' }],
     });
     expect(getDisplayConfig(CONFIG, 'music')).toEqual({
@@ -73,12 +73,12 @@ describe('configuration helpers', () => {
     expect(top).not.toHaveProperty('header');
     expect(top.widgets).toEqual([]);
     expect(top.alternates).toBe(CONFIG.alternates);
-    const named = setDisplayConfig(CONFIG, 'night', { layout: 'stack' });
+    const named = setDisplayConfig(CONFIG, 'night', { layout: 'grid' });
     // Display keys are replaced; the name and devices stay.
     expect(named.alternates![1]).toEqual({
       name: 'night',
       devices: ['Bedroom', 'Kitchen'],
-      layout: 'stack',
+      layout: 'grid',
     });
     expect(named.alternates![0]).toBe(CONFIG.alternates![0]);
     expect(named.widgets).toBe(CONFIG.widgets);
@@ -89,7 +89,7 @@ describe('configuration helpers', () => {
     expect(() => validateConfigs(CONFIG.alternates)).not.toThrow();
     expect(() => validateConfigs({})).toThrow(/list/);
     expect(() => validateConfigs(['x'])).toThrow(/entry 1 must be an object/);
-    expect(() => validateConfigs([{ layout: 'stack' }])).toThrow(/must have a name/);
+    expect(() => validateConfigs([{ layout: 'grid' }])).toThrow(/must have a name/);
     expect(() => validateConfigs([{ name: 'default' }])).toThrow(/top-level/);
     expect(() => validateConfigs([{ name: 'a' }, { name: 'a' }])).toThrow(/used twice/);
     expect(() => validateConfigs([{ name: 'a', devices: 'Kitchen' }])).toThrow(/devices/);
@@ -103,8 +103,8 @@ describe('configuration helpers', () => {
     const ordered = orderConfig({
       widgets: [],
       grid_options: { columns: 12 },
-      alternates: [{ widgets: [], layout: 'stack', devices: ['Kitchen'], name: 'a' }],
-      layout: 'stack',
+      alternates: [{ widgets: [], layout: 'grid', devices: ['Kitchen'], name: 'a' }],
+      layout: 'grid',
       night_mode: { brightness: 5 },
       background: 'none',
       header: { elements: [] },
@@ -124,8 +124,8 @@ describe('configuration helpers', () => {
   });
 
   it('finds a free name for a new configuration', () => {
-    expect(newConfigName(['default'])).toBe('alternate_1');
-    expect(newConfigName(['default', 'alternate_1', 'alternate_3'])).toBe('alternate_2');
+    expect(newConfigName(['default'])).toBe('Alt1');
+    expect(newConfigName(['default', 'Alt1', 'Alt3'])).toBe('Alt2');
   });
 
   it('migrates named configurations too', () => {
@@ -164,7 +164,7 @@ describe('card configurations', () => {
 
   it('draws the default on a device no alternate lists, or off-device', async () => {
     expect(shown(await createCard(device('Lounge')))).toEqual({
-      layout: 'va-card-layout-stack',
+      layout: 'va-card-layout-grid',
       widgets: ['va-card-widget-clock'],
       header: true,
     });
@@ -177,7 +177,7 @@ describe('card configurations', () => {
   it('draws the alternate listing the device, with only its own options', async () => {
     // Nothing is inherited from the default: no header of its own means none.
     expect(shown(await createCard(device('Bedroom')))).toEqual({
-      layout: 'va-card-layout-stack',
+      layout: 'va-card-layout-grid',
       widgets: ['va-card-widget-todo'],
       header: false,
     });
@@ -247,16 +247,24 @@ describe('editor configurations', () => {
     };
 
   async function openConfig(editor: ViewAssistCardEditor, name: string) {
+    await backToMain(editor);
     const tabs = configTabs(editor);
     await tabs.updateComplete;
     (tabs.shadowRoot!.querySelector(`#tab-config-${name}`) as HTMLElement).click();
     await editor.updateComplete;
   }
 
-  async function openSection(editor: ViewAssistCardEditor, id: string) {
-    const tabs = editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)') as Updatable;
-    await tabs.updateComplete;
-    (tabs.shadowRoot!.querySelector(`#tab-${id}`) as HTMLElement).click();
+  /** Open a page from its row on the main page (going back to the main page first). */
+  async function openPage(editor: ViewAssistCardEditor, id: string) {
+    await backToMain(editor);
+    (editor.shadowRoot!.querySelector(`#row-${id}`) as HTMLElement).click();
+    await editor.updateComplete;
+  }
+
+  async function backToMain(editor: ViewAssistCardEditor) {
+    const back = editor.shadowRoot!.querySelector('.page-header .back') as HTMLElement | null;
+    if (!back) return;
+    back.click();
     await editor.updateComplete;
   }
 
@@ -288,10 +296,10 @@ describe('editor configurations', () => {
   it('saves the keys in order', async () => {
     const { editor, last } = await createEditor({
       widgets: [{ type: 'clock' }],
-      layout: 'stack',
+      layout: 'grid',
       type: 'custom:view-assist-card',
     });
-    await openSection(editor, 'header');
+    await openPage(editor, 'header');
     editor.shadowRoot!.querySelector('va-card-header-editor')!.dispatchEvent(
       new CustomEvent('header-changed', {
         detail: { header: { elements: [{ type: 'clock' }] } },
@@ -301,18 +309,17 @@ describe('editor configurations', () => {
   });
 
   it('adds a configuration as a copy of the default', async () => {
-    const { editor, last } = await createEditor({ type: 'x', layout: 'stack' });
+    const { editor, last } = await createEditor({ type: 'x', layout: 'grid' });
     (editor.shadowRoot!.querySelector('.add-config') as HTMLElement).click();
     await editor.updateComplete;
-    expect(last().alternates).toEqual([{ name: 'alternate_1', layout: 'stack' }]);
-    expect(configTabs(editor).selected).toBe('config-alternate_1');
-    expect(getPreviewConfigName()).toBe('alternate_1');
+    expect(last().alternates).toEqual([{ name: 'Alt1', layout: 'grid' }]);
+    expect(configTabs(editor).selected).toBe('config-Alt1');
+    expect(getPreviewConfigName()).toBe('Alt1');
   });
 
   it('renames a configuration, refusing empty or taken names', async () => {
     const { editor, changed, last } = await createEditor(CONFIG);
     await openConfig(editor, 'music');
-    await openSection(editor, 'card');
     const form = () =>
       editor.shadowRoot!.querySelector('.config-name') as HTMLElement & {
         data: { name: string };
@@ -338,8 +345,37 @@ describe('editor configurations', () => {
 
   it('has no name field for the default', async () => {
     const { editor } = await createEditor(CONFIG);
-    await openSection(editor, 'card');
     expect(editor.shadowRoot!.querySelector('.config-name')).toBeNull();
+  });
+
+  /** Answer the "Delete alternate configuration?" window. */
+  async function answer(editor: ViewAssistCardEditor, button: 'confirm' | 'cancel') {
+    const dialog = editor.shadowRoot!.querySelector('va-card-confirm-dialog') as Updatable;
+    await dialog.updateComplete;
+    (dialog.shadowRoot!.querySelector(`.${button}`) as HTMLElement).click();
+    await new Promise((resolve) => setTimeout(resolve));
+    await editor.updateComplete;
+  }
+
+  it('asks before deleting an alternate, and keeps it on Cancel', async () => {
+    const { editor, changed } = await createEditor(CONFIG);
+    const tabs = configTabs(editor);
+    await tabs.updateComplete;
+    (tabs.shadowRoot!.querySelector('#action-config-night') as HTMLElement).click();
+    const dialog = editor.shadowRoot!.querySelector('va-card-confirm-dialog') as Updatable;
+    await dialog.updateComplete;
+    const native = dialog.shadowRoot!.querySelector('dialog') as HTMLDialogElement;
+    expect(native.open).toBe(true);
+    expect(dialog.shadowRoot!.querySelector('.title')!.textContent).toBe(
+      'Delete alternate configuration?',
+    );
+    expect(dialog.shadowRoot!.querySelector('.message')!.textContent).toBe(
+      '“night” and all its settings will be deleted.',
+    );
+    await answer(editor, 'cancel');
+    expect(native.open).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+    expect(configTabs(editor).tabs.map((t) => t.label)).toEqual(['Default', 'music', 'night']);
   });
 
   it('deletes an alternate from the delete icon on its tab', async () => {
@@ -356,13 +392,13 @@ describe('editor configurations', () => {
     // Deleting another tab's alternate keeps the open one.
     await openConfig(editor, 'music');
     action('night')!.click();
-    await editor.updateComplete;
+    await answer(editor, 'confirm');
     expect(last().alternates!.map((c) => c.name)).toEqual(['music']);
     expect(configTabs(editor).selected).toBe('config-music');
     // Deleting the open one returns to the default; the last one removes the key.
     await tabs.updateComplete;
     action('music')!.click();
-    await editor.updateComplete;
+    await answer(editor, 'confirm');
     expect(last()).not.toHaveProperty('alternates');
     expect(configTabs(editor).selected).toBe('config-default');
     expect(configTabs(editor).tabs.map((t) => t.label)).toEqual(['Default']);
@@ -376,7 +412,7 @@ describe('editor configurations', () => {
     tabs
       .shadowRoot!.querySelector('#tab-config-night')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
-    await editor.updateComplete;
+    await answer(editor, 'confirm');
     expect(last().alternates!.map((c) => c.name)).toEqual(['music']);
   });
 
@@ -403,17 +439,10 @@ describe('editor configurations', () => {
     /** Open an alternate's Devices tab and wait for the device names to load. */
     async function openDevices(editor: ViewAssistCardEditor, name: string) {
       await openConfig(editor, name);
-      await openSection(editor, 'devices');
+      await openPage(editor, 'devices');
       await new Promise((resolve) => setTimeout(resolve));
       await editor.updateComplete;
     }
-
-    const tabIds = (editor: ViewAssistCardEditor) =>
-      (
-        editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)') as HTMLElement & {
-          tabs: { id: string }[];
-        }
-      ).tabs.map((t) => t.id);
 
     const devicesForm = (editor: ViewAssistCardEditor) =>
       editor.shadowRoot!.querySelector('ha-form.devices') as HTMLElement & {
@@ -448,23 +477,26 @@ describe('editor configurations', () => {
       expect(await loadViewAssistDeviceNames(hass)).toEqual([]);
     });
 
-    it('has a Devices tab on alternates only', async () => {
+    it('has the name and a Devices row on alternates only', async () => {
       vaInstances(['Kitchen']);
-      const { editor } = await createEditor(CONFIG);
-      expect(tabIds(editor)).toEqual(['card', 'header', 'layout']);
-      await openConfig(editor, 'music');
-      expect(tabIds(editor)).toEqual(['card', 'header', 'layout', 'devices']);
-      await openSection(editor, 'devices');
-      // Back to the default: no Devices tab, so the Card tab opens.
-      await openConfig(editor, 'default');
-      expect(tabIds(editor)).toEqual(['card', 'header', 'layout']);
+      const { editor } = await createEditor({
+        ...CONFIG,
+        alternates: [...CONFIG.alternates!, { name: 'empty' }],
+      });
+      const row = () => editor.shadowRoot!.querySelector('#row-devices .nav-description');
+      expect(editor.shadowRoot!.querySelector('#group-alternate')).toBeNull();
+      expect(row()).toBeNull();
+      await openConfig(editor, 'night');
+      expect(editor.shadowRoot!.querySelector('#group-alternate .group-title')!.textContent).toBe(
+        'Alternate configuration',
+      );
+      expect(row()!.textContent).toBe('Bedroom, Kitchen');
+      // An alternate's own panel comes first, above Card settings.
       expect(
-        (
-          editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)') as HTMLElement & {
-            selected: string;
-          }
-        ).selected,
-      ).toBe('card');
+        [...editor.shadowRoot!.querySelectorAll('.group')].map((group) => group.id).slice(0, 2),
+      ).toEqual(['group-alternate', 'group-card']);
+      await openConfig(editor, 'empty');
+      expect(row()!.textContent).toBe('No devices selected: not shown anywhere');
     });
 
     it('picks devices from the View Assist names, marking ones an earlier alternate uses', async () => {
@@ -489,6 +521,8 @@ describe('editor configurations', () => {
       expect(last().alternates![1]).toEqual({
         name: 'night',
         devices: ['Bedroom'],
+        // It had no layout: saved as the grid it has been converted to (migrate.ts).
+        layout: { type: 'grid', columns: 1, rows: 1 },
         widgets: [{ type: 'todo' }],
       });
       expect(last().alternates![0]).toEqual(CONFIG.alternates![0]);

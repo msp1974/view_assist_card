@@ -137,11 +137,11 @@ export function validateConfigs(alternates: unknown): void {
   });
 }
 
-/** A free name for a new alternate: alternate_1, alternate_2, ... */
+/** A free name for a new alternate: Alt1, Alt2, ... */
 export function newConfigName(names: readonly string[]): string {
   let index = 1;
-  while (names.includes(`alternate_${index}`)) index++;
-  return `alternate_${index}`;
+  while (names.includes(`Alt${index}`)) index++;
+  return `Alt${index}`;
 }
 
 /*

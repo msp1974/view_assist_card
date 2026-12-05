@@ -1,7 +1,7 @@
 import type { Translate } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant, LovelaceGridOptions } from '../types/ha';
 
-/** Layout section of the card config: `layout: { type: stack, ...options }`. */
+/** Layout section of the card config: `layout: { type: grid, ...options }`. */
 export interface LayoutConfig {
   type: string;
   [key: string]: unknown;
@@ -26,6 +26,21 @@ export interface LayoutPlacement<C extends LayoutConfig = LayoutConfig> {
   style(placement: Record<string, unknown> | undefined, layout: C): Record<string, string>;
   /** Item editor fields (form data from `toForm`; labels from `layouts.<type>.placement.*`). */
   schema(t: Translate, layout: C, form: Record<string, unknown>): readonly HaFormSchema[];
+  /**
+   * Optional choices shown as icon tiles after the fields (e.g. vertical alignment), each a form
+   * value named `name` (passed to `fromForm` with the rest).
+   */
+  iconChoices?(
+    t: Translate,
+    layout: C,
+  ): readonly { name: string; options: { value: string; label: string; icon: string }[] }[];
+  /**
+   * Optional: tag of an element that places the item interactively, shown instead of the
+   * `schema` fields. It gets `hass`, `layout` (defaults applied), `widgets` (every item) and
+   * `index` (this one), and fires `placement-changed` with the new placement (undefined =
+   * automatic).
+   */
+  editorElement?: string;
   /** Stored placement -> form data. */
   toForm(placement: Record<string, unknown> | undefined, layout: C): Record<string, unknown>;
   /** Form data -> stored placement; undefined removes it (automatic placement). */

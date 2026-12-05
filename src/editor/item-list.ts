@@ -1,4 +1,4 @@
-import { mdiArrowDown, mdiArrowUp, mdiDelete, mdiPencil } from '@mdi/js';
+import { mdiArrowDown, mdiArrowUp, mdiChevronRight, mdiDeleteOutline } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { localize } from '../localize/localize';
@@ -25,7 +25,10 @@ declare global {
   }
 }
 
-/** Reusable editor list rows: icon, name, summary, move up/down, edit, remove. */
+/**
+ * Reusable editor list rows: the row (icon, name, summary, chevron) opens the item; move up/down
+ * and remove sit beside it.
+ */
 export class ItemList extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
@@ -35,7 +38,7 @@ export class ItemList extends LitElement {
 
   protected override render() {
     if (!this.items.length) {
-      return this.emptyText ? html`<p class="secondary">${this.emptyText}</p>` : nothing;
+      return this.emptyText ? html`<p class="secondary empty">${this.emptyText}</p>` : nothing;
     }
     const label = (key: string) => localize(this.hass, `editor.${key}`);
     const last = this.items.length - 1;
@@ -44,21 +47,28 @@ export class ItemList extends LitElement {
         ${this.items.map(
           (item, index) => html`
             <div class="item">
-              ${
-                item.iconPath
-                  ? html`<ha-svg-icon .path=${item.iconPath}></ha-svg-icon>`
-                  : item.icon
-                    ? html`<ha-icon .icon=${item.icon}></ha-icon>`
-                    : nothing
-              }
-              <div class="info">
-                <span>${item.name}</span>
+              <button
+                class="open"
+                aria-label=${`${label('edit')}: ${item.name}`}
+                ?disabled=${item.editable === false}
+                @click=${() => fireEvent(this, 'item-edit', { index })}
+              >
                 ${
-                  item.description
-                    ? html`<span class="secondary">${item.description}</span>`
-                    : nothing
+                  item.iconPath
+                    ? html`<ha-svg-icon class="icon" .path=${item.iconPath}></ha-svg-icon>`
+                    : item.icon
+                      ? html`<ha-icon class="icon" .icon=${item.icon}></ha-icon>`
+                      : nothing
                 }
-              </div>
+                <span class="info">
+                  <span class="name">${item.name}</span>
+                  ${
+                    item.description
+                      ? html`<span class="secondary">${item.description}</span>`
+                      : nothing
+                  }
+                </span>
+              </button>
               <ha-icon-button
                 .label=${label('move_up')}
                 .path=${mdiArrowUp}
@@ -72,16 +82,19 @@ export class ItemList extends LitElement {
                 @click=${() => fireEvent(this, 'item-moved', { from: index, to: index + 1 })}
               ></ha-icon-button>
               <ha-icon-button
-                .label=${label('edit')}
-                .path=${mdiPencil}
-                .disabled=${item.editable === false}
-                @click=${() => fireEvent(this, 'item-edit', { index })}
-              ></ha-icon-button>
-              <ha-icon-button
                 .label=${label('remove')}
-                .path=${mdiDelete}
+                .path=${mdiDeleteOutline}
                 @click=${() => fireEvent(this, 'item-removed', { index })}
               ></ha-icon-button>
+              ${
+                item.editable === false
+                  ? html`<span class="chevron-space"></span>`
+                  : html`<ha-svg-icon
+                      class="chevron"
+                      .path=${mdiChevronRight}
+                      @click=${() => fireEvent(this, 'item-edit', { index })}
+                    ></ha-svg-icon>`
+              }
             </div>
           `,
         )}
@@ -92,22 +105,51 @@ export class ItemList extends LitElement {
   static override styles = [
     editorStyles,
     css`
+      .empty {
+        margin: 8px 0 12px;
+      }
       .items {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        margin-bottom: 12px;
+        margin: 0 -16px 12px;
       }
+      /* Full-width rows with a line between them, as in HA's settings lists. */
       .item {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 4px 0 4px 12px;
-        border: 1px solid var(--divider-color);
-        border-radius: var(--ha-border-radius-md, 8px);
+        gap: 0;
+        padding: 0 8px 0 0;
+        border-bottom: 1px solid var(--divider-color);
       }
-      .item ha-svg-icon,
-      .item ha-icon {
+      .item:first-child {
+        border-top: 1px solid var(--divider-color);
+      }
+      .open {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 10px 8px 10px 16px;
+        border: none;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .open:disabled {
+        cursor: default;
+      }
+      .open:not(:disabled):hover {
+        background: rgba(var(--rgb-primary-text-color, 0, 0, 0), 0.04);
+      }
+      .open:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: -2px;
+      }
+      .icon {
         color: var(--secondary-text-color);
         flex: none;
       }
@@ -122,9 +164,23 @@ export class ItemList extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      .name {
+        color: var(--primary-text-color);
+      }
       ha-icon-button {
-        --mdc-icon-button-size: 40px;
+        --mdc-icon-button-size: 36px;
+        --mdc-icon-size: 20px;
         color: var(--secondary-text-color);
+      }
+      .chevron {
+        flex: none;
+        margin-left: 4px;
+        color: var(--secondary-text-color);
+        cursor: pointer;
+      }
+      .chevron-space {
+        flex: none;
+        width: 28px;
       }
     `,
   ];

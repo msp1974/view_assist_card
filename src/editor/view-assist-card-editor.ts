@@ -1,14 +1,15 @@
 import {
-  mdiCardOutline,
-  mdiTabletCellphone,
   mdiDeleteOutline,
+  mdiImageOutline,
   mdiPageLayoutHeader,
   mdiPlus,
-  mdiViewDashboardVariantOutline,
+  mdiTabletCellphone,
+  mdiWeatherNight,
 } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
-import { property, state } from 'lit/decorators.js';
+import { property, query, state } from 'lit/decorators.js';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
+import { normalizeBackground } from '../background/config';
 import type { BackgroundConfig } from '../background/types';
 import {
   configNameError,
@@ -20,9 +21,10 @@ import {
   setDisplayConfig,
   setPreviewConfigName,
 } from '../configs';
-import type { NightModeConfig } from '../night-mode';
+import { NIGHT_MODE_DEFAULTS, type NightModeConfig } from '../night-mode';
 import type { HeaderConfig, HeaderElementConfig } from '../header/types';
-import { getLayout, layoutList, normalizeLayout, type LayoutConfig } from '../layouts';
+import { getHeaderElement } from '../header/elements';
+import { getLayout, normalizeLayout, type LayoutConfig } from '../layouts';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import { migrateConfig } from '../migrate';
 import type { DisplayConfig, NamedDisplayConfig, ViewAssistCardConfig } from '../types/config';
@@ -35,8 +37,12 @@ import { loadHaComponents } from '../utils/load-ha-components';
 import type { WidgetConfig } from '../widgets';
 import { isCardItem } from '../widgets/card';
 import './background-editor';
+import { groupStyles, renderNavRow, renderPageHeader } from './groups';
+import './layout-picker';
 import './night-mode-editor';
 import './card-item-editor';
+import './confirm-dialog';
+import type { ConfirmDialog } from './confirm-dialog';
 import './events';
 import './header-editor';
 import './grid-sizer';
@@ -57,13 +63,15 @@ const LEGACY_KEYS = ['entity', 'name', 'icon', 'show_state', 'tap_action', 'hold
 /** Which list item has its sub-editor open. */
 type Editing = { kind: 'widget' | 'header_element'; index: number };
 
-/** `devices` exists only for alternate configurations. */
-type TabId = 'card' | 'header' | 'layout' | 'devices';
+/** A page opened from the main page (`devices` exists only for alternate configurations). */
+type PageId = 'header' | 'background' | 'night_mode' | 'layout' | 'devices';
 
 /**
- * Card editor. Main view: tabs for the header, the layout (layout options + widgets) and the
- * background. Editing a widget or header element swaps
- * the whole editor for that item's options, like HA's sub-element editors.
+ * Card editor. Above everything, a tab per configuration (configs.ts). The main page groups that
+ * configuration's options in panels: the alternate's name and devices, the layout (tiles), the
+ * widgets & cards, and the whole-card rows (header, background, night mode), which open their
+ * own page. Editing a widget or header element swaps the editor for that item's options, like
+ * HA's sub-element editors; back returns to the page it was opened from.
  */
 export class ViewAssistCardEditor extends LitElement implements LovelaceCardEditor {
   @property({ attribute: false }) public hass?: HomeAssistant;
@@ -75,8 +83,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   @state() private _editing?: Editing;
 
-  /** Selected tab; kept while a sub-editor is open so "back" returns to the same tab. */
-  @state() private _tab: TabId = 'layout';
+  /** The open page; kept while an item's editor is open so "back" returns to it. */
+  @state() private _page?: PageId;
 
   /** The configuration being edited (configs.ts); the preview shows it too. */
   @state() private _configName = DEFAULT_CONFIG_NAME;
@@ -88,6 +96,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   /** A name being typed that can't be used yet (empty or taken), with why. */
   @state() private _nameDraft?: { value: string; error: string };
+
+  @query('va-card-confirm-dialog') private _confirm?: ConfirmDialog;
 
   public setConfig(config: ViewAssistCardConfig): void {
     // Edit the up-to-date shape; it's saved with the next change (like LEGACY_KEYS).
@@ -134,7 +144,13 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   protected override render() {
     if (!this.hass || !this._config) return nothing;
     return html`
-      ${this._renderSubEditor() ?? html`${this._renderConfigTabs()}${this._renderMain()}`}
+      ${
+        this._renderSubEditor() ??
+        (this._page
+          ? this._renderPage(this._page)
+          : html`${this._renderConfigTabs()}${this._renderMain()}`)
+      }
+      <va-card-confirm-dialog></va-card-confirm-dialog>
       <div class="version">
         ${localize(this.hass, 'editor.version', { name: CARD_NAME, version: CARD_VERSION })}
       </div>
@@ -165,7 +181,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
           .tabs=${tabs}
           .selected=${`config-${this._configName}`}
           @tab-changed=${(ev: CustomEvent<{ id: string }>) => this._selectConfig(nameOf(ev))}
-          @tab-action=${(ev: CustomEvent<{ id: string }>) => this._removeConfig(nameOf(ev))}
+          @tab-action=${(ev: CustomEvent<{ id: string }>) => void this._confirmRemoveConfig(nameOf(ev))}
         ></va-card-editor-tabs>
         <ha-icon-button
           class="add-config"
@@ -179,7 +195,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   private _selectConfig(name: string): void {
     this._configName = name;
-    if (name === DEFAULT_CONFIG_NAME && this._tab === 'devices') this._tab = 'card';
+    this._page = undefined;
     this._nameDraft = undefined;
     this._editing = undefined;
     setPreviewConfigName(name);
@@ -195,10 +211,20 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       alternates: [...(this._config.alternates ?? []), { name, ...copy }],
     });
     this._selectConfig(name);
-    this._tab = 'card';
   }
 
   /** Delete an alternate; the default tab is kept if another one was open. */
+  /** Asks first: an alternate holds a whole configuration. */
+  private async _confirmRemoveConfig(name: string): Promise<void> {
+    const confirmed = await this._confirm?.ask({
+      title: this._t('confirm.delete_alternate_title'),
+      message: this._t('confirm.delete_alternate', { name }),
+      confirm: this._t('confirm.delete'),
+      cancel: this._t('confirm.cancel'),
+    });
+    if (confirmed) this._removeConfig(name);
+  }
+
   private _removeConfig(name: string): void {
     if (!this._config || name === DEFAULT_CONFIG_NAME) return;
     const alternates = (this._config.alternates ?? []).filter((c) => c.name !== name);
@@ -208,23 +234,39 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     if (name === this._configName) this._selectConfig(DEFAULT_CONFIG_NAME);
   }
 
-  /** The name, at the top of an alternate configuration's Card tab. */
-  private _renderConfigOptions() {
+  /** An alternate's group: its name, and the devices that show it. */
+  private _renderAlternateGroup() {
     if (this._configName === DEFAULT_CONFIG_NAME) return nothing;
+    const alternate = this._config?.alternates?.find((c) => c.name === this._configName);
+    const devices = alternate?.devices ?? [];
     const schema: HaFormSchema[] = [{ name: 'name', required: true, selector: { text: {} } }];
     return html`
-      <div class="section-title">${localize(this.hass, 'editor.configs.title')}</div>
-      <ha-form
-        class="config-name"
-        .hass=${this.hass}
-        .data=${{ name: this._nameDraft?.value ?? this._configName }}
-        .schema=${schema}
-        .error=${this._nameDraft ? { name: this._nameDraft.error } : undefined}
-        .computeLabel=${() => localize(this.hass, 'editor.configs.name')}
-        .computeHelper=${() => localize(this.hass, 'editor.configs.name_helper')}
-        @value-changed=${this._nameChanged}
-      ></ha-form>
+      <div class="group" id="group-alternate">
+        <div class="group-title">${this._t('groups.alternate.title')}</div>
+        <div class="group-help">${this._t('groups.alternate.help')}</div>
+        <ha-form
+          class="config-name"
+          .hass=${this.hass}
+          .data=${{ name: this._nameDraft?.value ?? this._configName }}
+          .schema=${schema}
+          .error=${this._nameDraft ? { name: this._nameDraft.error } : undefined}
+          .computeLabel=${() => this._t('configs.name')}
+          .computeHelper=${() => this._t('configs.name_helper')}
+          @value-changed=${this._nameChanged}
+        ></ha-form>
+        ${renderNavRow({
+          id: 'devices',
+          icon: mdiTabletCellphone,
+          title: this._t('tabs.devices'),
+          description: devices.length ? devices.join(', ') : this._t('summaries.no_devices'),
+          onClick: () => (this._page = 'devices'),
+        })}
+      </div>
     `;
+  }
+
+  private _t(key: string, values?: Record<string, string | number>): string {
+    return localize(this.hass, `editor.${key}`, values);
   }
 
   private _nameChanged(ev: CustomEvent<{ value: { name?: string } }>): void {
@@ -272,6 +314,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
             .lovelace=${this.lovelace}
             .config=${widget}
             .slots=${slots}
+            .widgets=${this._widgets}
+            .index=${editing.index}
             @widget-config-changed=${changed}
             @go-back=${back}
           ></va-card-card-item-editor>
@@ -284,6 +328,8 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
           .layout=${layout}
           .config=${widget}
           .slots=${slots}
+          .widgets=${this._widgets}
+          .index=${editing.index}
           @widget-config-changed=${changed}
           @go-back=${back}
         ></va-card-widget-editor>
@@ -303,42 +349,120 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     `;
   }
 
+  /** The main page: the configuration's options, grouped (an alternate's own panel, then card settings). */
   private _renderMain() {
-    // Card-wide options (background, night mode) first, then the header, then the layout.
-    const tabs: Tab[] = [
-      { id: 'card', label: localize(this.hass, 'editor.tabs.card'), icon: mdiCardOutline },
-      { id: 'header', label: localize(this.hass, 'editor.tabs.header'), icon: mdiPageLayoutHeader },
-      {
-        id: 'layout',
-        label: localize(this.hass, 'editor.tabs.layout'),
-        icon: mdiViewDashboardVariantOutline,
-      },
-    ];
-    // An alternate is drawn on the devices it lists; the default on every other device.
-    if (this._configName !== DEFAULT_CONFIG_NAME) {
-      tabs.push({
-        id: 'devices',
-        label: localize(this.hass, 'editor.tabs.devices'),
-        icon: mdiTabletCellphone,
-      });
-    }
     return html`
-      <va-card-editor-tabs
-        .tabs=${tabs}
-        .selected=${this._tab}
-        @tab-changed=${(ev: CustomEvent<{ id: TabId }>) => (this._tab = ev.detail.id)}
-      ></va-card-editor-tabs>
-      <div role="tabpanel" aria-labelledby="tab-${this._tab}">
-        ${
-          this._tab === 'header'
-            ? this._renderHeaderTab()
-            : this._tab === 'card'
-              ? this._renderCardTab()
-              : this._tab === 'devices'
-                ? this._renderDevicesTab()
-                : this._renderLayoutTab()
-        }
+      ${this._renderAlternateGroup()}
+      <div class="group" id="group-card">
+        <div class="group-title">${this._t('groups.card.title')}</div>
+        <div class="group-help">${this._t('groups.card.help')}</div>
+        ${renderNavRow({
+          id: 'header',
+          icon: mdiPageLayoutHeader,
+          title: this._t('tabs.header'),
+          description: this._headerSummary(),
+          onClick: () => (this._page = 'header'),
+        })}
+        ${renderNavRow({
+          id: 'background',
+          icon: mdiImageOutline,
+          title: this._t('pages.background'),
+          description: this._backgroundSummary(),
+          onClick: () => (this._page = 'background'),
+        })}
+        ${renderNavRow({
+          id: 'night_mode',
+          icon: mdiWeatherNight,
+          title: this._t('night_mode.title'),
+          description: this._t('summaries.night_mode', {
+            brightness: this._display.night_mode?.brightness ?? NIGHT_MODE_DEFAULTS.brightness,
+          }),
+          onClick: () => (this._page = 'night_mode'),
+        })}
       </div>
+      <div class="group" id="group-layout">
+        <div class="group-title">${this._t('groups.layout.title')}</div>
+        <div class="group-help">${this._t('groups.layout.help')}</div>
+        <va-card-layout-picker
+          .hass=${this.hass}
+          .selected=${this._layout.type}
+          @layout-selected=${(ev: CustomEvent<{ type: string }>) =>
+            this._setLayout({ type: ev.detail.type })}
+          @layout-open=${() => (this._page = 'layout')}
+        ></va-card-layout-picker>
+      </div>
+      <div class="group" id="group-widgets">
+        <div class="group-title">${this._t('widgets')}</div>
+        <div class="group-help">${this._t('groups.widgets.help')}</div>
+        <va-card-widget-list
+          .hass=${this.hass}
+          .lovelace=${this.lovelace}
+          .widgets=${this._widgets}
+          @widgets-changed=${(ev: CustomEvent<{ widgets: WidgetConfig[] }>) =>
+            this._updateConfig({ widgets: ev.detail.widgets })}
+          @edit-widget=${(ev: CustomEvent<{ index: number }>) =>
+            (this._editing = { kind: 'widget', index: ev.detail.index })}
+        ></va-card-widget-list>
+      </div>
+    `;
+  }
+
+  private _headerSummary(): string {
+    const header = this._display.header;
+    if (!header || header.show === false) return this._t('summaries.header_hidden');
+    const names = this._headerElements.map((element) =>
+      getHeaderElement(element.type)
+        ? this._t(`header.element_types.${element.type}`)
+        : String(element.type),
+    );
+    return names.length ? names.join(', ') : this._t('header.no_elements');
+  }
+
+  private _backgroundSummary(): string {
+    let source = 'view_assist';
+    try {
+      source = normalizeBackground(this._display.background)?.source ?? source;
+    } catch {
+      // Invalid YAML: the page shows the defaults too.
+    }
+    return this._t(`background.options.source.${source}`);
+  }
+
+  /** A page opened from the main page, with a back arrow to it. */
+  private _renderPage(page: PageId) {
+    const back = () => (this._page = undefined);
+    const layoutDef = getLayout(this._layout.type);
+    const pages: Record<PageId, { title: string; icon?: string; content: () => unknown }> = {
+      header: {
+        title: this._t('tabs.header'),
+        icon: mdiPageLayoutHeader,
+        content: () => this._renderHeaderTab(),
+      },
+      background: {
+        title: this._t('pages.background'),
+        icon: mdiImageOutline,
+        content: () => this._renderBackgroundPage(),
+      },
+      night_mode: {
+        title: this._t('night_mode.title'),
+        icon: mdiWeatherNight,
+        content: () => this._renderNightModePage(),
+      },
+      layout: {
+        title: localize(this.hass, `layouts.${this._layout.type}.name`),
+        icon: layoutDef?.icon,
+        content: () => this._renderLayoutTab(),
+      },
+      devices: {
+        title: this._t('tabs.devices'),
+        icon: mdiTabletCellphone,
+        content: () => this._renderDevicesTab(),
+      },
+    };
+    const { title, icon, content } = pages[page];
+    return html`
+      ${renderPageHeader(this.hass, title, icon, back)}
+      <div class="page" id="page-${page}">${content()}</div>
     `;
   }
 
@@ -438,16 +562,19 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     `;
   }
 
-  /** Card-wide options: the configuration's name, the background, then night mode. */
-  private _renderCardTab() {
+  private _renderBackgroundPage() {
     return html`
-      ${this._renderConfigOptions()}
       <va-card-background-editor
         .hass=${this.hass}
         .background=${this._display.background}
         @background-changed=${(ev: CustomEvent<{ background: BackgroundConfig | undefined }>) =>
           this._updateConfig({ background: ev.detail.background })}
       ></va-card-background-editor>
+    `;
+  }
+
+  private _renderNightModePage() {
+    return html`
       <va-card-night-mode-editor
         .hass=${this.hass}
         .nightMode=${this._display.night_mode}
@@ -457,30 +584,38 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     `;
   }
 
+  /** The layout's own options (the layout itself is chosen on the main page). */
   private _renderLayoutTab() {
     const layoutDef = getLayout(this._layout.type);
     this._loadLayoutData();
+    const schema = this._layoutSchema();
+    if (!schema.length && !layoutDef?.editorElement) {
+      return html`<p class="secondary">${this._t('layout_no_options')}</p>`;
+    }
+    // The options in a group like the main page's (title and help per layout, else "Options").
+    const type = this._layout.type;
+    const help = tryLocalize(this.hass, `layouts.${type}.page.help`);
     return html`
-      <ha-form
-        .hass=${this.hass}
-        .data=${{ ...layoutDef?.defaults, ...this._layout }}
-        .schema=${this._layoutSchema()}
-        .computeLabel=${this._computeLayoutLabel}
-        .computeHelper=${(schema: HaFormSchema) =>
-          tryLocalize(this.hass, `layouts.${this._layout.type}.helpers.${schema.name}`)}
-        @value-changed=${this._layoutChanged}
-      ></ha-form>
+      ${
+        schema.length
+          ? html`<div class="group" id="group-layout-options">
+              <div class="group-title">
+                ${tryLocalize(this.hass, `layouts.${type}.page.title`) ?? this._t('layout_options')}
+              </div>
+              ${help ? html`<div class="group-help">${help}</div>` : nothing}
+              <ha-form
+                .hass=${this.hass}
+                .data=${{ ...layoutDef?.defaults, ...this._layout }}
+                .schema=${schema}
+                .computeLabel=${this._computeLayoutLabel}
+                .computeHelper=${(field: HaFormSchema) =>
+                  tryLocalize(this.hass, `layouts.${type}.helpers.${field.name}`)}
+                @value-changed=${this._layoutChanged}
+              ></ha-form>
+            </div>`
+          : nothing
+      }
       ${layoutDef?.editorElement ? this._renderLayoutEditorElement(layoutDef.editorElement) : nothing}
-
-      <div class="section-title">${localize(this.hass, 'editor.widgets')}</div>
-      <va-card-widget-list
-        .hass=${this.hass}
-        .widgets=${this._widgets}
-        @widgets-changed=${(ev: CustomEvent<{ widgets: WidgetConfig[] }>) =>
-          this._updateConfig({ widgets: ev.detail.widgets })}
-        @edit-widget=${(ev: CustomEvent<{ index: number }>) =>
-          (this._editing = { kind: 'widget', index: ev.detail.index })}
-      ></va-card-widget-list>
     `;
   }
 
@@ -505,34 +640,19 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   private _layoutSchema(): HaFormSchema[] {
     const layout = this._layout;
     const layoutDef = getLayout(layout.type);
-    return [
-      {
-        name: 'type',
-        required: true,
-        selector: {
-          select: {
-            mode: 'dropdown',
-            options: layoutList().map((l) => ({
-              value: l.type,
-              label: localize(this.hass, `layouts.${l.type}.name`),
-            })),
-          },
-        },
-      },
-      ...(layoutDef
-        ? layoutDef.schema(
+    return layoutDef
+      ? [
+          ...layoutDef.schema(
             scopedLocalize(this.hass, `layouts.${layout.type}`),
             { ...layoutDef.defaults, ...layout },
             this.hass,
-          )
-        : []),
-    ];
+          ),
+        ]
+      : [];
   }
 
   private _computeLayoutLabel = (schema: HaFormSchema): string =>
-    schema.name === 'type'
-      ? localize(this.hass, 'editor.layout_type')
-      : localize(this.hass, `layouts.${this._layout.type}.fields.${schema.name}`);
+    localize(this.hass, `layouts.${this._layout.type}.fields.${schema.name}`);
 
   /** A layout's own editor element (e.g. the grid's sizer), under its form. */
   private _renderLayoutEditorElement(tagName: string) {
@@ -555,7 +675,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   private _layoutChanged(ev: CustomEvent<{ value: LayoutConfig }>): void {
     ev.stopPropagation();
-    this._setLayout(ev.detail.value);
+    this._setLayout({ ...ev.detail.value, type: this._layout.type });
   }
 
   private _setLayout(value: LayoutConfig): void {
@@ -604,6 +724,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   static override styles = [
     editorStyles,
+    groupStyles,
     css`
       va-card-header-editor,
       va-card-widget-list {
@@ -638,7 +759,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       }
       .config-name {
         display: block;
-        margin-bottom: 8px;
+        margin: 8px 0;
       }
     `,
   ];

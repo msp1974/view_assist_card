@@ -1,7 +1,15 @@
-import { mdiClockOutline } from '@mdi/js';
+import {
+  mdiCalendarBlankOutline,
+  mdiCalendarMonthOutline,
+  mdiCalendarTextOutline,
+  mdiCalendarWeekOutline,
+  mdiClockOutline,
+  mdiFormatAlignCenter,
+  mdiFormatAlignLeft,
+  mdiFormatAlignRight,
+} from '@mdi/js';
 import { css, html, nothing, type PropertyValues } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
-import type { Translate } from '../localize/localize';
 import {
   cssFontWeight,
   cssOffset,
@@ -20,14 +28,30 @@ import {
   resolveLanguage,
   resolveTimeZone,
 } from '../utils/datetime';
+import { formSection, iconChoice } from '../utils/form-sections';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
 
 const DATE_FORMATS = ['short', 'medium', 'long', 'full'] as const;
 type DateFormat = (typeof DATE_FORMATS)[number];
 
+/** Icons for the date formats in the editor: fuller dates, fuller calendars. */
+const DATE_FORMAT_ICONS: Record<DateFormat, string> = {
+  short: mdiCalendarBlankOutline,
+  medium: mdiCalendarMonthOutline,
+  long: mdiCalendarTextOutline,
+  full: mdiCalendarWeekOutline,
+};
+
 export const CLOCK_ALIGNS = ['left', 'center', 'right'] as const;
 export type ClockAlign = (typeof CLOCK_ALIGNS)[number];
+
+/** Icons for the alignment tiles in the editor. */
+const ALIGN_ICONS: Record<ClockAlign, string> = {
+  left: mdiFormatAlignLeft,
+  center: mdiFormatAlignCenter,
+  right: mdiFormatAlignRight,
+};
 
 /** Flex alignment for each text alignment (the lines are stacked in a flex column). */
 const FLEX_ALIGN: Record<ClockAlign, string> = {
@@ -150,7 +174,7 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
       /*
        * Sized to its own box (a size container) so it always fits the space it is given: every
        * default size is the smaller of a width share (cqw) and a height share (cqh). Without a
-       * given height (stack layout, masonry, editor preview) it takes a ratio, capped at the height
+       * given height (masonry, editor preview) it takes a ratio, capped at the height
        * available; the explicit width stops aspect-ratio narrowing it in a box with a height.
        * Height budget: time 60cqh (line-height 1) + date 17cqh x 1.25 = 81cqh, plus date_spacing.
        * Set font sizes are used as given.
@@ -195,9 +219,6 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
   ];
 }
 
-const selectOptions = (t: Translate, field: string, values: readonly string[]) =>
-  values.map((value) => ({ value, label: t(`options.${field}.${value}`) }));
-
 export const clockWidget = defineWidget<ClockWidgetConfig>(
   {
     type: 'clock',
@@ -214,56 +235,64 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
       return next;
     },
     schema: (t, config, common) => [
-      {
-        name: '',
-        type: 'grid',
-        schema: [
-          { name: 'show_seconds', selector: { boolean: {} } },
-          { name: 'show_date', selector: { boolean: {} } },
-        ],
-      },
-      ...(config.show_date
-        ? [
-            {
-              name: 'date_format',
-              selector: {
-                select: {
-                  mode: 'dropdown',
-                  options: selectOptions(t, 'date_format', DATE_FORMATS),
-                },
-              },
-            },
-          ]
-        : []),
-      {
-        name: 'align',
-        selector: {
-          select: { mode: 'dropdown', options: selectOptions(t, 'align', CLOCK_ALIGNS) },
+      formSection('style', [
+        iconChoice(
+          'align',
+          CLOCK_ALIGNS.map((value) => ({
+            value,
+            label: t(`options.align.${value}`),
+            icon: ALIGN_ICONS[value],
+          })),
+        ),
+        // One row per text element: size and weight side by side.
+        {
+          name: '',
+          type: 'grid',
+          schema: [
+            { name: 'time_font_size', selector: { text: {} } },
+            { name: 'time_font_weight', selector: fontWeightSelector(common) },
+          ],
         },
-      },
-      // One row per text element: size and weight side by side.
-      {
-        name: '',
-        type: 'grid',
-        schema: [
-          { name: 'time_font_size', selector: { text: {} } },
-          { name: 'time_font_weight', selector: fontWeightSelector(common) },
-        ],
-      },
-      ...(config.show_date
-        ? [
-            {
-              name: '',
-              type: 'grid' as const,
-              schema: [
-                { name: 'date_font_size', selector: { text: {} } },
-                { name: 'date_font_weight', selector: fontWeightSelector(common) },
-              ],
-            },
-            { name: 'date_spacing', selector: { text: {} } },
-          ]
-        : []),
-      { name: 'language', selector: { language: {} } },
+        ...(config.show_date
+          ? [
+              {
+                name: '',
+                type: 'grid' as const,
+                schema: [
+                  { name: 'date_font_size', selector: { text: {} } },
+                  { name: 'date_font_weight', selector: fontWeightSelector(common) },
+                ],
+              },
+              { name: 'date_spacing', selector: { text: {} } },
+            ]
+          : []),
+      ]),
+      // (`language` is YAML only: the HA language is right almost always.)
+      formSection('settings', [
+        // Switches, one per line: a one-column grid, whose rows sit closer together than
+        // ha-form's top-level fields (which each get a large gap below).
+        {
+          name: '',
+          type: 'grid',
+          column_min_width: '100%',
+          schema: [
+            { name: 'show_seconds', selector: { boolean: {} } },
+            { name: 'show_date', selector: { boolean: {} } },
+          ],
+        },
+        ...(config.show_date
+          ? [
+              iconChoice(
+                'date_format',
+                DATE_FORMATS.map((value) => ({
+                  value,
+                  label: t(`options.date_format.${value}`),
+                  icon: DATE_FORMAT_ICONS[value],
+                })),
+              ),
+            ]
+          : []),
+      ]),
     ],
     validate(config) {
       if (config.align !== undefined && !CLOCK_ALIGNS.includes(config.align)) {

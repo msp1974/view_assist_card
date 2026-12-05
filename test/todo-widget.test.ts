@@ -5,6 +5,7 @@ import type { HomeAssistant } from '../src/types/ha';
 import { clearTodoCache, todoPages, type TodoItem } from '../src/utils/todo';
 import { todoWidget } from '../src/widgets/todo';
 import { POLL_INTERVAL_MS } from '../src/viewassist/store';
+import { flattenFormSections } from '../src/utils/form-sections';
 import { mockEntity, mockHass } from './helpers';
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
@@ -663,37 +664,36 @@ describe('todo widget', () => {
   it('shows the layout options that apply in the editor', () => {
     const t = (key: string) => key;
     const names = (config: Record<string, unknown>) =>
-      todoWidget
-        .schema(t, { type: 'todo', ...config }, t)
-        .flatMap((field) =>
-          'schema' in field && field.schema
-            ? (field.schema as unknown as { name: string }[]).map((f) => f.name)
-            : [field.name],
-        );
+      flattenFormSections(todoWidget.schema(t, { type: 'todo', ...config }, t)).flatMap((field) =>
+        'schema' in field && field.schema
+          ? (field.schema as unknown as { name: string }[]).map((f) => f.name)
+          : [field.name],
+      );
+    // Layout, then Style (style, background, size), then Settings.
     expect(names({})).toEqual([
       'layout',
       'style',
-      'title',
-      'show_completed',
       'show_background',
       'scale',
+      'title',
+      'show_completed',
     ]);
     // Notepaper is its own background.
     expect(names({ style: 'notepaper', show_background: true })).toEqual([
       'layout',
       'style',
+      'scale',
       'title',
       'show_completed',
-      'scale',
     ]);
     expect(names({ show_background: true })).toContain('transparency');
     expect(names({ layout: 'panel' })).toEqual([
       'layout',
       'style',
-      'title',
-      'show_completed',
       'transparency',
       'scale',
+      'title',
+      'show_completed',
     ]);
   });
 

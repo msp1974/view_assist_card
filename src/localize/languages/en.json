@@ -18,15 +18,12 @@
   },
   "editor": {
     "tabs": {
-      "card": "Card",
       "header": "Header",
-      "layout": "Layout",
       "devices": "Devices"
     },
     "configs": {
       "default": "Default",
       "add": "Add alternate configuration",
-      "title": "Alternate configuration",
       "name": "Name",
       "name_helper": "A name for this alternate configuration in the editor.",
       "remove": "Delete alternate configuration \"{name}\"",
@@ -43,7 +40,6 @@
       "missing": "{device} (not set up)",
       "none": "No View Assist devices are set up in Home Assistant."
     },
-    "layout_type": "Layout type",
     "widgets": "Widgets & cards",
     "add_widget": "Add widget or card",
     "no_widgets": "No widgets or cards yet. Add one below.",
@@ -103,6 +99,10 @@
         "small": "Small",
         "default": "Default",
         "large": "Large"
+      },
+      "sections": {
+        "position": "Position",
+        "position_action": "Position & tap action"
       }
     },
     "background": {
@@ -138,42 +138,59 @@
         "brightness": "While the View Assist device is in night mode, the card turns black with dimmed, warm colours so it doesn't light up the room. This sets how bright it is then; lower is darker."
       }
     },
-    "item_tabs": {
-      "options": "Options"
-    },
-    "version": "{name} {version}"
-  },
-  "layouts": {
-    "stack": {
-      "name": "Stack",
-      "fields": {
-        "direction": "Direction",
-        "gap": "Spacing",
-        "align": "Alignment",
-        "justify": "Distribution"
+    "version": "{name} {version}",
+    "groups": {
+      "alternate": {
+        "title": "Alternate configuration",
+        "help": "Shown instead of Default on the devices you choose."
       },
-      "options": {
-        "direction": {
-          "vertical": "Vertical",
-          "horizontal": "Horizontal"
-        },
-        "align": {
-          "start": "Start",
-          "center": "Center",
-          "end": "End",
-          "stretch": "Stretch"
-        },
-        "justify": {
-          "start": "Start",
-          "center": "Center",
-          "end": "End",
-          "space-between": "Space between",
-          "space-evenly": "Space evenly"
-        }
+      "layout": {
+        "title": "Layout",
+        "help": "How the widgets and cards are arranged. Select a layout to change its settings."
+      },
+      "widgets": {
+        "help": "What the card shows, in order. Select one to change its options."
+      },
+      "card": {
+        "title": "Card settings",
+        "help": "The header, background and night mode of this configuration."
       }
     },
+    "pages": {
+      "background": "Background"
+    },
+    "summaries": {
+      "header_hidden": "Hidden",
+      "night_mode": "{brightness}% brightness at night",
+      "no_devices": "No devices selected: not shown anywhere"
+    },
+    "layout_no_options": "This layout has no options.",
+    "layout_options": "Options",
+    "close": "Close",
+    "item_options": "Options",
+    "sections": {
+      "layout": "Layout and Positioning",
+      "style": "Style",
+      "settings": "Settings"
+    },
+    "confirm": {
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "remove": "Remove",
+      "delete_alternate_title": "Delete alternate configuration?",
+      "delete_alternate": "“{name}” and all its settings will be deleted.",
+      "remove_item_title": "Remove {name}?",
+      "remove_item": "It and its options will be removed from this configuration."
+    }
+  },
+  "layouts": {
     "view": {
       "name": "Dashboard view",
+      "description": "An existing dashboard view",
+      "page": {
+        "title": "Dashboard view",
+        "help": "The view to show inside the card, from this dashboard or another."
+      },
       "no_view": "Choose a view to show.",
       "not_found": "View not found: {view}",
       "loop": "This view contains this card, so it can't be shown inside itself.",
@@ -192,6 +209,11 @@
     },
     "grid": {
       "name": "Grid",
+      "description": "A grid of boxes; each item picks its box and size",
+      "page": {
+        "title": "Grid size",
+        "help": "How many boxes across and down, and the space between them."
+      },
       "fields": {
         "columns": "Columns",
         "rows": "Rows",
@@ -210,7 +232,6 @@
         "between_rows": "Size of rows {first} and {second}"
       },
       "placement": {
-        "title": "Position in grid",
         "automatic": "Automatic (next free box)",
         "box_label": "Row {row}, column {column}",
         "fields": {
@@ -220,15 +241,19 @@
           "align": "Vertical alignment"
         },
         "helpers": {
-          "box": "The top-left box this item starts in.",
-          "align": "Fill stretches the item to the box's height; the others keep its own height."
+          "box": "The top-left box this item starts in."
         },
         "align_options": {
           "stretch": "Fill the box",
           "start": "Top",
           "center": "Middle",
           "end": "Bottom"
-        }
+        },
+        "area": "Row {row}, column {column} · {columns} × {rows}",
+        "automatic_at": "Automatic (next free box): {position}",
+        "no_room": "No free box: it is added below the grid. Click a box to place it.",
+        "make_automatic": "Place automatically",
+        "grid_help": "Drag it to move it, or drag an edge to fill more or fewer columns and rows. Click a box to move it there."
       }
     }
   },
@@ -239,7 +264,6 @@
         "show_seconds": "Show seconds",
         "show_date": "Show date",
         "date_format": "Date format",
-        "language": "Language",
         "time_font_size": "Time font size",
         "date_font_size": "Date font size",
         "time_font_weight": "Time font weight",
@@ -248,7 +272,8 @@
         "align": "Alignment"
       },
       "helpers": {
-        "language": "Leave empty to use your Home Assistant language.",
+        "show_seconds": "Adds the seconds to the time (e.g. 10:42:07), updating every second.",
+        "show_date": "Shows the date under the time, in the date format chosen below.",
         "time_font_size": "e.g. 96px, 6rem or 20cqi (% of card width). Leave empty to scale with the card.",
         "date_spacing": "Extra space, e.g. 16px, 2vh or 1rem; negative (e.g. -8px) pulls the date closer. Leave empty for none."
       },
@@ -257,12 +282,17 @@
           "short": "Short",
           "medium": "Medium",
           "long": "Long",
-          "full": "Full (with weekday)"
+          "full": "Full (weekday)"
         },
         "align": {
           "left": "Left",
           "center": "Center",
           "right": "Right"
+        }
+      },
+      "sections": {
+        "style": {
+          "help": "Leave sizes empty to fit the space the clock is given."
         }
       }
     },
@@ -276,7 +306,7 @@
       "high": "H",
       "low": "L",
       "fields": {
-        "layout": "Layout",
+        "layout": "Mode",
         "days": "Forecast days",
         "show_details": "Show details",
         "show_hourly": "Show hourly forecast",
@@ -314,7 +344,7 @@
       },
       "title": "Timers",
       "fields": {
-        "layout": "Layout",
+        "layout": "Mode",
         "title": "Title",
         "show_background": "Show background",
         "transparency": "Background transparency",
@@ -342,8 +372,8 @@
       "next": "Next page",
       "page": "{page} / {pages}",
       "fields": {
-        "layout": "Layout",
-        "style": "Style",
+        "layout": "Mode",
+        "style": "Theme",
         "title": "Title",
         "show_completed": "Show completed items",
         "transparency": "Background transparency",
@@ -366,7 +396,7 @@
           "panel": "Panel"
         },
         "style": {
-          "default": "Theme",
+          "default": "Home Assistant",
           "notepaper": "Notepaper"
         }
       },
@@ -392,6 +422,15 @@
         "transparency": "Makes the card background see-through, e.g. over the View Assist background. Text and icons stay solid.",
         "scale": "Makes the whole card larger or smaller (100% is its normal size). It still fills its space.",
         "show_border": "Turn off to remove the card's border."
+      },
+      "add_title": "Add card",
+      "sections": {
+        "style": {
+          "help": "Its background, size and border within this card."
+        },
+        "settings": {
+          "help": "The card's own options, in its own editor."
+        }
       }
     }
   }

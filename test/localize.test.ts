@@ -12,7 +12,7 @@ describe('localize', () => {
   it('falls back to English for unknown languages', () => {
     const hass = mockHass();
     hass.locale = { ...hass.locale, language: 'xx-YY' };
-    expect(localize(hass, 'editor.tabs.layout')).toBe('Layout');
+    expect(localize(hass, 'editor.groups.layout.title')).toBe('Layout');
   });
 
   it('returns the key when missing', () => {

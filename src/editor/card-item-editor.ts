@@ -1,4 +1,4 @@
-import { mdiCodeBraces, mdiListBoxOutline, mdiSwapHorizontal } from '@mdi/js';
+import { mdiCardSearchOutline, mdiCodeBraces, mdiListBoxOutline, mdiSwapHorizontal } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import { localize, tryLocalize } from '../localize/localize';
@@ -15,8 +15,12 @@ import {
   type CardWidgetConfig,
 } from '../widgets/card';
 import type { LayoutConfig, LayoutDefinition } from '../layouts';
+import type { WidgetConfig } from '../widgets';
 import './events';
-import { activeItemTab, renderItemTabs, renderPlacement, type ItemTab } from './placement';
+import { groupStyles } from './groups';
+import { placementStyles, renderLayoutPanel } from './placement';
+import './card-picker-dialog';
+import type { CardPickerDialog } from './card-picker-dialog';
 import { editorStyles } from './styles';
 import { renderSubEditorHeader, subEditorHeaderStyles } from './sub-editor-header';
 
@@ -32,12 +36,13 @@ type CardConfigChangedEvent = CustomEvent<{
 }>;
 
 /**
- * Editor for an embedded card item. Like HA's stack card editor: `hui-card-picker` until a card
- * is chosen, then `hui-card-element-editor` (the card's own visual editor, or YAML), with buttons to
- * change the card type and switch visual/code editing. Emits `widget-config-changed` and `go-back`.
+ * Editor for an embedded card item: `hui-card-element-editor` (the card's own visual editor, or
+ * YAML), with buttons to change the card type (HA's card picker in the "Add card" window,
+ * `va-card-picker-dialog`) and switch visual/code editing. Without a card, a button opens that
+ * window. Emits `widget-config-changed` and `go-back`.
  *
- * Both HA elements fire `config-changed`, the same event the card editor uses to talk to HA, so
- * every one is stopped here and re-emitted as `widget-config-changed`.
+ * HA's card editor fires `config-changed`, the same event the card editor uses to talk to HA, so
+ * it is stopped here and re-emitted as `widget-config-changed` (the window stops the picker's).
  */
 export class CardItemEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
@@ -55,7 +60,10 @@ export class CardItemEditor extends LitElement {
 
   @property({ attribute: false }) public layout?: LayoutConfig;
 
-  @state() private _tab: ItemTab = 'options';
+  /** Every item in the layout, and this one's index (for placing it among them). */
+  @property({ attribute: false }) public widgets: WidgetConfig[] = [];
+
+  @property({ attribute: false }) public index = 0;
 
   @state() private _guiMode = true;
 
@@ -65,9 +73,12 @@ export class CardItemEditor extends LitElement {
 
   @query('hui-card-element-editor') private _cardEditor?: HuiCardElementEditor;
 
+  @query('va-card-picker-dialog') private _pickerDialog?: CardPickerDialog;
+
   public override connectedCallback(): void {
     super.connectedCallback();
-    const tags = ['hui-card-picker', 'hui-card-element-editor'];
+    // The picker is in the "Add card" window, which waits for it itself.
+    const tags = ['hui-card-element-editor'];
     this._ready = tags.every((tag) => customElements.get(tag));
     if (!this._ready) {
       void Promise.all(tags.map((tag) => customElements.whenDefined(tag))).then(
@@ -84,37 +95,45 @@ export class CardItemEditor extends LitElement {
     if (!this.hass || !this.config) return nothing;
     const card = this.config.card;
     const title = card ? `${this._t('name')}: ${cardTypeName(card)}` : this._t('choose');
-    const tab = activeItemTab(this.layoutDef, this._tab);
 
+    // Panels like every widget's: Layout and Positioning, Style, then Settings (HA's card editor).
     return html`
       ${renderSubEditorHeader(this, this.hass, title, { path: cardWidget.icon })}
-      ${renderItemTabs(this.hass, this.layoutDef, tab, (next) => (this._tab = next))}
-      ${
-        tab === 'position'
-          ? renderPlacement(this.hass, this.layoutDef, this.layout, this.config, (config) =>
-              this._emit(config),
-            )
-          : nothing
-      }
-      <!-- Kept mounted while on the position tab so HA's card editor keeps its state. -->
-      <div class="options" ?hidden=${tab !== 'options'}>${this._renderOptionsTab(card)}</div>
-    `;
-  }
-
-  private _renderOptionsTab(card: LovelaceCardConfig | undefined) {
-    return html`
-      ${this._renderOptions()}
-      ${
-        !this._ready
-          ? html`<ha-alert alert-type="info">${this._t('loading')}</ha-alert>`
-          : card
-            ? this._renderCardEditor(card)
-            : html`<hui-card-picker
-                .hass=${this.hass}
-                .lovelace=${this.lovelace}
-                @config-changed=${this._cardPicked}
-              ></hui-card-picker>`
-      }
+      ${renderLayoutPanel(
+        this.hass,
+        this.layoutDef,
+        this.layout,
+        this.config,
+        (config) => this._emit(config),
+        { widgets: this.widgets, index: this.index },
+      )}
+      <div class="group" id="group-style">
+        <div class="group-title">${localize(this.hass, 'editor.sections.style')}</div>
+        <div class="group-help">${this._t('sections.style.help')}</div>
+        ${this._renderOptions()}
+      </div>
+      <div class="group" id="group-settings">
+        <div class="group-title">${localize(this.hass, 'editor.sections.settings')}</div>
+        <div class="group-help">${this._t('sections.settings.help')}</div>
+        ${
+          !this._ready
+            ? html`<ha-alert alert-type="info">${this._t('loading')}</ha-alert>`
+            : card
+              ? this._renderCardEditor(card)
+              : html`<div class="choose">
+                  <p class="secondary">${this._t('not_selected')}</p>
+                  <ha-button class="choose-card" @click=${this._openPicker}>
+                    <ha-svg-icon slot="start" .path=${mdiCardSearchOutline}></ha-svg-icon>
+                    ${this._t('choose')}
+                  </ha-button>
+                </div>`
+        }
+      </div>
+      <va-card-picker-dialog
+        .hass=${this.hass}
+        .lovelace=${this.lovelace}
+        @card-picked=${this._cardPicked}
+      ></va-card-picker-dialog>
     `;
   }
 
@@ -187,7 +206,7 @@ export class CardItemEditor extends LitElement {
   private _renderCardEditor(card: LovelaceCardConfig) {
     return html`
       <div class="toolbar">
-        <ha-button @click=${this._changeType}>
+        <ha-button class="change-type" @click=${this._openPicker}>
           <ha-svg-icon slot="start" .path=${mdiSwapHorizontal}></ha-svg-icon>
           ${this._t('change_type')}
         </ha-button>
@@ -209,7 +228,8 @@ export class CardItemEditor extends LitElement {
     `;
   }
 
-  private _cardPicked(ev: CardConfigChangedEvent): void {
+  /** A card picked in the "Add card" window: it replaces the card, keeping the item's options. */
+  private _cardPicked(ev: CustomEvent<{ config: LovelaceCardConfig }>): void {
     ev.stopPropagation();
     this._guiMode = true;
     this._emit({ ...this.config, card: ev.detail.config });
@@ -234,10 +254,9 @@ export class CardItemEditor extends LitElement {
   };
 
   /** Back to the card picker; the item stays in place. */
-  private _changeType = (): void => {
-    const config = { ...this.config };
-    delete config.card;
-    this._emit(config);
+  /** Choose or change the card in the "Add card" window; closing it keeps the current card. */
+  private _openPicker = (): void => {
+    void this._pickerDialog?.open();
   };
 
   private _emit(config: CardWidgetConfig): void {
@@ -246,8 +265,20 @@ export class CardItemEditor extends LitElement {
 
   static override styles = [
     editorStyles,
+    groupStyles,
+    placementStyles,
     subEditorHeaderStyles,
     css`
+      .choose {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .choose p {
+        margin: 0;
+      }
       .toolbar {
         display: flex;
         flex-wrap: wrap;

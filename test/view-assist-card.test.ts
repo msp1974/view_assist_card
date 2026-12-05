@@ -65,10 +65,11 @@ describe('view-assist-card', () => {
     expect(Object.keys(ViewAssistCard.getStubConfig())).not.toContain('entity');
   });
 
-  it('defaults to the stack layout and accepts string shorthand', async () => {
-    for (const layout of [undefined, 'stack']) {
+  it('defaults to the grid layout and accepts string shorthand', async () => {
+    // A missing or old stack layout becomes a grid too (migrate.ts).
+    for (const layout of [undefined, 'grid', 'stack']) {
       const card = await createCard({ layout });
-      expect(card.shadowRoot!.querySelector('va-card-layout-stack')).not.toBeNull();
+      expect(card.shadowRoot!.querySelector('va-card-layout-grid')).not.toBeNull();
     }
   });
 
@@ -77,7 +78,7 @@ describe('view-assist-card', () => {
     const clock = card.shadowRoot!.querySelector('va-card-widget-clock') as HTMLElement & {
       config: Record<string, unknown>;
     };
-    expect(clock.parentElement?.tagName).toBe('VA-CARD-LAYOUT-STACK');
+    expect(clock.parentElement?.tagName).toBe('VA-CARD-LAYOUT-GRID');
     expect(clock.getAttribute('slot')).toBe('main');
     expect(clock.config).toMatchObject({
       show_seconds: true,
@@ -104,6 +105,6 @@ describe('view-assist-card', () => {
 
   it('takes grid options from the layout', async () => {
     const card = await createCard({});
-    expect(card.getGridOptions()).toMatchObject({ columns: 12 });
+    expect(card.getGridOptions()).toMatchObject({ columns: 'full' });
   });
 });

@@ -3,6 +3,7 @@ import '../src/widgets';
 import { withoutDayPeriod } from '../src/utils/clock';
 import { clockWidget, type ClockWidgetConfig } from '../src/widgets/clock';
 import type { HomeAssistant } from '../src/types/ha';
+import { flattenFormSections } from '../src/utils/form-sections';
 import { mockHass } from './helpers';
 
 type ClockElement = HTMLElement & {
@@ -160,7 +161,7 @@ describe('clock widget', () => {
 
   it('offers the date spacing as a text field', () => {
     const field = (
-      clockWidget.schema(
+      clockSchema(
         (k) => k,
         { type: 'clock', show_date: true },
         (k) => k,
@@ -188,7 +189,7 @@ describe('clock widget', () => {
     );
     expect(clockWidget.defaults.align).toBe('center');
     const field = (
-      clockWidget.schema(
+      clockSchema(
         (k) => k,
         { type: 'clock', show_date: false },
         (k) => k,
@@ -247,10 +248,14 @@ describe('clock widget', () => {
   });
 });
 
+/** The clock's fields with its sections opened up, as ha-form sees them. */
+const clockSchema = (...args: Parameters<typeof clockWidget.schema>) =>
+  flattenFormSections(clockWidget.schema(...args));
+
 describe('clock editor schema', () => {
   type Grid = { name?: string; type?: string; schema?: { name: string }[] };
   const schema = (config: Partial<ClockWidgetConfig>) =>
-    clockWidget.schema(
+    clockSchema(
       (k) => k,
       { type: 'clock', show_date: true, ...config },
       (k) => k,

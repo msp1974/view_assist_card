@@ -37,8 +37,45 @@ describe('config migration', () => {
   it('leaves current configs untouched', () => {
     const config: ViewAssistCardConfig = { type: TYPE, layout: { type: 'grid' }, widgets: [] };
     expect(migrateConfig(config)).toBe(config);
-    const none: ViewAssistCardConfig = { type: TYPE };
-    expect(migrateConfig(none)).toBe(none);
+  });
+
+  it('turns a stack, or no layout, into a grid with a box per widget', () => {
+    const widgets = [{ type: 'clock' }, { type: 'weather' }];
+    // No layout used to mean a vertical stack.
+    expect(migrateConfig({ type: TYPE, widgets }).layout).toEqual({
+      type: 'grid',
+      columns: 1,
+      rows: 2,
+    });
+    expect(migrateConfig({ type: TYPE }).layout).toEqual({ type: 'grid', columns: 1, rows: 1 });
+    expect(migrateConfig({ type: TYPE, layout: 'stack', widgets }).layout).toEqual({
+      type: 'grid',
+      columns: 1,
+      rows: 2,
+    });
+    // Horizontal: one row; the gap is kept; align/justify have no grid equivalent.
+    expect(
+      migrateConfig({
+        type: TYPE,
+        layout: { type: 'stack', direction: 'horizontal', gap: 20, justify: 'center' },
+        widgets: [...widgets, { type: 'timers' }],
+      }).layout,
+    ).toEqual({ type: 'grid', columns: 3, rows: 1, gap: 20 });
+    // Within the grid's limits (more widgets go in rows the grid adds below).
+    const many = Array.from({ length: 6 }, () => ({ type: 'clock' }));
+    expect(migrateConfig({ type: TYPE, widgets: many }).layout).toMatchObject({ rows: 3 });
+    expect(
+      migrateConfig({
+        type: TYPE,
+        layout: { type: 'stack', direction: 'horizontal' },
+        widgets: many,
+      }).layout,
+    ).toMatchObject({ columns: 4, rows: 1 });
+    // Alternates too.
+    expect(
+      migrateConfig({ type: TYPE, layout: 'grid', alternates: [{ name: 'a', widgets }] })
+        .alternates![0].layout,
+    ).toEqual({ type: 'grid', columns: 1, rows: 2 });
   });
 
   it('renders an old weather layout config as the weather widget', async () => {

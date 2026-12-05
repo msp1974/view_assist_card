@@ -27,11 +27,25 @@ const shadow = (el: Element, selector: string) => el.shadowRoot!.querySelector(s
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
 
-async function selectTab(editor: ViewAssistCardEditor, id: 'card' | 'header' | 'layout') {
-  const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable;
-  await tabs.updateComplete;
-  (shadow(tabs, `#tab-${id}`) as HTMLElement).click();
+type PageId = 'header' | 'background' | 'night_mode' | 'layout';
+
+/** Open a page from the main page: its row, or for the layout, the selected layout's tile. */
+async function openPage(editor: ViewAssistCardEditor, id: PageId) {
+  if (id === 'layout') {
+    const picker = shadow(editor, 'va-card-layout-picker') as Updatable;
+    await picker.updateComplete;
+    (shadow(picker, '.tile.active .body') as HTMLElement).click();
+  } else {
+    (shadow(editor, `#row-${id}`) as HTMLElement).click();
+  }
   await editor.updateComplete;
+}
+
+/** Pick a type from an "Add ..." pill's list. */
+function pickToAdd(host: Element, value: string) {
+  shadow(host, 'va-card-add-picker').dispatchEvent(
+    new CustomEvent('add-picked', { detail: { value } }),
+  );
 }
 
 afterEach(() => {
@@ -44,7 +58,7 @@ describe('card editor', () => {
     const list = shadow(editor, 'va-card-widget-list');
     await (list as ViewAssistCardEditor).updateComplete;
 
-    formChange(shadow(list, 'ha-form'), { type: 'clock' });
+    pickToAdd(list, 'clock');
     expect(changed).toHaveBeenLastCalledWith(
       expect.objectContaining({ widgets: [{ type: 'clock' }] }),
     );
@@ -61,7 +75,7 @@ describe('card editor', () => {
 
     const widgetEditor = shadow(editor, 'va-card-widget-editor') as ViewAssistCardEditor;
     await widgetEditor.updateComplete;
-    formChange(shadow(widgetEditor, 'ha-form'), {
+    formChange(shadow(widgetEditor, '.group[data-section] ha-form'), {
       type: 'clock',
       show_seconds: true,
       show_date: true, // default
@@ -71,6 +85,90 @@ describe('card editor', () => {
     expect(changed).toHaveBeenLastCalledWith(
       expect.objectContaining({ widgets: [{ type: 'clock', show_seconds: true }] }),
     );
+  });
+
+  it.each([
+    ['clock', ['Layout and Positioning', 'Style', 'Settings']],
+    ['weather', ['Layout and Positioning', 'Style', 'Settings']],
+    ['timers', ['Layout and Positioning', 'Style', 'Settings']],
+    ['todo', ['Layout and Positioning', 'Style', 'Settings']],
+  ])('shows the %s options in the Layout, Style and Settings panels', async (type, titles) => {
+    const { editor } = await createEditor({ widgets: [{ type }] });
+    shadow(editor, 'va-card-widget-list').dispatchEvent(
+      new CustomEvent('edit-widget', { detail: { index: 0 } }),
+    );
+    await editor.updateComplete;
+    const widgetEditor = shadow(editor, 'va-card-widget-editor') as ViewAssistCardEditor;
+    await widgetEditor.updateComplete;
+    // The Layout panel first (its own options, then where it sits in the grid).
+    expect(
+      [...widgetEditor.shadowRoot!.querySelectorAll('.group .group-title')].map((t) =>
+        t.textContent!.trim(),
+      ),
+    ).toEqual(titles);
+    expect(
+      widgetEditor.shadowRoot!.querySelector('#group-layout va-card-placement-grid'),
+    ).not.toBeNull();
+    expect(
+      widgetEditor.shadowRoot!.querySelector('#group-layout va-card-icon-radio[data-name=align]'),
+    ).not.toBeNull();
+    // Every panel's form edits the same widget.
+    for (const form of widgetEditor.shadowRoot!.querySelectorAll('.group[data-section] ha-form')) {
+      expect((form as unknown as { data: { type: string } }).data.type).toBe(type);
+    }
+  });
+
+  it('shows the clock choices as icon tiles, writing back their own values', async () => {
+    const { editor, changed } = await createEditor({ widgets: [{ type: 'clock' }] });
+    shadow(editor, 'va-card-widget-list').dispatchEvent(
+      new CustomEvent('edit-widget', { detail: { index: 0 } }),
+    );
+    await editor.updateComplete;
+    const widgetEditor = shadow(editor, 'va-card-widget-editor') as ViewAssistCardEditor;
+    await widgetEditor.updateComplete;
+    type Tiles = Updatable & { label: string; value: string; options: { label: string }[] };
+    const tiles = (name: string) =>
+      widgetEditor.shadowRoot!.querySelector(
+        `[data-section=settings] va-card-icon-radio[data-name=${name}]`,
+      ) as Tiles;
+    // Show seconds and show date are switches, each on its own line: a one-column grid, so
+    // they sit close together.
+    const switches = shadow(widgetEditor, '[data-section=settings] ha-form') as unknown as {
+      schema: { name: string; type?: string; column_min_width?: string; schema?: unknown }[];
+    };
+    expect(switches.schema).toEqual([
+      {
+        name: '',
+        type: 'grid',
+        column_min_width: '100%',
+        schema: [
+          { name: 'show_seconds', selector: { boolean: {} } },
+          { name: 'show_date', selector: { boolean: {} } },
+        ],
+      },
+    ]);
+    expect(
+      [tiles('date_format')].map((t) => [t.label, t.value, t.options.map((o) => o.label)]),
+    ).toEqual([['Date format', 'full', ['Short', 'Medium', 'Long', 'Full (weekday)']]]);
+    // No language option; alignment heads the Style panel.
+    expect(widgetEditor.shadowRoot!.textContent).not.toContain('Language');
+    const align = widgetEditor.shadowRoot!.querySelector(
+      '[data-section=style] > .fields:first-of-type',
+    ) as Tiles;
+    expect(align.localName).toBe('va-card-icon-radio');
+    expect(align.getAttribute('data-name')).toBe('align');
+    expect([align.value, align.options.map((o) => o.label)]).toEqual([
+      'center',
+      ['Left', 'Center', 'Right'],
+    ]);
+    align.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'left' } }));
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'clock', align: 'left' }]);
+    formChange(switches as unknown as Element, { type: 'clock', show_seconds: true });
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'clock', show_seconds: true }]);
+    tiles('date_format').dispatchEvent(
+      new CustomEvent('icon-radio-changed', { detail: { value: 'short' } }),
+    );
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'clock', date_format: 'short' }]);
   });
 
   it('drops widget options that no longer apply', async () => {
@@ -83,7 +181,7 @@ describe('card editor', () => {
     await editor.updateComplete;
     const widgetEditor = shadow(editor, 'va-card-widget-editor') as ViewAssistCardEditor;
     await widgetEditor.updateComplete;
-    formChange(shadow(widgetEditor, 'ha-form'), {
+    formChange(shadow(widgetEditor, '.group[data-section] ha-form'), {
       type: 'weather',
       layout: 'panel',
       show_hourly: true,
@@ -115,16 +213,51 @@ describe('card editor', () => {
       expect.objectContaining({ widgets: [widgets[1], widgets[0]] }),
     );
 
-    (buttons[3] as HTMLElement).click(); // remove first widget
-    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ widgets: [widgets[1]] }));
+    // Remove asks first; Cancel keeps it.
+    const dialog = shadow(list, 'va-card-confirm-dialog') as Updatable;
+    const answer = async (button: 'confirm' | 'cancel') => {
+      await dialog.updateComplete;
+      (shadow(dialog, `.${button}`) as HTMLElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    changed.mockClear();
+    (buttons[2] as HTMLElement).click(); // remove first widget
+    await dialog.updateComplete;
+    expect((shadow(dialog, 'dialog') as HTMLDialogElement).open).toBe(true);
+    expect(shadow(dialog, '.title').textContent).toBe('Remove Clock?');
+    await answer('cancel');
+    expect(changed).not.toHaveBeenCalled();
+    (buttons[2] as HTMLElement).click();
+    await answer('confirm');
+    // The list shows the moved order by now: the first is widgets[1], so widgets[0] remains.
+    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ widgets: [widgets[0]] }));
   });
 
-  it('resets layout options when the layout type changes', async () => {
-    const { editor, changed } = await createEditor({ layout: { type: 'stack', gap: 20 } });
-    formChange(shadow(editor, 'ha-form'), { type: 'stack', gap: 20, direction: 'horizontal' });
+  it("edits the layout's options on its page", async () => {
+    const { editor, changed } = await createEditor({ layout: { type: 'grid', gap: 20 } });
+    await openPage(editor, 'layout');
+    formChange(shadow(editor, '#page-layout ha-form'), { gap: 20, columns: 3 });
     expect(changed).toHaveBeenLastCalledWith(
-      expect.objectContaining({ layout: { type: 'stack', gap: 20, direction: 'horizontal' } }),
+      expect.objectContaining({ layout: { type: 'grid', gap: 20, columns: 3 } }),
     );
+  });
+
+  it("resets layout options when another layout is chosen, and opens the new one's page", async () => {
+    const { editor, changed } = await createEditor({ layout: { type: 'grid', gap: 20 } });
+    const picker = shadow(editor, 'va-card-layout-picker') as Updatable;
+    await picker.updateComplete;
+    // The radio only chooses.
+    (shadow(picker, '.tile[data-type=view] .radio') as HTMLElement).click();
+    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ layout: { type: 'view' } }));
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('#page-layout')).toBeNull();
+    // The rest of the tile also opens its options.
+    await picker.updateComplete;
+    (shadow(picker, '.tile[data-type=grid] .body') as HTMLElement).click();
+    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ layout: { type: 'grid' } }));
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('#page-layout')).not.toBeNull();
+    expect(shadow(editor, '.page-title').textContent).toBe('Grid');
   });
 });
 
@@ -143,6 +276,7 @@ describe('layout editor data', () => {
     editor.setConfig({ type: 'custom:view-assist-card', layout: { type: 'view' } });
     document.body.appendChild(editor);
     await editor.updateComplete;
+    await openPage(editor, 'layout');
     expect(callWS).toHaveBeenCalledOnce();
 
     const viewOptions = () =>
@@ -159,7 +293,7 @@ describe('layout editor data', () => {
 describe('header editor', () => {
   async function headerEditor(config: Partial<ViewAssistCardConfig>) {
     const result = await createEditor(config);
-    await selectTab(result.editor, 'header');
+    await openPage(result.editor, 'header');
     const header = shadow(result.editor, 'va-card-header-editor') as ViewAssistCardEditor;
     await header.updateComplete;
     return { ...result, header };
@@ -205,21 +339,22 @@ describe('header editor', () => {
     ]);
   });
 
-  it('adds an element from the dropdown and opens it', async () => {
+  it('adds an element from the add button and opens it', async () => {
     const { editor, header, changed } = await headerEditor({
       header: { elements: [{ type: 'weather' }] },
     });
-    const add = shadow(header, 'ha-form.add') as HTMLElement & {
-      schema: { selector: { select: { options: { value: string }[] } } }[];
+    const add = shadow(header, 'va-card-add-picker') as HTMLElement & {
+      options: { value: string; icon?: string }[];
     };
-    expect(add.schema[0].selector.select.options.map((o) => o.value)).toEqual([
+    expect(add.options.every((o) => o.icon)).toBe(true);
+    expect(add.options.map((o) => o.value)).toEqual([
       'weather',
       'clock',
       'timers',
       'status_icon',
       'view_assist_icons',
     ]);
-    formChange(add, { type: 'clock' });
+    pickToAdd(header, 'clock');
     expect(changed.mock.lastCall![0].header).toEqual({
       elements: [{ type: 'weather' }, { type: 'clock' }],
     });
@@ -248,10 +383,21 @@ describe('header editor', () => {
       new CustomEvent('item-edit', { detail: { index: 0 } }),
     );
     const sub = await elementEditor(editor);
-    const form = shadow(sub, 'ha-form') as HTMLElement & { schema: { name: string }[] };
+    const form = shadow(sub, '#group-options ha-form') as HTMLElement & {
+      schema: { name: string }[];
+    };
     // No time format: 12/24 hour follows the device and HA.
     expect(JSON.stringify(form.schema)).not.toContain('"time_format"');
-    expect(form.schema.map((f) => f.name).slice(-2)).toEqual(['position', 'tap_action']);
+    // Position and tap action in their own panel.
+    const placement = shadow(sub, '#group-placement') as HTMLElement;
+    expect(placement.querySelector('.group-title')!.textContent!.trim()).toBe(
+      'Position & tap action',
+    );
+    expect(
+      (placement.querySelector('ha-form') as unknown as { schema: { name: string }[] }).schema.map(
+        (f) => f.name,
+      ),
+    ).toEqual(['position', 'tap_action']);
     formChange(form, {
       type: 'clock',
       position: 'center', // default
@@ -275,17 +421,21 @@ describe('header editor', () => {
     shadow(header, 'va-card-item-list').dispatchEvent(
       new CustomEvent('item-edit', { detail: { index: 0 } }),
     );
-    const form = shadow(await elementEditor(editor), 'ha-form') as HTMLElement & {
-      schema: { name: string }[];
-    };
-    expect(form.schema.map((f) => f.name)).toEqual(['show_menu', 'position']);
+    const sub = await elementEditor(editor);
+    const names = (selector: string) =>
+      (shadow(sub, `${selector} ha-form`) as unknown as { schema: { name: string }[] }).schema.map(
+        (f) => f.name,
+      );
+    expect(names('#group-options')).toEqual(['show_menu']);
+    expect(names('#group-placement')).toEqual(['position']);
+    expect(shadow(sub, '#group-placement .group-title').textContent!.trim()).toBe('Position');
   });
 
   it('edits a status icon', async () => {
     const { editor, header, changed } = await headerEditor({
       header: { elements: [{ type: 'weather' }] },
     });
-    formChange(shadow(header, 'ha-form.add'), { type: 'status_icon' });
+    pickToAdd(header, 'status_icon');
     expect(changed.mock.lastCall![0].header.elements[1]).toEqual({
       type: 'status_icon',
       icon: 'mdi:microphone-off',
@@ -362,7 +512,7 @@ describe('header editor', () => {
   });
 });
 
-describe('editor tabs', () => {
+describe('editor main page', () => {
   it('shows the card version at the bottom, in sub-editors too', async () => {
     const { editor } = await createEditor({ widgets: [{ type: 'clock' }] });
     const version = () => editor.shadowRoot!.lastElementChild as HTMLElement;
@@ -376,84 +526,171 @@ describe('editor tabs', () => {
     expect(version().textContent!.trim()).toBe('View Assist Card test');
   });
 
-  const tabIds = (editor: ViewAssistCardEditor) => ({
-    header: !!editor.shadowRoot!.querySelector('va-card-header-editor'),
-    layout: !!editor.shadowRoot!.querySelector('va-card-widget-list'),
-  });
+  const groups = (editor: ViewAssistCardEditor) =>
+    [...editor.shadowRoot!.querySelectorAll('.group')].map((group) => [
+      group.id,
+      group.querySelector('.group-title')!.textContent,
+    ]);
 
-  it('opens on the layout tab with layout options and widgets', async () => {
+  it('groups the card settings (first), the layout and the widgets & cards', async () => {
     const { editor } = await createEditor({});
-    expect(tabIds(editor)).toEqual({ header: false, layout: true });
-    expect(editor.shadowRoot!.querySelector('[role=tabpanel] > ha-form')).not.toBeNull();
-  });
-
-  it('has the Card, Header and Layout tabs, in that order', async () => {
-    const { editor } = await createEditor({});
-    const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable & {
-      tabs: { id: string; label: string }[];
-    };
-    await tabs.updateComplete;
-    expect(tabs.tabs.map((tab) => [tab.id, tab.label])).toEqual([
-      ['card', 'Card'],
-      ['header', 'Header'],
-      ['layout', 'Layout'],
+    expect(groups(editor)).toEqual([
+      ['group-card', 'Card settings'],
+      ['group-layout', 'Layout'],
+      ['group-widgets', 'Widgets & cards'],
+    ]);
+    const picker = shadow(editor, 'va-card-layout-picker') as Updatable & { selected: string };
+    await picker.updateComplete;
+    expect(picker.selected).toBe('grid');
+    expect(
+      [...picker.shadowRoot!.querySelectorAll('.tile')].map((tile) => [
+        tile.getAttribute('data-type'),
+        tile.querySelector('.name')!.textContent,
+        tile.querySelector('[role=radio]')!.getAttribute('aria-checked'),
+      ]),
+    ).toEqual([
+      ['grid', 'Grid', 'true'],
+      ['view', 'Dashboard view', 'false'],
     ]);
   });
 
-  it('shows the background and night mode options on the Card tab', async () => {
-    const { editor } = await createEditor({});
-    await selectTab(editor, 'card');
-    const panel = shadow(editor, '[role=tabpanel]');
-    expect([...panel.children].map((el) => el.localName)).toEqual([
-      'va-card-background-editor',
-      'va-card-night-mode-editor',
-    ]);
+  it('summarises the header, background and night mode in their rows', async () => {
+    const summary = (editor: ViewAssistCardEditor, id: string) =>
+      shadow(editor, `#row-${id} .nav-description`).textContent;
+    let { editor } = await createEditor({});
+    expect(summary(editor, 'header')).toBe('Hidden');
+    expect(summary(editor, 'background')).toBe('View Assist background');
+    expect(summary(editor, 'night_mode')).toBe('10% brightness at night');
+    document.body.innerHTML = '';
+    ({ editor } = await createEditor({
+      header: { elements: [{ type: 'clock' }, { type: 'weather' }] },
+      background: { source: 'none' },
+      night_mode: { brightness: 25 },
+    }));
+    expect(summary(editor, 'header')).toBe('Clock, Weather');
+    expect(summary(editor, 'background')).toBe('None (theme background)');
+    expect(summary(editor, 'night_mode')).toBe('25% brightness at night');
   });
 
-  it('switches to the header tab', async () => {
+  it('opens a page from its row and goes back', async () => {
     const { editor } = await createEditor({});
-    await selectTab(editor, 'header');
-    expect(tabIds(editor)).toEqual({ header: true, layout: false });
-    const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable;
-    await tabs.updateComplete;
-    expect(shadow(tabs, '#tab-header').getAttribute('aria-selected')).toBe('true');
-    expect(shadow(tabs, '#tab-layout').getAttribute('aria-selected')).toBe('false');
-  });
-
-  it('supports arrow key navigation', async () => {
-    const { editor } = await createEditor({});
-    const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable;
-    await tabs.updateComplete;
-    shadow(tabs, '[role=tablist]').dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
-    );
+    await openPage(editor, 'background');
+    expect(editor.shadowRoot!.querySelector('.group')).toBeNull();
+    expect(shadow(editor, '.page-title').textContent).toBe('Background');
+    expect(shadow(editor, '#page-background va-card-background-editor')).toBeTruthy();
+    // No configuration tabs on a page.
+    expect(editor.shadowRoot!.querySelector('va-card-editor-tabs')).toBeNull();
+    (shadow(editor, '.page-header .back') as HTMLElement).click();
     await editor.updateComplete;
-    expect(editor.shadowRoot!.querySelector('va-card-background-editor')).not.toBeNull();
+    expect(groups(editor)).toHaveLength(3);
   });
 
-  it('returns to the same tab after closing a sub-editor', async () => {
+  it('shows the night mode options on their page', async () => {
+    const { editor } = await createEditor({});
+    await openPage(editor, 'night_mode');
+    expect(shadow(editor, '#page-night_mode va-card-night-mode-editor')).toBeTruthy();
+  });
+
+  it("shows a layout's own editor element on its page (the grid sizer)", async () => {
+    const { editor } = await createEditor({ layout: { type: 'grid' } });
+    await openPage(editor, 'layout');
+    // The options and the sizer are groups, like the main page.
+    const options = shadow(editor, '#page-layout #group-layout-options');
+    expect(options.querySelector('.group-title')!.textContent!.trim()).toBe('Grid size');
+    expect(options.querySelector('.group-help')!.textContent).toBe(
+      'How many boxes across and down, and the space between them.',
+    );
+    expect(options.querySelector('ha-form')).not.toBeNull();
+    const sizer = shadow(editor, '#page-layout va-card-grid-sizer') as Updatable;
+    await sizer.updateComplete;
+    expect(shadow(sizer, '.group .group-title').textContent).toBe('Column and row sizes');
+  });
+
+  it('opens an item from its row, which also has move and remove', async () => {
+    const { editor } = await createEditor({ widgets: [{ type: 'clock' }, { type: 'weather' }] });
+    const list = shadow(editor, 'va-card-widget-list') as Updatable;
+    await list.updateComplete;
+    const items = shadow(list, 'va-card-item-list') as Updatable;
+    await items.updateComplete;
+    const rows = [...items.shadowRoot!.querySelectorAll('.item')];
+    expect(rows).toHaveLength(2);
+    expect(
+      [...rows[0].querySelectorAll('ha-icon-button')].map(
+        (b) => (b as HTMLElement & { label: string }).label,
+      ),
+    ).toEqual(['Move up', 'Move down', 'Remove']);
+    (rows[1].querySelector('.open') as HTMLElement).click();
+    await editor.updateComplete;
+    const sub = shadow(editor, 'va-card-widget-editor') as HTMLElement & {
+      config: { type: string };
+    };
+    expect(sub.config.type).toBe('weather');
+  });
+
+  it('returns to the page an item was opened from', async () => {
     const { editor } = await createEditor({
       header: { elements: [{ type: 'status_icon', icon: 'mdi:x', attribute: 'muted' }] },
     });
-    await selectTab(editor, 'header');
+    await openPage(editor, 'header');
     shadow(editor, 'va-card-header-editor').dispatchEvent(
       new CustomEvent('edit-header-element', { detail: { index: 0 } }),
     );
     await editor.updateComplete;
     const sub = shadow(editor, 'va-card-header-element-editor');
     expect(sub).toBeTruthy();
-    expect(editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)')).toBeNull();
-
     sub.dispatchEvent(new CustomEvent('go-back'));
     await editor.updateComplete;
-    expect(tabIds(editor).header).toBe(true);
+    expect(shadow(editor, '#page-header va-card-header-editor')).toBeTruthy();
+  });
+});
+
+describe('panel spacing', () => {
+  it('leaves the same gap under every heading, whatever the first field is', async () => {
+    const { groupStyles } = await import('../src/editor/groups');
+    const css = String(groupStyles);
+    expect(css).toContain('.group > .group-title + :not(.group-help):not(.nav-row)');
+    expect(css).toContain('.group > .group-help + :not(.nav-row)');
+    expect(css).toMatch(/\.group > ha-form,\s*\.group > ha-alert \{\s*display: block;/);
+  });
+});
+
+describe('add button', () => {
+  it('opens a list of what can be added and adds the one picked', async () => {
+    const picker = document.createElement('va-card-add-picker') as Updatable & {
+      label: string;
+      options: { value: string; label: string }[];
+    };
+    picker.label = 'Add widget or card';
+    picker.options = [
+      { value: 'clock', label: 'Clock' },
+      { value: 'weather', label: 'Weather' },
+    ];
+    const picked = vi.fn();
+    picker.addEventListener('add-picked', (ev) =>
+      picked((ev as CustomEvent<{ value: string }>).detail.value),
+    );
+    document.body.appendChild(picker);
+    await picker.updateComplete;
+    const pill = shadow(picker, '.pill') as HTMLElement;
+    expect(pill.textContent!.trim()).toBe('Add widget or card');
+    expect(picker.shadowRoot!.querySelector('.options')).toBeNull();
+    pill.click();
+    await picker.updateComplete;
+    expect(pill.getAttribute('aria-expanded')).toBe('true');
+    const options = [...picker.shadowRoot!.querySelectorAll<HTMLElement>('.option')];
+    expect(options.map((o) => o.textContent!.trim())).toEqual(['Clock', 'Weather']);
+    options[1].click();
+    await picker.updateComplete;
+    expect(picked).toHaveBeenCalledWith('weather');
+    // Closed again after picking.
+    expect(picker.shadowRoot!.querySelector('.options')).toBeNull();
   });
 });
 
 describe('background editor', () => {
   async function backgroundForm(config: Partial<ViewAssistCardConfig>) {
     const result = await createEditor(config);
-    await selectTab(result.editor, 'card');
+    await openPage(result.editor, 'background');
     const bg = shadow(result.editor, 'va-card-background-editor') as Updatable;
     await bg.updateComplete;
     return { ...result, form: shadow(bg, 'ha-form') };
@@ -498,11 +735,78 @@ describe('legacy config', () => {
     } as Partial<ViewAssistCardConfig>);
     expect(changed).not.toHaveBeenCalled();
 
-    formChange(shadow(editor, 'ha-form'), { type: 'stack', gap: 12 });
+    await openPage(editor, 'layout');
+    formChange(shadow(editor, '#page-layout ha-form'), { type: 'grid', gap: 12 });
     const config = changed.mock.lastCall![0];
     expect(config).not.toHaveProperty('entity');
     expect(config).not.toHaveProperty('show_state');
     expect(config).not.toHaveProperty('tap_action');
     expect(config.widgets).toEqual([{ type: 'clock' }]);
+  });
+});
+
+describe('icon radio', () => {
+  it('shows each choice as an icon tile and moves with the arrow keys', async () => {
+    const radio = document.createElement('va-card-icon-radio') as Updatable & {
+      label: string;
+      value: string;
+      options: { value: string; label: string; icon: string }[];
+    };
+    radio.label = 'Vertical alignment';
+    radio.options = [
+      { value: 'start', label: 'Top', icon: 'M0' },
+      { value: 'end', label: 'Bottom', icon: 'M1' },
+    ];
+    radio.value = 'start';
+    const changed = vi.fn();
+    radio.addEventListener('icon-radio-changed', (ev) =>
+      changed((ev as CustomEvent<{ value: string }>).detail.value),
+    );
+    document.body.appendChild(radio);
+    await radio.updateComplete;
+    const buttons = [...radio.shadowRoot!.querySelectorAll<HTMLElement>('[role=radio]')];
+    expect(buttons.map((b) => [b.textContent!.trim(), b.getAttribute('aria-checked')])).toEqual([
+      ['Top', 'true'],
+      ['Bottom', 'false'],
+    ]);
+    buttons[1].click();
+    expect(changed).toHaveBeenLastCalledWith('end');
+    buttons[0].click(); // already chosen
+    expect(changed).toHaveBeenCalledTimes(1);
+    shadow(radio, '[role=radiogroup]').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    );
+    expect(changed).toHaveBeenLastCalledWith('end');
+  });
+});
+
+describe('confirm dialog', () => {
+  async function ask() {
+    const dialog = document.createElement('va-card-confirm-dialog') as Updatable & {
+      ask(options: Record<string, string>): Promise<boolean>;
+    };
+    document.body.appendChild(dialog);
+    await dialog.updateComplete;
+    const answer = dialog.ask({
+      title: 'Delete?',
+      message: 'Gone.',
+      confirm: 'Delete',
+      cancel: 'Cancel',
+    });
+    await dialog.updateComplete;
+    return { dialog, answer };
+  }
+
+  it('starts on Cancel, and answers yes only for the confirm button', async () => {
+    const { dialog, answer } = await ask();
+    expect(dialog.shadowRoot!.activeElement?.className).toBe('cancel');
+    (shadow(dialog, '.confirm') as HTMLElement).click();
+    expect(await answer).toBe(true);
+  });
+
+  it('answers no when closed another way (Escape, backdrop)', async () => {
+    const { dialog, answer } = await ask();
+    shadow(dialog, 'dialog').dispatchEvent(new Event('close'));
+    expect(await answer).toBe(false);
   });
 });

@@ -310,14 +310,14 @@ describe('card item editor', () => {
     return itemEditor;
   }
 
-  it('lists "Home Assistant card" in the add dropdown, after the widgets', async () => {
+  it('lists "Home Assistant card" in the add list, after the widgets', async () => {
     const { editor } = await createEditor({});
     const list = shadow(editor, 'va-card-widget-list') as Updatable;
     await list.updateComplete;
-    const form = shadow(list, 'ha-form') as unknown as {
-      schema: { selector: { select: { options: { value: string; label: string }[] } } }[];
+    const add = shadow(list, 'va-card-add-picker') as unknown as Updatable & {
+      options: { value: string; label: string }[];
     };
-    const options = form.schema[0].selector.select.options;
+    const options = add.options;
     expect(options.map((o) => o.value)).toEqual(['clock', 'weather', 'timers', 'todo', 'card']);
     expect(options.map((o) => o.label)).toEqual([
       'Clock',
@@ -328,28 +328,82 @@ describe('card item editor', () => {
     ]);
   });
 
-  it('adding a card opens the HA card picker', async () => {
+  it("adding a card opens HA's card picker in an Add card window", async () => {
     const { editor, changed } = await createEditor({});
     const list = shadow(editor, 'va-card-widget-list') as Updatable;
     await list.updateComplete;
-    shadow(list, 'ha-form').dispatchEvent(
-      new CustomEvent('value-changed', { detail: { value: { type: 'card' } } }),
-    );
-    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'card' }]);
+    const dialog = shadow(list, 'va-card-picker-dialog') as Updatable;
+    const native = () => shadow(dialog, 'dialog') as HTMLDialogElement;
+    expect(native().open).toBe(false);
+    // No picker (a preview of every card) until it opens.
+    expect(dialog.shadowRoot!.querySelector('hui-card-picker')).toBeNull();
 
-    await editor.updateComplete;
-    const itemEditor = shadow(editor, 'va-card-card-item-editor') as Updatable;
-    await itemEditor.updateComplete;
-    const picker = shadow(itemEditor, 'hui-card-picker') as HTMLElement & { lovelace: unknown };
-    expect(picker).toBeTruthy();
+    shadow(list, 'va-card-add-picker').dispatchEvent(
+      new CustomEvent('add-picked', { detail: { value: 'card' } }),
+    );
+    await dialog.updateComplete;
+    expect(native().open).toBe(true);
+    expect(shadow(dialog, '.title').textContent).toBe('Add card');
+    // Nothing is added until a card is picked.
+    expect(changed).not.toHaveBeenCalled();
+    const picker = shadow(dialog, 'hui-card-picker') as HTMLElement & { lovelace: unknown };
     expect(picker.lovelace).toEqual({ config: { views: [] } });
+
+    const leaked = vi.fn();
+    document.body.addEventListener('config-changed', leaked);
+    picker.dispatchEvent(
+      new CustomEvent('config-changed', {
+        detail: { config: { type: 'markdown', content: 'Hi' } },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    document.body.removeEventListener('config-changed', leaked);
+    // Only the card editor's own config-changed (with the new widget) reaches HA.
+    expect(leaked.mock.calls.every(([ev]) => 'widgets' in (ev as CustomEvent).detail.config)).toBe(
+      true,
+    );
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'card', card: { type: 'markdown', content: 'Hi' } },
+    ]);
+    await dialog.updateComplete;
+    expect(native().open).toBe(false);
+
+    // The new card's editor opens.
+    await editor.updateComplete;
+    const itemEditor = shadow(editor, 'va-card-card-item-editor') as Updatable & {
+      config: unknown;
+    };
+    expect(itemEditor.config).toEqual({ type: 'card', card: { type: 'markdown', content: 'Hi' } });
   });
 
-  it('picking a card stores it without leaking the picker event to HA', async () => {
-    const { editor, changed } = await createEditor({ widgets: [{ type: 'card' }] });
+  it('closes the Add card window without adding anything', async () => {
+    const { editor, changed } = await createEditor({});
+    const list = shadow(editor, 'va-card-widget-list') as Updatable;
+    await list.updateComplete;
+    const dialog = shadow(list, 'va-card-picker-dialog') as Updatable & {
+      open(): Promise<void>;
+    };
+    await dialog.open();
+    (shadow(dialog, '.close') as HTMLElement).click();
+    await dialog.updateComplete;
+    expect((shadow(dialog, 'dialog') as HTMLDialogElement).open).toBe(false);
+    expect(dialog.shadowRoot!.querySelector('hui-card-picker')).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('an item without a card offers the Add card window, and stores the pick without leaking', async () => {
+    const { editor, changed } = await createEditor({
+      widgets: [{ type: 'card', transparency: 40 }],
+    });
     const itemEditor = await openItem(editor);
-    const picker = shadow(itemEditor, 'hui-card-picker');
-    picker.dispatchEvent(
+    // No picker inline any more.
+    expect(itemEditor.shadowRoot!.querySelector(':scope > .options hui-card-picker')).toBeNull();
+    (shadow(itemEditor, '.choose-card') as HTMLElement).click();
+    const dialog = shadow(itemEditor, 'va-card-picker-dialog') as Updatable;
+    await dialog.updateComplete;
+    expect((shadow(dialog, 'dialog') as HTMLDialogElement).open).toBe(true);
+    shadow(dialog, 'hui-card-picker').dispatchEvent(
       new CustomEvent('config-changed', {
         detail: { config: { type: 'entities', entities: [] } },
         bubbles: true,
@@ -359,7 +413,7 @@ describe('card item editor', () => {
     // Exactly one config-changed reached HA, and it is the whole card config.
     expect(changed).toHaveBeenCalledTimes(1);
     expect(changed.mock.lastCall![0].widgets).toEqual([
-      { type: 'card', card: { type: 'entities', entities: [] } },
+      { type: 'card', transparency: 40, card: { type: 'entities', entities: [] } },
     ]);
   });
 
@@ -394,17 +448,43 @@ describe('card item editor', () => {
       (shadow(itemEditor, 'hui-card-element-editor') as FakeElementEditor).toggleMode,
     ).toHaveBeenCalledOnce();
 
+    // Change card type: the Add card window; the current card stays until another is picked.
+    const calls = changed.mock.calls.length;
     (changeType as HTMLElement).click();
-    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'card', slot: 'main' }]);
+    const dialog = shadow(itemEditor, 'va-card-picker-dialog') as Updatable;
+    await dialog.updateComplete;
+    expect((shadow(dialog, 'dialog') as HTMLDialogElement).open).toBe(true);
+    expect(changed.mock.calls.length).toBe(calls);
+    shadow(dialog, 'hui-card-picker').dispatchEvent(
+      new CustomEvent('config-changed', { detail: { config: { type: 'entities' } } }),
+    );
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'card', slot: 'main', card: { type: 'entities' } },
+    ]);
   });
 
-  it('sets transparency from the slider, omitting it when solid', async () => {
-    // (single-slot stack layout: no tabs, just the options)
+  it('keeps the card when the Change card type window is closed', async () => {
     const { editor, changed } = await createEditor({
       widgets: [{ type: 'card', card: { type: 'markdown' } }],
     });
     const itemEditor = await openItem(editor);
-    const form = shadow(itemEditor, 'ha-form') as HTMLElement & {
+    (shadow(itemEditor, '.change-type') as HTMLElement).click();
+    const dialog = shadow(itemEditor, 'va-card-picker-dialog') as Updatable;
+    await dialog.updateComplete;
+    (shadow(dialog, '.close') as HTMLElement).click();
+    await dialog.updateComplete;
+    expect((shadow(dialog, 'dialog') as HTMLDialogElement).open).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+    expect(shadow(itemEditor, 'hui-card-element-editor')).toBeTruthy();
+  });
+
+  it('sets transparency from the slider, omitting it when solid', async () => {
+    // (the first form is the options; a grid puts the position on its own tab)
+    const { editor, changed } = await createEditor({
+      widgets: [{ type: 'card', card: { type: 'markdown' } }],
+    });
+    const itemEditor = await openItem(editor);
+    const form = shadow(itemEditor, '#group-style ha-form') as HTMLElement & {
       schema: { name: string; selector: { number?: { mode: string; max: number } } }[];
     };
     expect(form.schema.map((f) => f.name)).toEqual(['transparency', 'scale', 'show_border']); // one slot
@@ -427,7 +507,9 @@ describe('card item editor', () => {
       widgets: [{ type: 'card', card: { type: 'markdown' } }],
     });
     const itemEditor = await openItem(editor);
-    const form = shadow(itemEditor, 'ha-form') as HTMLElement & { data: Record<string, unknown> };
+    const form = shadow(itemEditor, '#group-style ha-form') as HTMLElement & {
+      data: Record<string, unknown>;
+    };
     expect(form.data.scale).toBe(100);
     const change = (value: unknown) =>
       form.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
@@ -446,7 +528,9 @@ describe('card item editor', () => {
       widgets: [{ type: 'card', card: { type: 'markdown' } }],
     });
     const itemEditor = await openItem(editor);
-    const form = shadow(itemEditor, 'ha-form') as HTMLElement & { data: Record<string, unknown> };
+    const form = shadow(itemEditor, '#group-style ha-form') as HTMLElement & {
+      data: Record<string, unknown>;
+    };
     expect(form.data.show_border).toBe(true);
     const change = (value: unknown) =>
       form.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
@@ -466,19 +550,22 @@ describe('card item editor', () => {
       widgets: [{ type: 'card', card: { type: 'markdown' }, transparency: 20 }],
     });
     const itemEditor = await openItem(editor);
-    const bar = shadow(itemEditor, 'va-card-editor-tabs') as Updatable;
-    await bar.updateComplete;
-    // Options tab first: the card's options and HA's card editor.
-    expect(shadow(itemEditor, '.options').hasAttribute('hidden')).toBe(false);
-    (shadow(bar, '#tab-position') as HTMLElement).click();
-    await itemEditor.updateComplete;
-    // HA's card editor stays mounted (hidden) so it keeps its state.
-    expect(shadow(itemEditor, '.options').hasAttribute('hidden')).toBe(true);
-    expect(shadow(itemEditor, '.options hui-card-element-editor')).toBeTruthy();
-    const position = [...itemEditor.shadowRoot!.children].find((el) => el.localName === 'ha-form')!;
+    // Panels: Layout and Positioning, Style (background, size, border), Settings (HA's editor).
+    expect(
+      [...itemEditor.shadowRoot!.querySelectorAll('.group')].map((group) => [
+        group.id,
+        group.querySelector('.group-title')!.textContent,
+      ]),
+    ).toEqual([
+      ['group-layout', 'Layout and Positioning'],
+      ['group-style', 'Style'],
+      ['group-settings', 'Settings'],
+    ]);
+    expect(shadow(itemEditor, '#group-settings hui-card-element-editor')).toBeTruthy();
+    const position = shadow(itemEditor, '#group-layout va-card-placement-grid');
     position.dispatchEvent(
-      new CustomEvent('value-changed', {
-        detail: { value: { box: '1:1', column_span: 1, row_span: 2 } },
+      new CustomEvent('placement-changed', {
+        detail: { placement: { row: 1, column: 1, row_span: 2 } },
       }),
     );
     expect(changed.mock.lastCall![0].widgets).toEqual([

@@ -41,6 +41,7 @@ import {
   timerName,
 } from '../viewassist/timers';
 import type { VATimer, VATimerClass } from '../viewassist/types';
+import { formSection, numberedChoice } from '../utils/form-sections';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
 
@@ -716,30 +717,27 @@ export const timersWidget = defineWidget<TimersWidgetConfig>(
     schema: (t, config) => {
       const panel = config.layout === 'panel';
       return [
-        {
-          name: 'layout',
-          selector: {
-            select: {
-              mode: 'dropdown' as const,
-              options: TIMERS_LAYOUTS.map((value) => ({
-                value,
-                label: t(`options.layout.${value}`),
-              })),
-            },
+        formSection('style', [
+          // The `layout` option, shown as "Mode".
+          numberedChoice(
+            'layout',
+            TIMERS_LAYOUTS.map((value) => ({ value, label: t(`options.layout.${value}`) })),
+          ),
+          {
+            name: '',
+            type: 'grid' as const,
+            schema: [
+              ...(panel ? [] : [{ name: 'show_background', selector: { boolean: {} } }]),
+              ...(panel || config.show_background
+                ? [{ name: 'transparency', selector: transparencySelector }]
+                : []),
+            ],
           },
-        },
-        ...(panel ? [{ name: 'title', selector: { text: {} } }] : []),
-        {
-          name: '',
-          type: 'grid' as const,
-          schema: [
-            ...(panel ? [] : [{ name: 'show_background', selector: { boolean: {} } }]),
-            ...(panel || config.show_background
-              ? [{ name: 'transparency', selector: transparencySelector }]
-              : []),
-          ],
-        },
-        { name: 'confirm_cancel', selector: { boolean: {} } },
+        ]),
+        formSection('settings', [
+          ...(panel ? [{ name: 'title', selector: { text: {} } }] : []),
+          { name: 'confirm_cancel', selector: { boolean: {} } },
+        ]),
       ];
     },
   },

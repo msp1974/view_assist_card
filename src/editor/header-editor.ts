@@ -1,5 +1,6 @@
+import { mdiCircleOutline } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
-import { property, state } from 'lit/decorators.js';
+import { property } from 'lit/decorators.js';
 import { getHeaderElement, headerElementList } from '../header/elements';
 import {
   HEADER_HEIGHTS,
@@ -11,6 +12,7 @@ import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
+import './add-picker';
 import './events';
 import { moveItem, type ListItem } from './item-list';
 import { editorStyles } from './styles';
@@ -27,9 +29,6 @@ export class HeaderEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
   @property({ attribute: false }) public header?: HeaderConfig;
-
-  /** Bound to the "Add element" picker; replaced with a fresh object to reset it after each add. */
-  @state() private _addData: { type?: string } = {};
 
   private get _shown(): boolean {
     return !!this.header && this.header.show !== false;
@@ -101,14 +100,17 @@ export class HeaderEditor extends LitElement {
         @item-edit=${(ev: CustomEvent<{ index: number }>) =>
           fireEvent(this, 'edit-header-element', { index: ev.detail.index })}
       ></va-card-item-list>
-      <ha-form
+      <va-card-add-picker
         class="add"
-        .hass=${this.hass}
-        .data=${this._addData}
-        .schema=${this._addSchema()}
-        .computeLabel=${() => this._t('add_element')}
-        @value-changed=${this._addElement}
-      ></ha-form>
+        .label=${this._t('add_element')}
+        .options=${headerElementList().map((definition) => ({
+          value: definition.type,
+          label: this._t(`element_types.${definition.type}`),
+          // A status icon's own icon is chosen per element.
+          icon: definition.icon || mdiCircleOutline,
+        }))}
+        @add-picked=${(ev: CustomEvent<{ value: string }>) => this._addElement(ev.detail.value)}
+      ></va-card-add-picker>
     `;
   }
 
@@ -134,23 +136,6 @@ export class HeaderEditor extends LitElement {
       description,
       ...(element.type === 'status_icon' ? { icon: element.icon } : { iconPath: definition.icon }),
     };
-  }
-
-  private _addSchema(): readonly HaFormSchema[] {
-    return [
-      {
-        name: 'type',
-        selector: {
-          select: {
-            mode: 'dropdown',
-            options: headerElementList().map((definition) => ({
-              value: definition.type,
-              label: this._t(`element_types.${definition.type}`),
-            })),
-          },
-        },
-      },
-    ];
   }
 
   private _t(key: string): string {
@@ -182,10 +167,8 @@ export class HeaderEditor extends LitElement {
     this._emit(this._elements.length ? { ...this.header, show: false } : undefined);
   }
 
-  private _addElement(ev: CustomEvent<{ value: { type?: string } }>): void {
-    ev.stopPropagation();
-    const definition = ev.detail.value.type ? getHeaderElement(ev.detail.value.type) : undefined;
-    this._addData = {};
+  private _addElement(type: string): void {
+    const definition = getHeaderElement(type);
     if (!definition) return;
     const elements = [...this._elements, { ...definition.stub }];
     this._elementsChanged(elements);

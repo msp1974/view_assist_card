@@ -1,5 +1,5 @@
-import { html, LitElement, nothing } from 'lit';
-import { property, state } from 'lit/decorators.js';
+import { css, html, LitElement, nothing } from 'lit';
+import { property } from 'lit/decorators.js';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { stripDefaults } from '../utils/config';
@@ -8,13 +8,19 @@ import { fireEvent } from '../utils/fire-event';
 import { getWidget, type WidgetConfig } from '../widgets';
 import type { LayoutConfig, LayoutDefinition } from '../layouts';
 import './events';
-import { activeItemTab, renderItemTabs, renderPlacement, type ItemTab } from './placement';
+import { iconChoiceOf, splitFormSections } from '../utils/form-sections';
+import { groupStyles } from './groups';
+import './icon-radio';
+import { placementStyles, renderLayoutPanel } from './placement';
 import { editorStyles } from './styles';
 import { renderSubEditorHeader, subEditorHeaderStyles } from './sub-editor-header';
 
 /**
- * Options for one widget - the equivalent of HA's sub-element editor (back arrow + form).
- * The form is built from the widget definition's schema. Emits `widget-config-changed` and `go-back`.
+ * Options for one widget - the equivalent of HA's sub-element editor (back arrow + options).
+ * Built from the widget definition's schema: each `formSection()` is a panel (title and help from
+ * `widgets.<type>.sections.<name>`), fields outside a section go in an "Options" panel, and in a
+ * layout that places items, a last panel sets its position. Emits `widget-config-changed` and
+ * `go-back`.
  */
 export class WidgetEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
@@ -29,34 +35,32 @@ export class WidgetEditor extends LitElement {
 
   @property({ attribute: false }) public layout?: LayoutConfig;
 
-  @state() private _tab: ItemTab = 'options';
+  /** Every item in the layout, and this one's index (for placing it among them). */
+  @property({ attribute: false }) public widgets: WidgetConfig[] = [];
+
+  @property({ attribute: false }) public index = 0;
 
   protected override render() {
     const definition = this.config && getWidget(this.config.type);
     if (!this.hass || !definition) return nothing;
 
     const t = scopedLocalize(this.hass, `widgets.${definition.type}`);
-    const tab = activeItemTab(this.layoutDef, this._tab);
     const data = { ...definition.defaults, ...this.config };
-    const schema: HaFormSchema[] = [
-      ...(this.slots.length > 1
-        ? [{ name: 'slot', selector: { select: { mode: 'dropdown', options: [...this.slots] } } }]
-        : []),
-      ...definition.schema(t, data, scopedLocalize(this.hass, 'common')),
-    ];
+    const groups = splitFormSections(
+      definition.schema(t, data, scopedLocalize(this.hass, 'common')),
+    );
+    // A position picker only when the layout has more than one slot: in the first panel.
+    if (this.slots.length > 1) {
+      const slot: HaFormSchema = {
+        name: 'slot',
+        selector: { select: { mode: 'dropdown', options: [...this.slots] } },
+      };
+      if (groups.length) groups[0].schema.unshift(slot);
+      else groups.push({ schema: [slot] });
+    }
 
-    return html`
-      ${renderSubEditorHeader(this, this.hass, t('name'), { path: definition.icon })}
-      ${renderItemTabs(this.hass, this.layoutDef, tab, (next) => (this._tab = next))}
-      ${
-        tab === 'position'
-          ? renderPlacement(this.hass, this.layoutDef, this.layout, this.config, (config) =>
-              fireEvent(this, 'widget-config-changed', { config }),
-            )
-          : nothing
-      }
+    const form = (schema: HaFormSchema[]) => html`
       <ha-form
-        ?hidden=${tab !== 'options'}
         .hass=${this.hass}
         .data=${data}
         .schema=${schema}
@@ -65,6 +69,41 @@ export class WidgetEditor extends LitElement {
         @value-changed=${this._valueChanged}
       ></ha-form>
     `;
+
+    return html`
+      ${renderSubEditorHeader(this, this.hass, t('name'), { path: definition.icon })}
+      ${renderLayoutPanel(
+        this.hass,
+        this.layoutDef,
+        this.layout,
+        this.config,
+        (config) => fireEvent(this, 'widget-config-changed', { config }),
+        { widgets: this.widgets, index: this.index },
+      )}
+      ${groups.map((group) => {
+        const help = group.name
+          ? tryLocalize(this.hass, `${this._scope}.sections.${group.name}.help`)
+          : undefined;
+        return html`
+          <div class="group" data-section=${group.name ?? 'options'}>
+            <div class="group-title">
+              ${
+                group.name
+                  ? (tryLocalize(this.hass, `${this._scope}.sections.${group.name}.title`) ??
+                    localize(this.hass, `editor.sections.${group.name}`))
+                  : localize(this.hass, 'editor.item_options')
+              }
+            </div>
+            ${help ? html`<div class="group-help">${help}</div>` : nothing}
+            ${this._renderFields(group.schema, data, form)}
+          </div>
+        `;
+      })}
+    `;
+  }
+
+  private get _scope(): string {
+    return `widgets.${this.config.type}`;
   }
 
   private _computeLabel = (schema: HaFormSchema): string =>
@@ -75,12 +114,58 @@ export class WidgetEditor extends LitElement {
   private _computeHelper = (schema: HaFormSchema): string | undefined =>
     tryLocalize(this.hass, `widgets.${this.config.type}.helpers.${schema.name}`);
 
+  /**
+   * A panel's fields in order: `iconChoice()` fields as icon tiles, runs of other fields in an
+   * ha-form between them.
+   */
+  private _renderFields(
+    schema: HaFormSchema[],
+    data: WidgetConfig,
+    form: (schema: HaFormSchema[]) => unknown,
+  ) {
+    const parts: unknown[] = [];
+    let run: HaFormSchema[] = [];
+    const flush = () => {
+      if (run.length) parts.push(html`<div class="fields">${form(run)}</div>`);
+      run = [];
+    };
+    for (const field of schema) {
+      const options = iconChoiceOf(field);
+      if (!options) {
+        run.push(field);
+        continue;
+      }
+      flush();
+      const value = (data as Record<string, unknown>)[field.name];
+      parts.push(html`
+        <va-card-icon-radio
+          class="fields"
+          data-name=${field.name}
+          .label=${this._computeLabel(field)}
+          .options=${options.map((option) => ({ ...option, value: String(option.value) }))}
+          .value=${String(value ?? '')}
+          @icon-radio-changed=${(ev: CustomEvent<{ value: string }>) => {
+            ev.stopPropagation();
+            const picked = options.find((option) => String(option.value) === ev.detail.value);
+            if (picked) this._setValue({ ...data, [field.name]: picked.value });
+          }}
+        ></va-card-icon-radio>
+      `);
+    }
+    flush();
+    return parts;
+  }
+
   private _valueChanged(ev: CustomEvent<{ value: WidgetConfig }>): void {
     ev.stopPropagation();
+    this._setValue(ev.detail.value);
+  }
+
+  private _setValue(next: WidgetConfig): void {
     const definition = getWidget(this.config.type);
     if (!definition) return;
     // Write only what differs from the defaults so YAML stays minimal; always keep `type`.
-    const value = definition.normalize?.(ev.detail.value) ?? ev.detail.value;
+    const value = definition.normalize?.(next) ?? next;
     const config = {
       ...stripDefaults(value, definition.defaults),
       type: definition.type,
@@ -88,7 +173,20 @@ export class WidgetEditor extends LitElement {
     fireEvent(this, 'widget-config-changed', { config });
   }
 
-  static override styles = [editorStyles, subEditorHeaderStyles];
+  static override styles = [
+    editorStyles,
+    groupStyles,
+    placementStyles,
+    subEditorHeaderStyles,
+    css`
+      .fields {
+        display: block;
+      }
+      .fields + .fields {
+        margin-top: 16px;
+      }
+    `,
+  ];
 }
 
 safeDefine('va-card-widget-editor', WidgetEditor);

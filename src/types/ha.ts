@@ -196,6 +196,19 @@ export interface HaFormBaseSchema {
 
 export interface HaFormSelectorSchema extends HaFormBaseSchema {
   selector: Record<string, unknown>;
+  /**
+   * Not used by HA - our widget editor shows the field as icon tiles (`iconChoice()` in
+   * utils/form-sections.ts). The selector stays a valid select for ha-form.
+   */
+  icon_choice?: readonly IconChoiceOption[];
+}
+
+/** One icon tile of an `icon_choice` field; `value` keeps its type (e.g. a boolean). */
+export interface IconChoiceOption {
+  value: string | number | boolean;
+  label: string;
+  /** MDI path. */
+  icon: string;
 }
 
 export interface HaFormGridSchema extends HaFormBaseSchema {
