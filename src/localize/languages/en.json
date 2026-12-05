@@ -244,7 +244,8 @@
         "date_font_size": "Date font size",
         "time_font_weight": "Time font weight",
         "date_font_weight": "Date font weight",
-        "date_spacing": "Space between time and date"
+        "date_spacing": "Space between time and date",
+        "align": "Alignment"
       },
       "helpers": {
         "language": "Leave empty to use your Home Assistant language.",
@@ -257,6 +258,11 @@
           "medium": "Medium",
           "long": "Long",
           "full": "Full (with weekday)"
+        },
+        "align": {
+          "left": "Left",
+          "center": "Center",
+          "right": "Right"
         }
       }
     },

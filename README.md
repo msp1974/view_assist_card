@@ -57,6 +57,7 @@ widgets:
     show_seconds: false
     show_date: true
     date_format: full # short | medium | long | full
+    align: center # left | center | right (time and date)
     language: fr # optional, defaults to your HA language
     time_font_size: 8rem # optional: px number or CSS size (rem, em, %, vw, cqi = % of card width)
     date_font_size: 32 # optional, 32 = 32px
@@ -65,7 +66,8 @@ widgets:
     date_font_weight: medium # optional
 ```
 
-The clock widget always uses the 12/24-hour setting of the View Assist device, then your Home
+The clock sizes itself to the space it is given (both its width and height), so it never spills
+out of a grid box; set font sizes are used exactly as given instead. The clock widget always uses the 12/24-hour setting of the View Assist device, then your Home
 Assistant profile, then the language. In 12-hour time it shows no AM/PM, like a bedside or kitchen
 clock. The header clock does the same. An old `time_format` option on either is ignored and
 removed on the next edit.

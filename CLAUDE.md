@@ -125,6 +125,11 @@ widgets:
   Content belongs in widgets, so it can share a grid with other items (weather and timers started
   as layouts; `migrate.ts` turns old `layout: weather|timers` configs into a 1×1 grid holding that
   widget, in `setConfig` and the editor).
+- **Clock widget** fits its own box (size container, 10/3 fallback ratio): time
+  `min(18cqw, 60cqh, 10rem)` (85cqh without a date), date `min(5cqw, --va-clock-date-fit, 17cqh,
+3rem)`, where `--va-clock-date-fit` is set inline from the formatted date's length
+  (`DATE_CHAR_EM`) so any date fits across on one line. Set font sizes override this as given.
+  `align` (left/center/right) sets the flex column's `align-items` and `text-align`.
 - **Timers widget** lists `listedTimers()` (active + expired, ringing first) from `va.timers`. It
   re-renders on `va`/locale changes only (`entities` is `[]`), and ticks on server-second
   boundaries only while something counts down (every minute while only day/time labels show).
@@ -315,7 +320,7 @@ widgets:
   header is hidden), so `height: 100%` never resolves. `ViewportFitController`
   (`utils/viewport-fit.ts`) measures the card's top and sets `--va-card-viewport-height` in panel
   views, so the card fills the screen exactly and `.body` is the height left under our header.
-- Full-space widgets (weather, timers) are `container-type: size` on their host with an `aspect-ratio`
+- Full-space widgets (weather, timers, to-do, clock) are `container-type: size` on their host with an `aspect-ratio`
   fallback (plus `max-height: 100%`) where nothing gives them a height, and size everything as
   `min(Xcqw, Ycqh)` so they fit both dimensions. Keep a rough cqh height budget in a comment. The
   grid layout sets `align-self: stretch` on items, because grid items with an aspect ratio would

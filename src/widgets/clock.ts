@@ -26,11 +26,29 @@ import type { WidgetConfig } from './types';
 const DATE_FORMATS = ['short', 'medium', 'long', 'full'] as const;
 type DateFormat = (typeof DATE_FORMATS)[number];
 
+export const CLOCK_ALIGNS = ['left', 'center', 'right'] as const;
+export type ClockAlign = (typeof CLOCK_ALIGNS)[number];
+
+/** Flex alignment for each text alignment (the lines are stacked in a flex column). */
+const FLEX_ALIGN: Record<ClockAlign, string> = {
+  left: 'flex-start',
+  center: 'center',
+  right: 'flex-end',
+};
+
+/**
+ * Average width of a date character in em, for fitting the date to the width. Generous, so
+ * proportional text in any language stays inside (it only makes the date a little smaller).
+ */
+const DATE_CHAR_EM = 0.55;
+
 export interface ClockWidgetConfig extends WidgetConfig {
   type: 'clock';
   show_seconds?: boolean;
   show_date?: boolean;
   date_format?: DateFormat;
+  /** Horizontal alignment of the time and date. */
+  align?: ClockAlign;
   /** BCP 47 language for formatting; defaults to the user's HA language. */
   language?: string;
   /** Number (px) or CSS length, e.g. `6rem`, `20cqi`. Empty = scale with the card. */
@@ -53,6 +71,7 @@ const DEFAULTS: Partial<ClockWidgetConfig> = {
   show_seconds: false,
   show_date: true,
   date_format: 'full',
+  align: 'center',
 };
 
 /**
@@ -79,55 +98,97 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
       deviceFormat: this.va?.config?.dashboard?.display_settings?.time_format,
     });
 
+    const date = config.show_date
+      ? getDateTimeFormat(
+          resolveLanguage(config.language, this.hass?.locale?.language, this.hass?.language),
+          { timeZone: resolveTimeZone(this.hass), dateStyle: config.date_format },
+        ).format(now)
+      : undefined;
+    const align: ClockAlign = CLOCK_ALIGNS.includes(config.align as ClockAlign)
+      ? (config.align as ClockAlign)
+      : 'center';
+
     return html`
       <div
-        class="time"
-        style=${styleMap({
-          fontSize: cssSize(config.time_font_size) ?? null,
-          fontWeight: cssFontWeight(config.time_font_weight) ?? null,
-        })}
+        class="clock ${date === undefined ? 'no-date' : ''}"
+        style=${styleMap({ alignItems: FLEX_ALIGN[align], textAlign: align })}
       >
-        ${withoutDayPeriod(timeParts)
-          .map((part) => part.value)
-          .join('')}
+        <div
+          class="time"
+          style=${styleMap({
+            fontSize: cssSize(config.time_font_size) ?? null,
+            fontWeight: cssFontWeight(config.time_font_weight) ?? null,
+          })}
+        >
+          ${withoutDayPeriod(timeParts)
+            .map((part) => part.value)
+            .join('')}
+        </div>
+        ${
+          date === undefined
+            ? nothing
+            : html`<div
+                class="date"
+                style=${styleMap({
+                  // The widest the date can be and still fit across (see DATE_CHAR_EM).
+                  '--va-clock-date-fit': `${(96 / (DATE_CHAR_EM * Math.max(date.length, 1))).toFixed(2)}cqw`,
+                  fontSize: cssSize(config.date_font_size) ?? null,
+                  fontWeight: cssFontWeight(config.date_font_weight) ?? null,
+                  marginTop: cssOffset(config.date_spacing) ?? null,
+                })}
+              >
+                ${date}
+              </div>`
+        }
       </div>
-      ${
-        config.show_date
-          ? html`<div
-              class="date"
-              style=${styleMap({
-                fontSize: cssSize(config.date_font_size) ?? null,
-                fontWeight: cssFontWeight(config.date_font_weight) ?? null,
-                marginTop: cssOffset(config.date_spacing) ?? null,
-              })}
-            >
-              ${getDateTimeFormat(
-                resolveLanguage(config.language, this.hass?.locale?.language, this.hass?.language),
-                { timeZone: resolveTimeZone(this.hass), dateStyle: config.date_format },
-              ).format(now)}
-            </div>`
-          : nothing
-      }
     `;
   }
 
   static override styles = [
     VAWidget.styles,
     css`
+      /*
+       * Sized to its own box (a size container) so it always fits the space it is given: every
+       * default size is the smaller of a width share (cqw) and a height share (cqh). Without a
+       * given height (stack layout, masonry, editor preview) it takes a ratio, capped at the height
+       * available; the explicit width stops aspect-ratio narrowing it in a box with a height.
+       * Height budget: time 60cqh (line-height 1) + date 17cqh x 1.25 = 81cqh, plus date_spacing.
+       * Set font sizes are used as given.
+       */
       :host {
-        text-align: var(--va-clock-text-align, center);
+        container-type: size;
+        width: 100%;
+        aspect-ratio: var(--va-clock-aspect-ratio, 10 / 3);
+        max-height: 100%;
         color: var(--primary-text-color);
       }
+      .clock {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        overflow: hidden;
+      }
       .time {
-        font-size: var(--va-clock-time-font-size, clamp(2.5rem, 18cqi, 10rem));
+        /* At most 8 characters (h:mm:ss) of tabular digits, ~0.6em each: 18cqw always fits. */
+        font-size: var(--va-clock-time-font-size, min(18cqw, 60cqh, 10rem));
         font-weight: var(--va-clock-time-font-weight, var(--ha-font-weight-light, 300));
         line-height: 1;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
+      .no-date .time {
+        font-size: var(--va-clock-time-font-size, min(18cqw, 85cqh, 10rem));
+      }
       .date {
+        max-width: 100%;
         margin-top: var(--va-clock-date-spacing, 0);
-        font-size: var(--va-clock-date-font-size, clamp(1rem, 5cqi, 3rem));
+        font-size: var(
+          --va-clock-date-font-size,
+          min(5cqw, var(--va-clock-date-fit, 5cqw), 17cqh, 3rem)
+        );
+        line-height: 1.25;
+        white-space: nowrap;
         color: var(--secondary-text-color);
       }
     `,
@@ -174,6 +235,12 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
             },
           ]
         : []),
+      {
+        name: 'align',
+        selector: {
+          select: { mode: 'dropdown', options: selectOptions(t, 'align', CLOCK_ALIGNS) },
+        },
+      },
       // One row per text element: size and weight side by side.
       {
         name: '',
@@ -199,6 +266,9 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
       { name: 'language', selector: { language: {} } },
     ],
     validate(config) {
+      if (config.align !== undefined && !CLOCK_ALIGNS.includes(config.align)) {
+        throw new Error(`clock: align must be one of ${CLOCK_ALIGNS.join(', ')}`);
+      }
       if (config.date_format !== undefined && !DATE_FORMATS.includes(config.date_format)) {
         throw new Error(`clock: date_format must be one of ${DATE_FORMATS.join(', ')}`);
       }

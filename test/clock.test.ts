@@ -169,6 +169,63 @@ describe('clock widget', () => {
     expect(field.selector).toEqual({ text: {} });
   });
 
+  it('aligns the time and date left, centre or right', async () => {
+    const clockStyle = async (config: Partial<ClockWidgetConfig>) => {
+      document.body.innerHTML = '';
+      const clock = await createClock(config);
+      const el = clock.shadowRoot!.querySelector('.clock') as HTMLElement;
+      return [el.style.alignItems, el.style.textAlign];
+    };
+    expect(await clockStyle({})).toEqual(['center', 'center']);
+    expect(await clockStyle({ align: 'left' })).toEqual(['flex-start', 'left']);
+    expect(await clockStyle({ align: 'right' })).toEqual(['flex-end', 'right']);
+  });
+
+  it('validates the alignment and offers it in the editor', () => {
+    expect(() => clockWidget.validate!({ type: 'clock', align: 'right' })).not.toThrow();
+    expect(() => clockWidget.validate!({ type: 'clock', align: 'middle' } as never)).toThrow(
+      /align must be one of left, center, right/,
+    );
+    expect(clockWidget.defaults.align).toBe('center');
+    const field = (
+      clockWidget.schema(
+        (k) => k,
+        { type: 'clock', show_date: false },
+        (k) => k,
+      ) as unknown as { name: string; selector?: { select?: { options: { value: string }[] } } }[]
+    ).find((f) => f.name === 'align')!;
+    expect(field.selector!.select!.options.map((o) => o.value)).toEqual([
+      'left',
+      'center',
+      'right',
+    ]);
+  });
+
+  it('fits its own box by default: sizes from its width and height', async () => {
+    const css = String(
+      (customElements.get('va-card-widget-clock') as unknown as { styles: unknown[] }).styles[1],
+    );
+    expect(css).toContain('container-type: size');
+    expect(css).toContain('min(18cqw, 60cqh, 10rem)');
+    expect(css).toContain('min(5cqw, var(--va-clock-date-fit, 5cqw), 17cqh, 3rem)');
+    // The date is fitted to the width from its own length ("Thursday, 4 June 2026" etc.).
+    const clock = await createClock({});
+    const date = clock.shadowRoot!.querySelector('.date') as HTMLElement;
+    const length = text(clock, '.date')!.length;
+    expect(date.style.getPropertyValue('--va-clock-date-fit')).toBe(
+      `${(96 / (0.55 * length)).toFixed(2)}cqw`,
+    );
+  });
+
+  it('gives the time more of the height without a date', async () => {
+    const clock = await createClock({ show_date: false });
+    expect(clock.shadowRoot!.querySelector('.clock')!.classList.contains('no-date')).toBe(true);
+    const css = String(
+      (customElements.get('va-card-widget-clock') as unknown as { styles: unknown[] }).styles[1],
+    );
+    expect(css).toContain('min(18cqw, 85cqh, 10rem)');
+  });
+
   it('leaves sizes automatic when not set', async () => {
     const clock = await createClock({});
     expect((clock.shadowRoot!.querySelector('.time') as HTMLElement).style.fontSize).toBe('');
