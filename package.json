@@ -1,6 +1,6 @@
 {
   "name": "view-assist-card",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Home Assistant Lovelace card distributed with the View Assist integration",
   "type": "module",
   "private": true,

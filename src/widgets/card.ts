@@ -1,8 +1,9 @@
-import { mdiCardOutline } from '@mdi/js';
+import { mdiAlertCircleOutline, mdiCardOutline } from '@mdi/js';
 import { css, html, nothing, type PropertyValues } from 'lit';
 import { state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import type { LovelaceCard, LovelaceCardConfig } from '../types/ha';
+import { localize } from '../localize/localize';
 import { createCard } from '../utils/cards';
 import { MAX_TRANSPARENCY, cardBackground, validateTransparency } from '../utils/surface';
 import { hasVaPlaceholders, resolveVaPlaceholdersDetailed } from '../viewassist/placeholders';
@@ -14,6 +15,13 @@ export const CARD_ITEM_TYPE = 'card';
 
 /** How long a card with `{va:...}` placeholders waits for a device's View Assist status. */
 export const VA_STATUS_WAIT_MS = 10_000;
+
+/**
+ * How long a custom card's element may take to be defined before it counts as not installed.
+ * Lovelace resources load in parallel with the dashboard, so it may arrive a little after the
+ * card first renders (HA waits 2 s too before its "Custom element doesn't exist" error).
+ */
+export const CUSTOM_CARD_WAIT_MS = 2000;
 
 /** An existing Home Assistant (or custom) card embedded as a widget. */
 export interface CardWidgetConfig extends WidgetConfig {
@@ -40,6 +48,12 @@ export const isCardItem = (config: WidgetConfig): config is CardWidgetConfig =>
 export const cardTypeName = (card: LovelaceCardConfig | undefined): string | undefined =>
   card?.type?.replace(/^custom:/, '');
 
+/** The element tag of a `custom:` card type (`custom:mushroom-light-card` -> the same). */
+const customCardTag = (card: LovelaceCardConfig): string | undefined =>
+  typeof card.type === 'string' && card.type.startsWith('custom:')
+    ? card.type.slice('custom:'.length)
+    : undefined;
+
 /**
  * Hosts a card built by HA's own `createCardElement` (core, custom and error cards all work).
  * Unlike other widgets it forwards every `hass` update: the embedded card filters for itself.
@@ -52,6 +66,9 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
 
   /** The build the current element came from; behind `_buildId` while a build is in flight. */
   private _builtId = 0;
+
+  /** A custom card whose element isn't defined (not installed): shown as an error bar. */
+  @state() private _missing?: string;
 
   /** The card config as built: `config.card` with `{va:...}` placeholders filled. */
   private _resolved?: LovelaceCardConfig;
@@ -182,8 +199,31 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
     const card = this._resolved;
     if (!card) {
       this._element = undefined;
+      this._missing = undefined;
       return;
     }
+    // A custom card that isn't installed would get HA's "configuration error" card. Give its
+    // resource a moment to load, then say it needs installing; build it if it is defined later.
+    const tag = customCardTag(card);
+    if (tag && !customElements.get(tag)) {
+      const defined = customElements.whenDefined(tag).then(() => true);
+      let timer: number | undefined;
+      const timedOut = new Promise<false>((resolve) => {
+        timer = window.setTimeout(() => resolve(false), CUSTOM_CARD_WAIT_MS);
+      });
+      const loaded = await Promise.race([defined, timedOut]);
+      window.clearTimeout(timer);
+      if (id !== this._buildId) return;
+      if (!loaded) {
+        this._element = undefined;
+        this._missing = cardTypeName(card);
+        void defined.then(() => {
+          if (id === this._buildId) void this._build();
+        });
+        return;
+      }
+    }
+    this._missing = undefined;
     const element = await createCard(card, {
       hass: this.hass,
       preview: this.preview,
@@ -202,6 +242,18 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
     // card still fills its box (and its own text, icons and spacing grow or shrink with it).
     const scale = this.config.scale;
     const zoom = scale && scale !== 100 ? `${scale}%` : null;
+    if (this._missing) {
+      return html`
+        <div class="missing">
+          <div class="missing-bar" role="alert">
+            <ha-svg-icon .path=${mdiAlertCircleOutline}></ha-svg-icon>
+            <span
+              >${localize(this.hass, 'widgets.card.not_installed', { card: this._missing })}</span
+            >
+          </div>
+        </div>
+      `;
+    }
     return this._element
       ? html`<div class="fill" style=${styleMap({ zoom })}>${this._element}</div>`
       : nothing;
@@ -216,6 +268,39 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
       .fill,
       .fill > * {
         height: 100%;
+      }
+      /*
+       * Not installed: a solid, screen-scaled bar at the bottom of the card's area, readable across
+       * a room (sizes in cqi of the card width, which ha-card provides).
+       */
+      .missing {
+        height: 100%;
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        box-sizing: border-box;
+        padding: clamp(8px, 1.5cqi, 24px);
+      }
+      .missing-bar {
+        display: flex;
+        align-items: center;
+        gap: clamp(10px, 1.5cqi, 24px);
+        padding: clamp(12px, 2cqi, 32px) clamp(16px, 2.5cqi, 40px);
+        border-radius: var(--ha-card-border-radius, 12px);
+        background: var(--va-card-missing-background, var(--error-color, #db4437));
+        color: var(--va-card-missing-color, #fff);
+        font-size: clamp(1rem, 2.2cqi, 1.9rem);
+        font-weight: var(--ha-font-weight-normal, 400);
+        line-height: 1.3;
+        text-shadow: none;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+      }
+      .missing-bar ha-svg-icon {
+        flex: none;
+        --mdc-icon-size: 1.4em;
+        width: 1.4em;
+        height: 1.4em;
       }
     `,
   ];

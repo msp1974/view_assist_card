@@ -3,7 +3,7 @@ import type { ViewAssistCardEditor } from '../src/editor/view-assist-card-editor
 import type { ViewAssistCardConfig } from '../src/types/config';
 import type { HomeAssistant, LovelaceCardConfig } from '../src/types/ha';
 import '../src/view-assist-card';
-import { VA_STATUS_WAIT_MS, cardBackground } from '../src/widgets/card';
+import { CUSTOM_CARD_WAIT_MS, VA_STATUS_WAIT_MS, cardBackground } from '../src/widgets/card';
 import { hasVaPlaceholders, resolveVaPlaceholders } from '../src/viewassist/placeholders';
 import { POLL_INTERVAL_MS } from '../src/viewassist/store';
 import type { VAStatus } from '../src/viewassist/types';
@@ -84,6 +84,69 @@ describe('embedded card item', () => {
   it('renders in its layout slot like a widget', async () => {
     const { item } = await createCard([{ type: 'card', card: { type: 'markdown' } }]);
     expect(item.getAttribute('slot')).toBe('main');
+  });
+
+  describe('custom card not installed', () => {
+    afterEach(() => vi.useRealTimers());
+
+    const alert = (item: HTMLElement) => item.shadowRoot!.querySelector('.missing-bar');
+
+    it('shows an error bar instead of HA error card, once the card had time to load', async () => {
+      // Fake time still advances on its own, so the card helper's flush() runs.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { item } = await createCard([
+        { type: 'card', card: { type: 'custom:not-installed-card' } },
+      ]);
+      // Still possibly loading: nothing yet (no error flash).
+      expect(alert(item)).toBeNull();
+      await vi.advanceTimersByTimeAsync(CUSTOM_CARD_WAIT_MS);
+      await item.updateComplete;
+      const info = alert(item)!;
+      expect(info.getAttribute('role')).toBe('alert');
+      expect(info.textContent!.trim()).toBe(
+        'This view requires “not-installed-card”, which is not installed.',
+      );
+      expect(createCardElement).not.toHaveBeenCalled();
+    });
+
+    it('builds the card if it is defined later', async () => {
+      // Fake time still advances on its own, so the card helper's flush() runs.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { item } = await createCard([
+        { type: 'card', card: { type: 'custom:late-installed-card' } },
+      ]);
+      await vi.advanceTimersByTimeAsync(CUSTOM_CARD_WAIT_MS);
+      await item.updateComplete;
+      expect(alert(item)).not.toBeNull();
+      customElements.define('late-installed-card', class extends HTMLElement {});
+      await vi.advanceTimersByTimeAsync(0);
+      await item.updateComplete;
+      expect(alert(item)).toBeNull();
+      expect(createCardElement).toHaveBeenCalledWith({ type: 'custom:late-installed-card' });
+      expect(embedded(item)).not.toBeNull();
+    });
+
+    it('builds straight away when the element loads within the wait', async () => {
+      // Fake time still advances on its own, so the card helper's flush() runs.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { item } = await createCard([
+        { type: 'card', card: { type: 'custom:slow-loading-card' } },
+      ]);
+      customElements.define('slow-loading-card', class extends HTMLElement {});
+      await vi.advanceTimersByTimeAsync(0);
+      await item.updateComplete;
+      expect(alert(item)).toBeNull();
+      expect(embedded(item)).not.toBeNull();
+    });
+
+    it('builds an installed custom card without waiting', async () => {
+      customElements.define('installed-card', class extends HTMLElement {});
+      const { item } = await createCard([
+        { type: 'card', card: { type: 'custom:installed-card' } },
+      ]);
+      expect(alert(item)).toBeNull();
+      expect(embedded(item).config).toEqual({ type: 'custom:installed-card' });
+    });
   });
 
   it('renders nothing while no card is chosen', async () => {

@@ -195,6 +195,9 @@ widgets:
 In the editor, choose **Home Assistant card** from **Add widget or card** to get Home Assistant's
 own card picker and card editor (visual or code).
 
+If a custom card (`custom:...`) isn't installed, a large error bar at the bottom of its area says
+so, instead of Home Assistant's configuration error. It shows the card as soon as it is installed.
+
 #### View Assist values in card options
 
 Any option of an embedded card (at any depth, including cards inside stacks) can use a View Assist

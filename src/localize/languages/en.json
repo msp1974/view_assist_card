@@ -363,6 +363,7 @@
     "card": {
       "name": "Home Assistant card",
       "not_selected": "No card selected",
+      "not_installed": "This view requires “{card}”, which is not installed.",
       "choose": "Choose a card",
       "change_type": "Change card type",
       "show_code": "Show code editor",

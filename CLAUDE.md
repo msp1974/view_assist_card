@@ -288,6 +288,11 @@ widgets:
   be stopped inside our editor and re-emitted (`widget-config-changed`), or HA would treat it as
   this card's config. `loadHaComponents()` loads them via the vertical-stack editor. The main
   editor accepts and forwards `lovelace`.
+- A `custom:` card whose element isn't defined is not handed to HA (which would build its
+  "configuration error" card): the card item waits up to `CUSTOM_CARD_WAIT_MS` (2 s, as HA) for
+  `customElements.whenDefined`, rendering nothing, then shows a solid error bar at the
+  bottom of its area (`.missing-bar`, cqi-sized, themable with `--va-card-missing-background` /
+  `--va-card-missing-color`; `widgets.card.not_installed`) and still builds the card if it is defined later.
 - **Panel views** (how View Assist dashboards host this card) square off their card by setting
   `--ha-card-border-radius` / `--ha-card-border-width` / `--ha-card-box-shadow` on it, which every
   nested card inherits. HA stashes the theme values in `--restore-card-*`. Like HA's stack cards,
