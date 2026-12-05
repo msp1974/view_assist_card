@@ -517,6 +517,9 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   `ui_action`, `boolean`, `number`, `select`, …), like core card editors. Use `grid` and
   `expandable` schema types for grouping. Write custom form controls only when no selector fits.
 - Call `loadHaComponents()` on connect so `ha-form` exists even if no core editor has been opened.
+- The main editor saves keys in a fixed order (`orderConfig()` in `configs.ts`: type, header,
+  background, night_mode, layout, widgets, alternates (each name, devices, then the same), then
+  any other keys), since HA writes the YAML in key order.
 - On change, fire `config-changed` with a **new** config object and strip empty/cleared keys so the
   YAML stays minimal. Stop propagation of the inner `value-changed`.
 - Labels and helpers come from `localize()`: `editor.*` for card-level fields,

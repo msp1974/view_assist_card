@@ -15,6 +15,7 @@ import {
   DEFAULT_CONFIG_NAME,
   getDisplayConfig,
   newConfigName,
+  orderConfig,
   setDisplayConfig,
   setPreviewConfigName,
 } from '../configs';
@@ -567,7 +568,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   }
 
   private _setConfig(next: ViewAssistCardConfig): void {
-    const config = { ...next };
+    const config = orderConfig(next);
     for (const key of LEGACY_KEYS) delete config[key];
     this._config = config;
     fireEvent(this, 'config-changed', { config });

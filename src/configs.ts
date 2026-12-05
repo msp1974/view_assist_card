@@ -62,6 +62,39 @@ export function setDisplayConfig(
   };
 }
 
+/** Key order of saved configurations (HA writes the YAML in key order). */
+const DISPLAY_KEY_ORDER = ['header', 'background', 'night_mode', 'layout', 'widgets'];
+const CARD_KEY_ORDER = ['type', ...DISPLAY_KEY_ORDER, 'alternates'];
+const ALTERNATE_KEY_ORDER = ['name', 'devices', ...DISPLAY_KEY_ORDER];
+
+function orderKeys<T extends object>(source: T, order: readonly string[]): T {
+  const ordered: Record<string, unknown> = {};
+  for (const key of order) {
+    if (key in source) ordered[key] = (source as Record<string, unknown>)[key];
+  }
+  // Anything else (e.g. HA's own keys such as grid_options) follows in its existing order.
+  for (const [key, value] of Object.entries(source)) {
+    if (!(key in ordered)) ordered[key] = value;
+  }
+  return ordered as T;
+}
+
+/**
+ * The config with its keys in a readable order: type, header, background, night mode, layout,
+ * widgets, then the alternates (each name, devices, then the same order).
+ */
+export function orderConfig(config: ViewAssistCardConfig): ViewAssistCardConfig {
+  const ordered = orderKeys(config, CARD_KEY_ORDER);
+  if (Array.isArray(ordered.alternates)) {
+    ordered.alternates = ordered.alternates.map((alternate) =>
+      alternate && typeof alternate === 'object'
+        ? orderKeys(alternate, ALTERNATE_KEY_ORDER)
+        : alternate,
+    );
+  }
+  return ordered;
+}
+
 /** Why a configuration name can't be used, or undefined when it can. */
 export function configNameError(
   name: unknown,

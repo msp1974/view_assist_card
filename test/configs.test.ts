@@ -5,6 +5,7 @@ import {
   getDisplayConfig,
   getPreviewConfigName,
   newConfigName,
+  orderConfig,
   selectConfigName,
   setDisplayConfig,
   setPreviewConfigName,
@@ -96,6 +97,30 @@ describe('configuration helpers', () => {
     expect(configNameError(' ', [])).toBe('empty');
     expect(configNameError('a', ['a'])).toBe('duplicate');
     expect(configNameError('b', ['a'])).toBeUndefined();
+  });
+
+  it('orders the keys: header, background, layout, widgets (alternates too)', () => {
+    const ordered = orderConfig({
+      widgets: [],
+      grid_options: { columns: 12 },
+      alternates: [{ widgets: [], layout: 'stack', devices: ['Kitchen'], name: 'a' }],
+      layout: 'stack',
+      night_mode: { brightness: 5 },
+      background: 'none',
+      header: { elements: [] },
+      type: 'custom:view-assist-card',
+    } as ViewAssistCardConfig);
+    expect(Object.keys(ordered)).toEqual([
+      'type',
+      'header',
+      'background',
+      'night_mode',
+      'layout',
+      'widgets',
+      'alternates',
+      'grid_options',
+    ]);
+    expect(Object.keys(ordered.alternates![0])).toEqual(['name', 'devices', 'layout', 'widgets']);
   });
 
   it('finds a free name for a new configuration', () => {
@@ -258,6 +283,21 @@ describe('editor configurations', () => {
       widgets: [],
     });
     expect(last().widgets).toEqual([{ type: 'clock' }]);
+  });
+
+  it('saves the keys in order', async () => {
+    const { editor, last } = await createEditor({
+      widgets: [{ type: 'clock' }],
+      layout: 'stack',
+      type: 'custom:view-assist-card',
+    });
+    await openSection(editor, 'header');
+    editor.shadowRoot!.querySelector('va-card-header-editor')!.dispatchEvent(
+      new CustomEvent('header-changed', {
+        detail: { header: { elements: [{ type: 'clock' }] } },
+      }),
+    );
+    expect(Object.keys(last())).toEqual(['type', 'header', 'layout', 'widgets']);
   });
 
   it('adds a configuration as a copy of the default', async () => {
@@ -451,7 +491,7 @@ describe('editor configurations', () => {
         devices: ['Bedroom'],
         widgets: [{ type: 'todo' }],
       });
-      expect(last().alternates![0]).toBe(CONFIG.alternates![0]);
+      expect(last().alternates![0]).toEqual(CONFIG.alternates![0]);
       form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { devices: [] } } }));
       expect(last().alternates![1]).not.toHaveProperty('devices');
       // Loaded once per editor.
