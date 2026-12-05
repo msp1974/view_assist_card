@@ -4,8 +4,10 @@ import { styleMap } from 'lit/directives/style-map.js';
 import type { Translate } from '../localize/localize';
 import {
   cssFontWeight,
+  cssOffset,
   cssSize,
   fontWeightSelector,
+  isCssOffset,
   isCssSize,
   isFontWeight,
   type CssSize,
@@ -37,10 +39,21 @@ export interface ClockWidgetConfig extends WidgetConfig {
   /** Named weight (`light`, `bold`, ...). Empty = stylesheet default. */
   time_font_weight?: FontWeight;
   date_font_weight?: FontWeight;
+  /**
+   * Extra space between the time and date lines: px number or CSS length (e.g. `2vh`); negative
+   * pulls closer. Empty = none (the lines' own spacing, about 8px).
+   */
+  date_spacing?: CssSize;
 }
 
 const SIZE_FIELDS = ['time_font_size', 'date_font_size'] as const;
 const WEIGHT_FIELDS = ['time_font_weight', 'date_font_weight'] as const;
+
+const DEFAULTS: Partial<ClockWidgetConfig> = {
+  show_seconds: false,
+  show_date: true,
+  date_format: 'full',
+};
 
 /**
  * Digital clock that follows HA locale and time zone settings. 12/24 hour always follows the View
@@ -85,6 +98,7 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
               style=${styleMap({
                 fontSize: cssSize(config.date_font_size) ?? null,
                 fontWeight: cssFontWeight(config.date_font_weight) ?? null,
+                marginTop: cssOffset(config.date_spacing) ?? null,
               })}
             >
               ${getDateTimeFormat(
@@ -112,7 +126,7 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
         white-space: nowrap;
       }
       .date {
-        margin-top: 0.25em;
+        margin-top: var(--va-clock-date-spacing, 0);
         font-size: var(--va-clock-date-font-size, clamp(1rem, 5cqi, 3rem));
         color: var(--secondary-text-color);
       }
@@ -128,12 +142,14 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
     type: 'clock',
     element: 'va-card-widget-clock',
     icon: mdiClockOutline,
-    defaults: { show_seconds: false, show_date: true, date_format: 'full' },
+    defaults: DEFAULTS,
     stub: { type: 'clock' },
-    // 12/24 hour always follows the device / HA, so an old `time_format` option is dropped.
+    // 12/24 hour always follows the device / HA, so an old `time_format` option is dropped; the
+    // date spacing goes with the date.
     normalize(config) {
       const next = { ...config };
       delete next.time_format;
+      if (next.show_date === false) delete next.date_spacing;
       return next;
     },
     schema: (t, config, common) => [
@@ -177,6 +193,7 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
                 { name: 'date_font_weight', selector: fontWeightSelector(common) },
               ],
             },
+            { name: 'date_spacing', selector: { text: {} } },
           ]
         : []),
       { name: 'language', selector: { language: {} } },
@@ -190,6 +207,15 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
         if (value !== undefined && value !== '' && !isCssSize(value)) {
           throw new Error(`clock: ${field} must be a number (px) or a size such as 6rem or 20cqi`);
         }
+      }
+      if (
+        config.date_spacing !== undefined &&
+        config.date_spacing !== '' &&
+        !isCssOffset(config.date_spacing)
+      ) {
+        throw new Error(
+          'clock: date_spacing must be a number (px) or a size such as 2vh or 0.5rem; negative pulls the date closer',
+        );
       }
       for (const field of WEIGHT_FIELDS) {
         const value: unknown = config[field];

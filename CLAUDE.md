@@ -396,6 +396,8 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   Validate with `isCssSize` and apply with `cssSize()` through `styleMap`. When unset, fall back to
   the widget's responsive CSS default. Editor fields for sizes are `text` selectors with an
   examples helper.
+- Spacing options that may be negative (e.g. clock `date_spacing`) use `isCssOffset` /
+  `cssOffset()` instead (a size with an optional leading `-`).
 - Font weight options use the named weights in `FONT_WEIGHTS` (`light`, `bold`, ...), never raw
   numbers. Validate with `isFontWeight`, apply with `cssFontWeight()`, and build the editor
   dropdown with `fontWeightSelector(common)`. Its labels come from `common.font_weights.*`.

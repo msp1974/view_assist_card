@@ -60,6 +60,7 @@ widgets:
     language: fr # optional, defaults to your HA language
     time_font_size: 8rem # optional: px number or CSS size (rem, em, %, vw, cqi = % of card width)
     date_font_size: 32 # optional, 32 = 32px
+    date_spacing: 2vh # optional: extra space between time and date (px or CSS size; negative pulls closer)
     time_font_weight: light # optional: thin | extra_light | light | regular | medium | semi_bold | bold | extra_bold | black
     date_font_weight: medium # optional
 ```

@@ -128,6 +128,47 @@ describe('clock widget', () => {
     expect(weight('.date')).toBe('300');
   });
 
+  it('sets the space between the time and date', async () => {
+    const margin = async (date_spacing?: string | number) => {
+      document.body.innerHTML = '';
+      const clock = await createClock(date_spacing === undefined ? {} : { date_spacing });
+      return (clock.shadowRoot!.querySelector('.date') as HTMLElement).style.marginTop;
+    };
+    // Unset: none from the option (the stylesheet's 0, themable with --va-clock-date-spacing).
+    expect(await margin()).toBe('');
+    expect(await margin(16)).toBe('16px');
+    expect(await margin('2vh')).toBe('2vh');
+    expect(await margin(-8)).toBe('-8px');
+    expect(await margin('-0.2em')).toBe('-0.2em');
+  });
+
+  it('validates and tidies the date spacing', () => {
+    const validate = (date_spacing: unknown) => () =>
+      clockWidget.validate!({ type: 'clock', date_spacing } as never);
+    expect(validate(0)).not.toThrow();
+    expect(validate('-12px')).not.toThrow();
+    expect(validate('')).not.toThrow();
+    expect(validate('lots')).toThrow(/date_spacing/);
+    expect(validate('--1px')).toThrow(/date_spacing/);
+    expect(validate(Number.NaN)).toThrow(/date_spacing/);
+    // Dropped with the date.
+    expect(clockWidget.normalize!({ type: 'clock', show_date: false, date_spacing: 8 })).toEqual({
+      type: 'clock',
+      show_date: false,
+    });
+  });
+
+  it('offers the date spacing as a text field', () => {
+    const field = (
+      clockWidget.schema(
+        (k) => k,
+        { type: 'clock', show_date: true },
+        (k) => k,
+      ) as unknown as { name: string; selector?: Record<string, unknown> }[]
+    ).find((s) => s.name === 'date_spacing')!;
+    expect(field.selector).toEqual({ text: {} });
+  });
+
   it('leaves sizes automatic when not set', async () => {
     const clock = await createClock({});
     expect((clock.shadowRoot!.querySelector('.time') as HTMLElement).style.fontSize).toBe('');
@@ -150,7 +191,7 @@ describe('clock widget', () => {
 });
 
 describe('clock editor schema', () => {
-  type Grid = { type?: string; schema?: { name: string }[] };
+  type Grid = { name?: string; type?: string; schema?: { name: string }[] };
   const schema = (config: Partial<ClockWidgetConfig>) =>
     clockWidget.schema(
       (k) => k,
@@ -167,8 +208,11 @@ describe('clock editor schema', () => {
     expect(rows({})).toContainEqual(['date_font_size', 'date_font_weight']);
   });
 
-  it('hides the date row when the date is hidden', () => {
+  it('hides the date row and spacing when the date is hidden', () => {
     expect(rows({ show_date: false })).not.toContainEqual(['date_font_size', 'date_font_weight']);
+    const names = (config: Partial<ClockWidgetConfig>) => schema(config).map((s) => s.name);
+    expect(names({})).toContain('date_spacing');
+    expect(names({ show_date: false })).not.toContain('date_spacing');
   });
 
   it('offers named weights as a dropdown', () => {

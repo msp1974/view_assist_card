@@ -235,11 +235,13 @@
         "time_font_size": "Time font size",
         "date_font_size": "Date font size",
         "time_font_weight": "Time font weight",
-        "date_font_weight": "Date font weight"
+        "date_font_weight": "Date font weight",
+        "date_spacing": "Space between time and date"
       },
       "helpers": {
         "language": "Leave empty to use your Home Assistant language.",
-        "time_font_size": "e.g. 96px, 6rem or 20cqi (% of card width). Leave empty to scale with the card."
+        "time_font_size": "e.g. 96px, 6rem or 20cqi (% of card width). Leave empty to scale with the card.",
+        "date_spacing": "Extra space, e.g. 16px, 2vh or 1rem; negative (e.g. -8px) pulls the date closer. Leave empty for none."
       },
       "options": {
         "date_format": {
