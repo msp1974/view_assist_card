@@ -72,6 +72,7 @@ function resolveDisplay(config: DisplayConfig): ResolvedConfig {
   }
   const layout = normalizeLayout(config.layout);
   const layoutDef = getLayout(layout.type);
+  layoutDef?.validate?.({ ...layoutDef.defaults, ...layout });
   const widgets = (config.widgets ?? []).map((widget, index) => {
     if (!widget || typeof widget !== 'object' || typeof widget.type !== 'string') {
       throw new Error(`Widget ${index + 1} must have a type`);

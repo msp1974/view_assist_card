@@ -8,6 +8,7 @@ import {
 } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import type { BackgroundConfig } from '../background/types';
 import {
   configNameError,
@@ -38,6 +39,7 @@ import './night-mode-editor';
 import './card-item-editor';
 import './events';
 import './header-editor';
+import './grid-sizer';
 import './header-element-editor';
 import './item-list';
 import { editorStyles } from './styles';
@@ -468,6 +470,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
           tryLocalize(this.hass, `layouts.${this._layout.type}.helpers.${schema.name}`)}
         @value-changed=${this._layoutChanged}
       ></ha-form>
+      ${layoutDef?.editorElement ? this._renderLayoutEditorElement(layoutDef.editorElement) : nothing}
 
       <div class="section-title">${localize(this.hass, 'editor.widgets')}</div>
       <va-card-widget-list
@@ -531,15 +534,40 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       ? localize(this.hass, 'editor.layout_type')
       : localize(this.hass, `layouts.${this._layout.type}.fields.${schema.name}`);
 
+  /** A layout's own editor element (e.g. the grid's sizer), under its form. */
+  private _renderLayoutEditorElement(tagName: string) {
+    const layoutDef = getLayout(this._layout.type);
+    // Tags come from our own layout registry, never from user config, so unsafeStatic is safe.
+    const tag = unsafeStatic(tagName);
+    return staticHtml`
+      <${tag}
+        class="layout-editor-element"
+        .hass=${this.hass}
+        .config=${{ ...layoutDef?.defaults, ...this._layout }}
+        .widgets=${this._widgets}
+        @layout-changed=${(ev: CustomEvent<{ config: LayoutConfig }>) => {
+          ev.stopPropagation();
+          this._setLayout(ev.detail.config);
+        }}
+      ></${tag}>
+    `;
+  }
+
   private _layoutChanged(ev: CustomEvent<{ value: LayoutConfig }>): void {
     ev.stopPropagation();
-    const value = ev.detail.value;
+    this._setLayout(ev.detail.value);
+  }
+
+  private _setLayout(value: LayoutConfig): void {
     const layoutDef = getLayout(value.type);
     // Switching layout drops the previous layout's options; they rarely mean the same thing.
     const layout =
       value.type !== this._layout.type || !layoutDef
         ? { type: value.type }
-        : { ...stripDefaults(value, layoutDef.defaults), type: value.type };
+        : {
+            ...stripDefaults(layoutDef.normalize?.(value) ?? value, layoutDef.defaults),
+            type: value.type,
+          };
     this._updateConfig({ layout });
   }
 

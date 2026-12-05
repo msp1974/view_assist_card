@@ -56,4 +56,14 @@ export interface LayoutDefinition<C extends LayoutConfig = LayoutConfig> {
   loadEditorData?(hass: HomeAssistant, config: C): Promise<unknown>;
   /** Optional: lets items choose where they sit (see LayoutPlacement). */
   placement?: LayoutPlacement<C>;
+  /** Optional: throw with a clear message for invalid options (called from `setConfig`). */
+  validate?(config: C): void;
+  /** Optional: drop options that no longer apply (the editor calls it before saving). */
+  normalize?(config: C): C;
+  /**
+   * Optional: tag of an extra editor element shown under the layout's form, for options ha-form
+   * can't edit well. It gets `hass`, `config` (defaults applied) and the `widgets` in the
+   * layout, and fires `layout-changed` with the new options.
+   */
+  editorElement?: string;
 }

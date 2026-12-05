@@ -16,7 +16,14 @@ export interface GridLayoutConfig extends LayoutConfig {
   rows?: number;
   /** Space between boxes (px). */
   gap?: number;
+  /** Each column's share of the width in % (one per column); unset = equal. Experimental. */
+  column_widths?: number[];
+  /** Each row's share of the height in % (one per row); unset = equal. Experimental. */
+  row_heights?: number[];
 }
+
+/** The smallest share a column or row can be given in the editor (%). */
+export const MIN_TRACK_PERCENT = 5;
 
 /** Where an item sits: its top-left box (1-based) and how many boxes it fills. */
 export interface GridPlacement {
@@ -42,6 +49,106 @@ export function gridSize(layout: GridLayoutConfig): { columns: number; rows: num
     columns: clamp(Math.round(layout.columns ?? 2), 1, MAX_GRID_COLUMNS),
     rows: clamp(Math.round(layout.rows ?? 2), 1, MAX_GRID_ROWS),
   };
+}
+
+/** Whole percentages summing to 100, as equal as possible (3 -> 34, 33, 33). */
+export function equalSizes(count: number): number[] {
+  const base = Math.floor(100 / count);
+  return Array.from({ length: count }, (_, i) => base + (i < 100 - base * count ? 1 : 0));
+}
+
+const isSizeList = (value: unknown): value is number[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((size) => typeof size === 'number' && Number.isFinite(size) && size > 0);
+
+/**
+ * The sizes to use for `count` tracks, or undefined for equal ones: sizes set for a different
+ * number of columns/rows (the grid was resized in YAML) are ignored rather than misapplied.
+ */
+export function trackSizes(value: unknown, count: number): number[] | undefined {
+  return isSizeList(value) && value.length === count ? value : undefined;
+}
+
+/**
+ * grid-template for the tracks: sizes become `fr` shares, so they divide the space left after
+ * the gaps in proportion (and needn't add up to exactly 100).
+ */
+export function trackTemplate(value: unknown, count: number): string {
+  const sizes = trackSizes(value, count);
+  return sizes
+    ? sizes.map((size) => `minmax(0, ${size}fr)`).join(' ')
+    : `repeat(${count}, minmax(0, 1fr))`;
+}
+
+/** The boxes an item covers (1-based), as the browser lays the grid out. */
+export interface GridArea {
+  /** The item's index in the list it came from. */
+  index: number;
+  row: number;
+  column: number;
+  rowSpan: number;
+  columnSpan: number;
+}
+
+/**
+ * Where each item lands, mirroring the CSS the card applies: items with a box first, clamped as
+ * `placementStyle` does, then the rest in order into the first free boxes where they fit
+ * (`grid-auto-flow: row dense`). Automatic items that fit nowhere go into rows the browser adds
+ * below the grid, so they are left out.
+ */
+export function gridAreas(
+  placements: readonly (GridPlacement | undefined)[],
+  layout: GridLayoutConfig,
+): GridArea[] {
+  const { columns, rows } = gridSize(layout);
+  const used = Array.from({ length: rows }, () => new Array<boolean>(columns).fill(false));
+  const free = (row: number, column: number, rowSpan: number, columnSpan: number) => {
+    for (let r = row; r < row + rowSpan; r++) {
+      for (let c = column; c < column + columnSpan; c++) if (used[r - 1][c - 1]) return false;
+    }
+    return true;
+  };
+  const take = (area: GridArea) => {
+    for (let r = area.row; r < area.row + area.rowSpan; r++) {
+      for (let c = area.column; c < area.column + area.columnSpan; c++) used[r - 1][c - 1] = true;
+    }
+  };
+  const areas: GridArea[] = [];
+  const automatic: number[] = [];
+  placements.forEach((placement, index) => {
+    if (placement?.row === undefined || placement.column === undefined) {
+      automatic.push(index);
+      return;
+    }
+    const row = clamp(placement.row, 1, rows);
+    const column = clamp(placement.column, 1, columns);
+    const area = {
+      index,
+      row,
+      column,
+      rowSpan: clamp(placement.row_span ?? 1, 1, rows - row + 1),
+      columnSpan: clamp(placement.column_span ?? 1, 1, columns - column + 1),
+    };
+    take(area);
+    areas.push(area);
+  });
+  for (const index of automatic) {
+    const placement = placements[index];
+    const rowSpan = clamp(placement?.row_span ?? 1, 1, rows);
+    const columnSpan = clamp(placement?.column_span ?? 1, 1, columns);
+    search: for (let row = 1; row + rowSpan - 1 <= rows; row++) {
+      for (let column = 1; column + columnSpan - 1 <= columns; column++) {
+        if (free(row, column, rowSpan, columnSpan)) {
+          const area = { index, row, column, rowSpan, columnSpan };
+          take(area);
+          areas.push(area);
+          break search;
+        }
+      }
+    }
+  }
+  return areas.sort((a, b) => a.index - b.index);
 }
 
 /**
@@ -84,7 +191,8 @@ export function placementStyle(
 }
 
 /**
- * A fixed grid of 1x1 up to 4x3 equal boxes filling the card. Each widget or card chooses its box
+ * A fixed grid of 1x1 up to 4x3 boxes filling the card, equal unless `column_widths` /
+ * `row_heights` give each column and row its share. Each widget or card chooses its box
  * and how many columns and rows it fills (its `placement`); items without one fill the free boxes
  * in order.
  */
@@ -95,8 +203,8 @@ class GridLayout extends VALayout<GridLayoutConfig> {
       <div
         class="grid"
         style=${styleMap({
-          '--columns': String(columns),
-          '--rows': String(rows),
+          '--column-template': trackTemplate(this.config.column_widths, columns),
+          '--row-template': trackTemplate(this.config.row_heights, rows),
           '--gap': `${Math.max(this.config.gap ?? 8, 0)}px`,
         })}
       >
@@ -115,8 +223,8 @@ class GridLayout extends VALayout<GridLayoutConfig> {
         box-sizing: border-box;
         padding: var(--va-card-padding, var(--gap));
         gap: var(--gap);
-        grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-        grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+        grid-template-columns: var(--column-template);
+        grid-template-rows: var(--row-template);
         /* Automatic items fill gaps left by placed ones. */
         grid-auto-flow: row dense;
         grid-auto-rows: minmax(0, 1fr);
@@ -145,6 +253,28 @@ export const gridLayout = defineLayout<GridLayoutConfig>(
     slots: ['main'],
     defaults: { columns: 2, rows: 2, gap: 8 },
     gridOptions: { columns: 'full', rows: 8, min_columns: 6, min_rows: 4 },
+    // Column and row sizes are set by dragging in the editor's grid picture.
+    editorElement: 'va-card-grid-sizer',
+    validate(config) {
+      for (const key of ['column_widths', 'row_heights'] as const) {
+        const value: unknown = config[key];
+        if (value !== undefined && !isSizeList(value)) {
+          throw new Error(`grid: ${key} must be a list of percentages above 0`);
+        }
+      }
+    },
+    // Sizes for a different number of columns/rows, or all equal, are dropped.
+    normalize(config) {
+      const next = { ...config };
+      const { columns, rows } = gridSize(config);
+      const tidy = (key: 'column_widths' | 'row_heights', count: number) => {
+        const sizes = trackSizes(next[key], count);
+        if (!sizes || sizes.every((size) => size === sizes[0])) delete next[key];
+      };
+      tidy('column_widths', columns);
+      tidy('row_heights', rows);
+      return next;
+    },
     schema: () => [
       {
         name: '',

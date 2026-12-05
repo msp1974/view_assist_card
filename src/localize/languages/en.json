@@ -201,6 +201,14 @@
         "columns": "1 to 4 boxes across.",
         "rows": "1 to 3 boxes down."
       },
+      "sizer": {
+        "title": "Column and row sizes",
+        "help": "Drag the lines between the columns and rows to resize them (or focus a line and use the arrow keys; Shift for 5%). Each is at least {min}%.",
+        "reset": "Make equal",
+        "box": "{row}, {column}",
+        "between_columns": "Size of columns {first} and {second}",
+        "between_rows": "Size of rows {first} and {second}"
+      },
       "placement": {
         "title": "Position in grid",
         "automatic": "Automatic (next free box)",

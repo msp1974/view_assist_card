@@ -178,6 +178,19 @@ widgets:
   `12 × span` card columns, and sizes come from HA's `--ha-view-sections-*` variables. Every `hass` goes straight to the built cards from `shouldUpdate`
   without re-rendering the layout; cards are rebuilt only when that view's config changes. A view
   layout inside another showing the same view renders a warning instead (nesting check).
+- Layout definitions can also have `validate()` (called with defaults applied in `setConfig`),
+  `normalize()` (the editor applies it before `stripDefaults`, as for widgets) and
+  `editorElement`: the tag of an extra element rendered under the layout's form, given `hass` and
+  `config` (defaults applied), firing `layout-changed` with the new layout options.
+- **Grid sizes** (experimental): `column_widths` / `row_heights` are % lists used as `fr` shares
+  (`trackTemplate()`; `trackSizes()` ignores a list of the wrong length, `normalize()` drops it
+  or an all-equal one). `va-card-grid-sizer` (`editor/grid-sizer.ts`, the grid's
+  `editorElement`) draws the grid at 16:9 with a % label per track and a `role="separator"`
+  divider between each pair, plus each widget as a filled `.item` over its boxes (`gridAreas()`
+  in `layouts/grid.ts` mirrors the browser: boxed items first, then automatic ones row-dense into
+  the first free fit; ones that only fit in implicit rows are left out); dragging (pointer capture, live local state, saved on release) or
+  arrow keys move a divider with `resizePair()`, which keeps the pair's total and a
+  `MIN_TRACK_PERCENT` minimum.
 - Layout definitions can take `hass` in `schema()` and provide `loadEditorData()` for options
   listed from HA (the editor awaits it and re-renders).
 - **Item placement** (grid layout): a layout can define `placement` (`LayoutPlacement` in

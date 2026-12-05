@@ -232,11 +232,11 @@ status, as for header status icons:
 
 ### Layouts
 
-| Type    | Slots  | Description                                                                                                |
-| ------- | ------ | ---------------------------------------------------------------------------------------------------------- |
-| `stack` | `main` | Widgets in a single column/row                                                                             |
-| `grid`  | `main` | A 1×1 to 4×3 grid of equal boxes; each widget or card picks its box and how many columns and rows it fills |
-| `view`  | `main` | An existing dashboard view shown inside the card (widgets sit above)                                       |
+| Type    | Slots  | Description                                                                                                                               |
+| ------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `stack` | `main` | Widgets in a single column/row                                                                                                            |
+| `grid`  | `main` | A 1×1 to 4×3 grid of boxes (equal, or sized per column and row); each widget or card picks its box and how many columns and rows it fills |
+| `view`  | `main` | An existing dashboard view shown inside the card (widgets sit above)                                                                      |
 
 Grid layout options:
 
@@ -246,6 +246,8 @@ layout:
   columns: 2 # 1-4
   rows: 2 # 1-3
   gap: 8 # px between boxes
+  column_widths: [50, 25, 25] # optional, experimental: % of the width per column (default equal)
+  row_heights: [70, 30] # optional, experimental: % of the height per row (default equal)
 widgets:
   - type: clock
     placement: { row: 1, column: 1, column_span: 2 } # top row, both columns
@@ -262,6 +264,14 @@ what fits from that box, plus its **vertical alignment**: fill the box (default)
 top, middle or bottom of it at its own height. Items left on **Automatic** fill the free boxes in
 order. Embedded cards
 stretch to fill their boxes. If the grid is made smaller later, items are kept inside it.
+
+**Column and row sizes (experimental):** under the grid options, the editor shows a picture of the
+grid with each column's and row's share in %, and each widget or card filling the boxes it uses
+(its name, or the card type), so empty boxes stand out. Drag the lines between them to resize (or focus a
+line and use the arrow keys, with Shift for 5% steps); each stays at least 5%, and the change is
+saved when you let go. **Make equal** goes back to equal boxes. The sizes are shares of the space
+left after the gaps, so they needn't add up to exactly 100. Sizes for a different number of
+columns or rows are ignored, and the editor drops them when you change the count.
 
 View layout options:
 
