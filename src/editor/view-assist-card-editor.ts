@@ -1,13 +1,28 @@
-import { mdiCardOutline, mdiPageLayoutHeader, mdiViewDashboardVariantOutline } from '@mdi/js';
+import {
+  mdiCardOutline,
+  mdiDeleteOutline,
+  mdiPageLayoutHeader,
+  mdiPlus,
+  mdiViewDashboardVariantOutline,
+} from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import type { BackgroundConfig } from '../background/types';
+import {
+  configNameError,
+  configNames,
+  DEFAULT_CONFIG_NAME,
+  getDisplayConfig,
+  newConfigName,
+  setDisplayConfig,
+  setPreviewConfigName,
+} from '../configs';
 import type { NightModeConfig } from '../night-mode';
 import type { HeaderConfig, HeaderElementConfig } from '../header/types';
 import { getLayout, layoutList, normalizeLayout, type LayoutConfig } from '../layouts';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import { migrateConfig } from '../migrate';
-import type { ViewAssistCardConfig } from '../types/config';
+import type { DisplayConfig, ViewAssistCardConfig } from '../types/config';
 import type { HaFormSchema, HomeAssistant, LovelaceCardEditor } from '../types/ha';
 import { stripDefaults } from '../utils/config';
 import { fireEvent } from '../utils/fire-event';
@@ -56,6 +71,12 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   /** Selected tab; kept while a sub-editor is open so "back" returns to the same tab. */
   @state() private _tab: TabId = 'layout';
 
+  /** The configuration being edited (configs.ts); the preview shows it too. */
+  @state() private _configName = DEFAULT_CONFIG_NAME;
+
+  /** A name being typed that can't be used yet (empty or taken), with why. */
+  @state() private _nameDraft?: { value: string; error: string };
+
   public setConfig(config: ViewAssistCardConfig): void {
     // Edit the up-to-date shape; it's saved with the next change (like LEGACY_KEYS).
     this._config = migrateConfig(config);
@@ -64,24 +85,151 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   public override connectedCallback(): void {
     super.connectedCallback();
     void loadHaComponents();
+    setPreviewConfigName(this._configName);
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    setPreviewConfigName(undefined);
+  }
+
+  /** The display keys of the configuration being edited. */
+  private get _display(): DisplayConfig {
+    return this._config ? getDisplayConfig(this._config, this._configName) : {};
   }
 
   private get _layout(): LayoutConfig {
-    return normalizeLayout(this._config?.layout);
+    return normalizeLayout(this._display.layout);
   }
 
   private get _widgets(): WidgetConfig[] {
-    return Array.isArray(this._config?.widgets) ? this._config.widgets : [];
+    const widgets = this._display.widgets;
+    return Array.isArray(widgets) ? widgets : [];
   }
 
   private get _headerElements(): HeaderElementConfig[] {
-    const elements = this._config?.header?.elements;
+    const elements = this._display.header?.elements;
     return Array.isArray(elements) ? elements : [];
+  }
+
+  protected override willUpdate(): void {
+    // A configuration removed in YAML: go back to the default.
+    if (this._config && !configNames(this._config).includes(this._configName)) {
+      this._selectConfig(DEFAULT_CONFIG_NAME);
+    }
   }
 
   protected override render() {
     if (!this.hass || !this._config) return nothing;
-    return this._renderSubEditor() ?? this._renderMain();
+    return this._renderSubEditor() ?? html`${this._renderConfigTabs()}${this._renderMain()}`;
+  }
+
+  /* ---------- Configurations ---------- */
+
+  /** One tab per configuration (the default first, then alternates with a delete icon) and add. */
+  private _renderConfigTabs() {
+    const tabs: Tab[] = configNames(this._config).map((name) =>
+      name === DEFAULT_CONFIG_NAME
+        ? { id: `config-${name}`, label: localize(this.hass, 'editor.configs.default') }
+        : {
+            id: `config-${name}`,
+            label: name,
+            action: {
+              icon: mdiDeleteOutline,
+              label: localize(this.hass, 'editor.configs.remove', { name }),
+            },
+          },
+    );
+    const nameOf = (ev: CustomEvent<{ id: string }>) => ev.detail.id.slice('config-'.length);
+    return html`
+      <div class="configs">
+        <va-card-editor-tabs
+          class="configs"
+          .tabs=${tabs}
+          .selected=${`config-${this._configName}`}
+          @tab-changed=${(ev: CustomEvent<{ id: string }>) => this._selectConfig(nameOf(ev))}
+          @tab-action=${(ev: CustomEvent<{ id: string }>) => this._removeConfig(nameOf(ev))}
+        ></va-card-editor-tabs>
+        <ha-icon-button
+          class="add-config"
+          .label=${localize(this.hass, 'editor.configs.add')}
+          .path=${mdiPlus}
+          @click=${this._addConfig}
+        ></ha-icon-button>
+      </div>
+    `;
+  }
+
+  private _selectConfig(name: string): void {
+    this._configName = name;
+    this._nameDraft = undefined;
+    this._editing = undefined;
+    setPreviewConfigName(name);
+  }
+
+  /** A new configuration starts as a copy of the default, ready to adapt. */
+  private _addConfig(): void {
+    if (!this._config) return;
+    const name = newConfigName(configNames(this._config));
+    const copy = structuredClone(getDisplayConfig(this._config, DEFAULT_CONFIG_NAME));
+    this._setConfig({
+      ...this._config,
+      alternates: [...(this._config.alternates ?? []), { name, ...copy }],
+    });
+    this._selectConfig(name);
+    this._tab = 'card';
+  }
+
+  /** Delete an alternate; the default tab is kept if another one was open. */
+  private _removeConfig(name: string): void {
+    if (!this._config || name === DEFAULT_CONFIG_NAME) return;
+    const alternates = (this._config.alternates ?? []).filter((c) => c.name !== name);
+    const config: ViewAssistCardConfig = { ...this._config, alternates };
+    if (!alternates.length) delete config.alternates;
+    this._setConfig(config);
+    if (name === this._configName) this._selectConfig(DEFAULT_CONFIG_NAME);
+  }
+
+  /** The name, at the top of an alternate configuration's Card tab. */
+  private _renderConfigOptions() {
+    if (this._configName === DEFAULT_CONFIG_NAME) return nothing;
+    const schema: HaFormSchema[] = [{ name: 'name', required: true, selector: { text: {} } }];
+    return html`
+      <div class="section-title">${localize(this.hass, 'editor.configs.title')}</div>
+      <ha-form
+        class="config-name"
+        .hass=${this.hass}
+        .data=${{ name: this._nameDraft?.value ?? this._configName }}
+        .schema=${schema}
+        .error=${this._nameDraft ? { name: this._nameDraft.error } : undefined}
+        .computeLabel=${() => localize(this.hass, 'editor.configs.name')}
+        .computeHelper=${() => localize(this.hass, 'editor.configs.name_helper')}
+        @value-changed=${this._nameChanged}
+      ></ha-form>
+    `;
+  }
+
+  private _nameChanged(ev: CustomEvent<{ value: { name?: string } }>): void {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const name = (ev.detail.value.name ?? '').trim();
+    const others = configNames(this._config).filter((n) => n !== this._configName);
+    const error = configNameError(name, others);
+    if (error) {
+      this._nameDraft = {
+        value: ev.detail.value.name ?? '',
+        error: localize(this.hass, `editor.configs.errors.${error}`),
+      };
+      return;
+    }
+    this._nameDraft = undefined;
+    if (name === this._configName) return;
+    const alternates = (this._config.alternates ?? []).map((c) =>
+      c.name === this._configName ? { ...c, name } : c,
+    );
+    this._setConfig({ ...this._config, alternates });
+    this._configName = name;
+    setPreviewConfigName(name);
   }
 
   private _renderSubEditor() {
@@ -170,7 +318,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     return html`
       <va-card-header-editor
         .hass=${this.hass}
-        .header=${this._config?.header}
+        .header=${this._display.header}
         @header-changed=${(ev: CustomEvent<{ header: HeaderConfig | undefined }>) =>
           this._updateConfig({ header: ev.detail.header })}
         @edit-header-element=${(ev: CustomEvent<{ index: number }>) =>
@@ -179,18 +327,19 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     `;
   }
 
-  /** Card-wide options: the background, then night mode. */
+  /** Card-wide options: the configuration's name, the background, then night mode. */
   private _renderCardTab() {
     return html`
+      ${this._renderConfigOptions()}
       <va-card-background-editor
         .hass=${this.hass}
-        .background=${this._config?.background}
+        .background=${this._display.background}
         @background-changed=${(ev: CustomEvent<{ background: BackgroundConfig | undefined }>) =>
           this._updateConfig({ background: ev.detail.background })}
       ></va-card-background-editor>
       <va-card-night-mode-editor
         .hass=${this.hass}
-        .nightMode=${this._config?.night_mode}
+        .nightMode=${this._display.night_mode}
         @night-mode-changed=${(ev: CustomEvent<{ nightMode: NightModeConfig | undefined }>) =>
           this._updateConfig({ night_mode: ev.detail.nightMode })}
       ></va-card-night-mode-editor>
@@ -296,17 +445,21 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   private _updateHeaderElement(index: number, config: HeaderElementConfig): void {
     const elements = [...this._headerElements];
     elements[index] = config;
-    this._updateConfig({ header: { ...this._config?.header, elements } });
+    this._updateConfig({ header: { ...this._display.header, elements } });
   }
 
   /* ---------- Helpers ---------- */
 
-  private _updateConfig(changes: Partial<ViewAssistCardConfig>): void {
+  /** Change the configuration being edited (unset keys are dropped). */
+  private _updateConfig(changes: Partial<DisplayConfig>): void {
     if (!this._config) return;
-    const config = { ...this._config, ...changes };
-    if (config.header === undefined) delete config.header;
-    if (config.background === undefined) delete config.background;
-    if (config.night_mode === undefined) delete config.night_mode;
+    this._setConfig(
+      setDisplayConfig(this._config, this._configName, { ...this._display, ...changes }),
+    );
+  }
+
+  private _setConfig(next: ViewAssistCardConfig): void {
+    const config = { ...next };
     for (const key of LEGACY_KEYS) delete config[key];
     this._config = config;
     fireEvent(this, 'config-changed', { config });
@@ -318,6 +471,27 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       va-card-header-editor,
       va-card-widget-list {
         display: block;
+      }
+      .configs {
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+      }
+      va-card-editor-tabs.configs {
+        flex: 1;
+        min-width: 0;
+        margin-bottom: 0;
+      }
+      .add-config {
+        flex: none;
+        color: var(--secondary-text-color);
+      }
+      div.configs {
+        margin-bottom: 8px;
+      }
+      .config-name {
+        display: block;
+        margin-bottom: 8px;
       }
     `,
   ];

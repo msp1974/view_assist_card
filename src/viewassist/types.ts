@@ -65,6 +65,8 @@ export interface VAStatus {
   night_mode?: boolean;
   /** The to-do list entity the device last showed (devices/status.py `list`). */
   list?: string | null;
+  /** Which of the card's named configurations to draw (configs.ts; experimental). */
+  display_layout?: string | null;
   config?: VADeviceConfig | null;
   [key: string]: unknown;
 }

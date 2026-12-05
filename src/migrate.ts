@@ -1,6 +1,6 @@
 import { migrateHeader } from './header/config';
 import type { HeaderConfig } from './header/types';
-import type { ViewAssistCardConfig } from './types/config';
+import type { DisplayConfig, ViewAssistCardConfig } from './types/config';
 
 /** Layouts that became widgets: `layout: weather` / `layout: timers` (with their options). */
 const LAYOUTS_NOW_WIDGETS = new Set(['weather', 'timers']);
@@ -14,13 +14,27 @@ const LAYOUTS_NOW_WIDGETS = new Set(['weather', 'timers']);
  * before; any other widgets follow it. The editor saves the migrated config on the next edit.
  */
 export function migrateConfig(config: ViewAssistCardConfig): ViewAssistCardConfig {
+  const migrated = migrateDisplay(config);
+  // Alternate configurations (configs.ts) have the same keys as the top level.
+  if (!Array.isArray(config.alternates)) return migrated;
+  let changed = false;
+  const alternates = config.alternates.map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    const next = migrateDisplay(entry);
+    changed ||= next !== entry;
+    return next;
+  });
+  return changed ? { ...migrated, alternates } : migrated;
+}
+
+function migrateDisplay<T extends DisplayConfig>(config: T): T {
   const header = migrateHeader(config.header);
   return migrateLayout(
     header === config.header ? config : { ...config, header: header as HeaderConfig },
   );
 }
 
-function migrateLayout(config: ViewAssistCardConfig): ViewAssistCardConfig {
+function migrateLayout<T extends DisplayConfig>(config: T): T {
   const layout = config.layout;
   const type = typeof layout === 'string' ? layout : layout?.type;
   if (!type || !LAYOUTS_NOW_WIDGETS.has(type)) return config;

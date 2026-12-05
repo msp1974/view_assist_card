@@ -28,7 +28,7 @@ const shadow = (el: Element, selector: string) => el.shadowRoot!.querySelector(s
 type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
 
 async function selectTab(editor: ViewAssistCardEditor, id: 'card' | 'header' | 'layout') {
-  const tabs = shadow(editor, 'va-card-editor-tabs') as Updatable;
+  const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable;
   await tabs.updateComplete;
   (shadow(tabs, `#tab-${id}`) as HTMLElement).click();
   await editor.updateComplete;
@@ -376,7 +376,7 @@ describe('editor tabs', () => {
 
   it('has the Card, Header and Layout tabs, in that order', async () => {
     const { editor } = await createEditor({});
-    const tabs = shadow(editor, 'va-card-editor-tabs') as Updatable & {
+    const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable & {
       tabs: { id: string; label: string }[];
     };
     await tabs.updateComplete;
@@ -401,7 +401,7 @@ describe('editor tabs', () => {
     const { editor } = await createEditor({});
     await selectTab(editor, 'header');
     expect(tabIds(editor)).toEqual({ header: true, layout: false });
-    const tabs = shadow(editor, 'va-card-editor-tabs') as Updatable;
+    const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable;
     await tabs.updateComplete;
     expect(shadow(tabs, '#tab-header').getAttribute('aria-selected')).toBe('true');
     expect(shadow(tabs, '#tab-layout').getAttribute('aria-selected')).toBe('false');
@@ -409,7 +409,7 @@ describe('editor tabs', () => {
 
   it('supports arrow key navigation', async () => {
     const { editor } = await createEditor({});
-    const tabs = shadow(editor, 'va-card-editor-tabs') as Updatable;
+    const tabs = shadow(editor, 'va-card-editor-tabs:not(.configs)') as Updatable;
     await tabs.updateComplete;
     shadow(tabs, '[role=tablist]').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
@@ -429,7 +429,7 @@ describe('editor tabs', () => {
     await editor.updateComplete;
     const sub = shadow(editor, 'va-card-header-element-editor');
     expect(sub).toBeTruthy();
-    expect(editor.shadowRoot!.querySelector('va-card-editor-tabs')).toBeNull();
+    expect(editor.shadowRoot!.querySelector('va-card-editor-tabs:not(.configs)')).toBeNull();
 
     sub.dispatchEvent(new CustomEvent('go-back'));
     await editor.updateComplete;

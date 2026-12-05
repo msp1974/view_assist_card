@@ -5,11 +5,24 @@ import type { NightModeConfig } from '../night-mode';
 import type { LovelaceCardConfig } from './ha';
 import type { WidgetConfig } from '../widgets/types';
 
-/** Card config as written in YAML. `layout` may be shorthand (`layout: stack`). */
-export interface ViewAssistCardConfig extends LovelaceCardConfig {
+/** One display configuration: everything the card draws. `layout` may be shorthand. */
+export interface DisplayConfig {
   background?: BackgroundConfig | string;
   header?: HeaderConfig;
   layout?: string | LayoutConfig;
   widgets?: WidgetConfig[];
   night_mode?: NightModeConfig;
+}
+
+/** An alternate configuration, picked by the View Assist `display_layout` status value. */
+export interface NamedDisplayConfig extends DisplayConfig {
+  name: string;
+}
+
+/**
+ * Card config as written in YAML. The top-level display keys are the default configuration
+ * (named `default`); `alternates` holds any further named ones (see configs.ts).
+ */
+export interface ViewAssistCardConfig extends LovelaceCardConfig, DisplayConfig {
+  alternates?: NamedDisplayConfig[];
 }

@@ -97,6 +97,36 @@ night_mode:
 The options are in the editor's Card tab. Colours can be themed with `--va-night-background`,
 `--va-night-surface-color`, `--va-night-text-color` and `--va-night-secondary-text-color`.
 
+### Alternate configurations (experimental)
+
+A card can hold alternate configurations, each with its own background, night mode, header,
+layout and widgets. The top-level options are the main configuration, `default`; `alternates`
+lists the others with the same options plus a `name`:
+
+```yaml
+type: custom:view-assist-card
+layout: stack
+widgets:
+  - type: clock
+alternates:
+  - name: music
+    header:
+      elements:
+        - type: clock
+    layout: { type: grid, columns: 2 }
+    widgets:
+      - type: card
+        card: { type: media-control, entity: media_player.kitchen }
+```
+
+The View Assist device's `display_layout` status value picks the configuration to draw, and the
+card switches as it changes. When it is unset or names no alternate, `default` is drawn. Names
+must be unique, and `default` is taken by the main configuration.
+
+In the editor, each configuration is a tab above the Card, Header and Layout tabs, and the preview
+shows the one being edited. **+** adds an alternate as a copy of the default, the delete icon on an
+alternate's tab removes it, and an alternate's Card tab has its name.
+
 ### Header
 
 The header is a list of elements, added in the editor's Header tab like widgets. Each has a

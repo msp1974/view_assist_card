@@ -32,6 +32,7 @@ src/
   view-assist-card.ts         Entry point: card (renders header + layout + widgets), registration
   migrate.ts                  migrateConfig(): older configs -> current shape (setConfig + editor)
   night-mode.ts               Night mode options, isNightMode() (VA `night_mode`), nightFilter()
+  configs.ts                  Alternate display configurations, selectConfigName(), editor preview name
   background/
     types.ts, config.ts       Background options, shorthand, validation, backgroundUrl()
     background.ts             <va-card-background>: cross-fading <img> layers + dim overlay
@@ -233,6 +234,21 @@ widgets:
   header/body, never via CSS `url()`, so config never reaches CSS. While an image is shown, the card
   switches `--primary/secondary-text-color` to light values (`--va-background-text-color` etc.),
   and all card text must use those variables to stay readable.
+- **Alternate configurations** (`configs.ts`, experimental): the display keys (`DISPLAY_KEYS`:
+  background, night_mode, header, layout, widgets) at the top level are the `default`
+  configuration; `alternates: [{ name, ...display keys }]` adds named ones (`validateConfigs()`:
+  unique, non-empty, not `default`; `migrateConfig` migrates each). `setConfig` resolves every
+  configuration once into a `Map` (errors prefixed `alternates "<name>":`), and the card's `_config`
+  getter picks one per render: in `preview`, the editor's open configuration
+  (`getPreviewConfigName()`, a page-level value the editor sets and clears on disconnect, since
+  HA builds the preview card separately), else `selectConfigName()` of the VA `display_layout`
+  status, falling back to `default`. `getGridOptions()` uses the default. In the editor a
+  configuration tab bar (`va-card-editor-tabs.configs`, a delete `action` on each alternate's
+  tab, plus an add button) sits above the Card /
+  Header / Layout tabs; every sub-editor works on `_display` (`getDisplayConfig`) and
+  `_updateConfig` writes back with `setDisplayConfig`. Added alternates (`alternate_N`) copy
+  the default; an alternate's Card tab has its name field (invalid names stay a draft with an
+  error). Everything else (night mode, background, widgets) is per configuration.
 - **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
   true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only
   option is `night_mode.brightness` (0-50, default 10; an old `enabled` key is ignored and dropped
@@ -469,6 +485,8 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
 
 ### Editor
 
+- Above everything, one tab per display configuration (`configs.ts`); the tabs below edit the
+  selected one.
 - The main editor is tabbed, in this order: **Card** (card-wide options: background, then night
   mode), **Header** (show toggle + header elements) and **Layout** (layout options + widgets,
   since widgets are placed into the layout). Layout is the default tab. New
@@ -477,6 +495,10 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   have **Options** / **Position** tabs (`renderItemTabs` in `editor/placement.ts`) only while the
   layout places items; otherwise just the options. Inactive tab content that holds state (HA's card
   editor) is kept mounted and `hidden` (editor styles force `[hidden]` to `display: none`).
+- Tabs can carry an `action` icon button (`tab-action` event; also the Delete key on that tab).
+  It is a sibling of the tab button inside a `.tab` wrapper, never nested in it.
+  Tabs grow to fill the bar but never shrink below their label + action (no ellipsis); a bar
+  with too many scrolls sideways.
 - Tabs use our own `va-card-editor-tabs` (WAI-ARIA tabs pattern, HA theme variables), not HA's tab
   element, whose implementation has changed between releases.
 

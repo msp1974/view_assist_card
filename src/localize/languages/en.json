@@ -22,6 +22,19 @@
       "header": "Header",
       "layout": "Layout"
     },
+    "configs": {
+      "default": "Default",
+      "add": "Add alternate configuration",
+      "title": "Alternate configuration",
+      "name": "Name",
+      "name_helper": "Shown while the View Assist device’s display_layout is this name; otherwise Default is shown.",
+      "remove": "Delete alternate configuration \"{name}\"",
+      "errors": {
+        "empty": "Enter a name",
+        "reserved": "\"default\" is the main configuration",
+        "duplicate": "Another configuration has this name"
+      }
+    },
     "layout_type": "Layout type",
     "widgets": "Widgets & cards",
     "add_widget": "Add widget or card",

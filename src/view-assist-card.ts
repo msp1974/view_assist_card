@@ -21,6 +21,15 @@ import './header/header';
 import type { ResolvedHeaderConfig } from './header/types';
 import { getLayout, normalizeLayout, type LayoutConfig, type LayoutDefinition } from './layouts';
 import { localize } from './localize/localize';
+import {
+  configNames,
+  DEFAULT_CONFIG_NAME,
+  getDisplayConfig,
+  getPreviewConfigName,
+  selectConfigName,
+  subscribePreviewConfigName,
+  validateConfigs,
+} from './configs';
 import { migrateConfig } from './migrate';
 import {
   isNightMode,
@@ -28,7 +37,7 @@ import {
   resolveNightMode,
   type ResolvedNightModeConfig,
 } from './night-mode';
-import type { ViewAssistCardConfig } from './types/config';
+import type { DisplayConfig, ViewAssistCardConfig } from './types/config';
 import type {
   HomeAssistant,
   LovelaceCard,
@@ -56,6 +65,31 @@ interface ResolvedConfig {
   nightMode: ResolvedNightModeConfig;
 }
 
+/** Validate one configuration (throwing for setConfig) and apply defaults. */
+function resolveDisplay(config: DisplayConfig): ResolvedConfig {
+  if (config.widgets !== undefined && !Array.isArray(config.widgets)) {
+    throw new Error('widgets must be a list');
+  }
+  const layout = normalizeLayout(config.layout);
+  const layoutDef = getLayout(layout.type);
+  const widgets = (config.widgets ?? []).map((widget, index) => {
+    if (!widget || typeof widget !== 'object' || typeof widget.type !== 'string') {
+      throw new Error(`Widget ${index + 1} must have a type`);
+    }
+    const definition = getWidget(widget.type);
+    definition?.validate?.(widget);
+    layoutDef?.placement?.validate(widget.placement, `Widget ${index + 1} (${widget.type})`);
+    return definition ? { ...definition.defaults, ...widget } : widget;
+  });
+  return {
+    background: resolveBackground(config.background),
+    header: resolveHeader(config.header),
+    layout: layoutDef ? { ...layoutDef.defaults, ...layout } : layout,
+    widgets,
+    nightMode: resolveNightMode(config.night_mode),
+  };
+}
+
 export class ViewAssistCard extends LitElement implements LovelaceCard {
   /* ---------- Lovelace static API ---------- */
 
@@ -80,7 +114,8 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
   /** Set by HA (`hui-card`): `panel` when this is the single card of a panel view. */
   @property({ attribute: false }) public layout?: string;
 
-  @state() private _config?: ResolvedConfig;
+  /** Every configuration, by name (`default` first), resolved once in setConfig. */
+  @state() private _configs?: Map<string, ResolvedConfig>;
 
   /** Live View Assist device status (window.viewassist.config); undefined off-device. */
   private _va = new ViewAssistController(this);
@@ -95,28 +130,18 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       throw new Error('Invalid configuration');
     }
     const config = migrateConfig(rawConfig);
-    if (config.widgets !== undefined && !Array.isArray(config.widgets)) {
-      throw new Error('widgets must be a list');
-    }
-
-    const layout = normalizeLayout(config.layout);
-    const layoutDef = getLayout(layout.type);
-    const widgets = (config.widgets ?? []).map((widget, index) => {
-      if (!widget || typeof widget !== 'object' || typeof widget.type !== 'string') {
-        throw new Error(`Widget ${index + 1} must have a type`);
+    validateConfigs(config.alternates);
+    const configs = new Map<string, ResolvedConfig>();
+    for (const name of configNames(config)) {
+      const display = getDisplayConfig(config, name);
+      try {
+        configs.set(name, resolveDisplay(display));
+      } catch (err) {
+        if (name === DEFAULT_CONFIG_NAME) throw err;
+        throw new Error(`alternates "${name}": ${(err as Error).message}`, { cause: err });
       }
-      const definition = getWidget(widget.type);
-      definition?.validate?.(widget);
-      layoutDef?.placement?.validate(widget.placement, `Widget ${index + 1} (${widget.type})`);
-      return definition ? { ...definition.defaults, ...widget } : widget;
-    });
-    this._config = {
-      background: resolveBackground(config.background),
-      header: resolveHeader(config.header),
-      layout: layoutDef ? { ...layoutDef.defaults, ...layout } : layout,
-      widgets,
-      nightMode: resolveNightMode(config.night_mode),
-    };
+    }
+    this._configs = configs;
   }
 
   /** Legacy masonry height, in units of ~50px. */
@@ -126,11 +151,41 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
 
   /** Sections view grid sizing (12 column grid, 56px rows). */
   public getGridOptions(): LovelaceGridOptions {
-    const layout = this._config && getLayout(this._config.layout.type);
+    const config = this._configs?.get(DEFAULT_CONFIG_NAME);
+    const layout = config && getLayout(config.layout.type);
     return layout?.gridOptions ?? DEFAULT_GRID_OPTIONS;
   }
 
   /* ---------- Lifecycle ---------- */
+
+  private _unsubscribePreview?: () => void;
+
+  public override connectedCallback(): void {
+    super.connectedCallback();
+    // In the editor preview, show the configuration being edited.
+    this._unsubscribePreview = subscribePreviewConfigName(() => {
+      if (this.preview) this.requestUpdate();
+    });
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._unsubscribePreview?.();
+    this._unsubscribePreview = undefined;
+  }
+
+  /** The configuration to draw: the editor's while previewing, else the device's display_layout. */
+  private get _config(): ResolvedConfig | undefined {
+    const configs = this._configs;
+    if (!configs) return undefined;
+    const names = [...configs.keys()];
+    const preview = this.preview ? getPreviewConfigName() : undefined;
+    const name =
+      preview && configs.has(preview)
+        ? preview
+        : selectConfigName(names, this._va.status?.display_layout);
+    return configs.get(name);
+  }
 
   protected override willUpdate(changedProps: PropertyValues): void {
     // Same as HA's stack cards: lets CSS restore nested card styling in panel views.
