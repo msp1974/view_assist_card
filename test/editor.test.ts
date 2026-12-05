@@ -363,6 +363,19 @@ describe('header editor', () => {
 });
 
 describe('editor tabs', () => {
+  it('shows the card version at the bottom, in sub-editors too', async () => {
+    const { editor } = await createEditor({ widgets: [{ type: 'clock' }] });
+    const version = () => editor.shadowRoot!.lastElementChild as HTMLElement;
+    expect(version().className).toBe('version');
+    expect(version().textContent!.trim()).toBe('View Assist Card test');
+    shadow(editor, 'va-card-widget-list').dispatchEvent(
+      new CustomEvent('edit-widget', { detail: { index: 0 } }),
+    );
+    await editor.updateComplete;
+    expect(shadow(editor, 'va-card-widget-editor')).toBeTruthy();
+    expect(version().textContent!.trim()).toBe('View Assist Card test');
+  });
+
   const tabIds = (editor: ViewAssistCardEditor) => ({
     header: !!editor.shadowRoot!.querySelector('va-card-header-editor'),
     layout: !!editor.shadowRoot!.querySelector('va-card-widget-list'),

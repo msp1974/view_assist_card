@@ -28,6 +28,7 @@ import type { HaFormSchema, HomeAssistant, LovelaceCardEditor } from '../types/h
 import { stripDefaults } from '../utils/config';
 import { loadViewAssistDeviceNames } from '../viewassist/devices';
 import { fireEvent } from '../utils/fire-event';
+import { CARD_NAME, CARD_VERSION } from '../const';
 import { loadHaComponents } from '../utils/load-ha-components';
 import type { WidgetConfig } from '../widgets';
 import { isCardItem } from '../widgets/card';
@@ -129,7 +130,12 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
 
   protected override render() {
     if (!this.hass || !this._config) return nothing;
-    return this._renderSubEditor() ?? html`${this._renderConfigTabs()}${this._renderMain()}`;
+    return html`
+      ${this._renderSubEditor() ?? html`${this._renderConfigTabs()}${this._renderMain()}`}
+      <div class="version">
+        ${localize(this.hass, 'editor.version', { name: CARD_NAME, version: CARD_VERSION })}
+      </div>
+    `;
   }
 
   /* ---------- Configurations ---------- */
@@ -590,6 +596,13 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       }
       div.configs {
         margin-bottom: 8px;
+      }
+      /* Which build is loaded (View Assist bundles it; a stale browser cache shows here). */
+      .version {
+        margin-top: 24px;
+        text-align: end;
+        color: var(--secondary-text-color);
+        font-size: var(--ha-font-size-s, 12px);
       }
       .devices-help {
         margin: 0 0 8px;

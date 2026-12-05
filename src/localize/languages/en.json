@@ -140,7 +140,8 @@
     },
     "item_tabs": {
       "options": "Options"
-    }
+    },
+    "version": "{name} {version}"
   },
   "layouts": {
     "stack": {

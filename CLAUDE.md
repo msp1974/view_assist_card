@@ -506,6 +506,8 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   It is a sibling of the tab button inside a `.tab` wrapper, never nested in it.
   Tabs grow to fill the bar but never shrink below their label + action (no ellipsis); a bar
   with too many scrolls sideways.
+- The editor ends with the card name and version (`CARD_VERSION`, `.version`), under the main
+  view and every sub-editor, so a stale cached bundle is easy to spot.
 - Tabs use our own `va-card-editor-tabs` (WAI-ARIA tabs pattern, HA theme variables), not HA's tab
   element, whose implementation has changed between releases.
 
