@@ -51,6 +51,20 @@ export interface VADeviceConfig {
   };
 }
 
+/**
+ * One card menu item (devices/card_menu.py loads them as-is from menu.yaml): a name, an icon and
+ * an HA tap action, either as the action name with its options beside it
+ * (`tap_action: navigate`, `navigation_path: /x`) or HA's nested form.
+ */
+export interface VACardMenuItem {
+  name?: string;
+  icon?: string;
+  /** For `toggle` / `more-info`. */
+  entity?: string;
+  tap_action?: string | Record<string, unknown>;
+  [key: string]: unknown;
+}
+
 export interface VAStatus {
   is_mimic?: boolean;
   entity_id?: string | null;
@@ -62,6 +76,11 @@ export interface VAStatus {
   /** Extra items shown while the menu is open. */
   menu_items?: string[] | null;
   menu_active?: boolean;
+  /**
+   * Items for the card's own menu (`<va-card-menu>`), from the `default` list in View Assist's
+   * `dashboard/menu.yaml` (devices/card_menu.py).
+   */
+  card_menu_items?: VACardMenuItem[] | null;
   current_path?: string | null;
   /** Current background image URL (rotates; devices/background.py). */
   background?: string | null;

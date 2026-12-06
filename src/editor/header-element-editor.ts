@@ -1,6 +1,8 @@
 import { html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { getHeaderElement, headerElementSchema } from '../header/elements';
+import { iconChoiceOf } from '../utils/form-sections';
+import './icon-radio';
 import type { HeaderElementConfig } from '../header/types';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
@@ -56,9 +58,47 @@ export class HeaderElementEditor extends LitElement {
         <div class="group-title">
           ${t(definition.tapAction ? 'sections.position_action' : 'sections.position')}
         </div>
-        ${form(placement)}
+        ${this._renderFields(placement, data, form)}
       </div>
     `;
+  }
+
+  /** `iconChoice()` fields (the position) as icon tiles, runs of other fields in an ha-form. */
+  private _renderFields(
+    schema: readonly HaFormSchema[],
+    data: HeaderElementConfig,
+    form: (schema: readonly HaFormSchema[]) => unknown,
+  ) {
+    const parts: unknown[] = [];
+    let run: HaFormSchema[] = [];
+    const flush = () => {
+      if (run.length) parts.push(form(run));
+      run = [];
+    };
+    for (const field of schema) {
+      const options = iconChoiceOf(field);
+      if (!options) {
+        run.push(field);
+        continue;
+      }
+      flush();
+      parts.push(html`
+        <va-card-icon-radio
+          data-name=${field.name}
+          .label=${this._computeLabel(field)}
+          .options=${options.map((option) => ({ ...option, value: String(option.value) }))}
+          .value=${String((data as unknown as Record<string, unknown>)[field.name] ?? '')}
+          @icon-radio-changed=${(ev: CustomEvent<{ value: string }>) => {
+            ev.stopPropagation();
+            const picked = options.find((option) => String(option.value) === ev.detail.value);
+            if (picked)
+              this._setValue({ ...data, [field.name]: picked.value } as HeaderElementConfig);
+          }}
+        ></va-card-icon-radio>
+      `);
+    }
+    flush();
+    return parts;
   }
 
   private _computeLabel = (schema: HaFormSchema): string =>
@@ -69,10 +109,14 @@ export class HeaderElementEditor extends LitElement {
 
   private _valueChanged(ev: CustomEvent<{ value: HeaderElementConfig }>): void {
     ev.stopPropagation();
+    this._setValue(ev.detail.value);
+  }
+
+  private _setValue(next: HeaderElementConfig): void {
     const definition = getHeaderElement(this.config.type);
     if (!definition) return;
     // Write only what differs from the defaults so YAML stays minimal; always keep `type`.
-    const value = definition.normalize ? definition.normalize(ev.detail.value) : ev.detail.value;
+    const value = definition.normalize ? definition.normalize(next) : next;
     const config = {
       ...stripDefaults(value, definition.defaults),
       type: definition.type,

@@ -367,6 +367,7 @@ describe('header editor', () => {
       'timers',
       'status_icon',
       'view_assist_icons',
+      'menu',
     ]);
     pickToAdd(header, 'clock');
     expect(changed.mock.lastCall![0].header).toEqual({
@@ -407,11 +408,30 @@ describe('header editor', () => {
     expect(placement.querySelector('.group-title')!.textContent!.trim()).toBe(
       'Position & tap action',
     );
+    // Position as icon tiles, then the tap action.
     expect(
-      (placement.querySelector('ha-form') as unknown as { schema: { name: string }[] }).schema.map(
-        (f) => f.name,
+      [...placement.querySelectorAll('va-card-icon-radio, ha-form')].map((el) =>
+        el.localName === 'ha-form'
+          ? (el as unknown as { schema: { name: string }[] }).schema.map((f) => f.name).join()
+          : `tiles:${el.getAttribute('data-name')}`,
       ),
-    ).toEqual(['position', 'tap_action']);
+    ).toEqual(['tiles:position', 'tap_action']);
+    const position = placement.querySelector('va-card-icon-radio') as HTMLElement & {
+      label: string;
+      value: string;
+      options: { value: string; label: string; icon: string }[];
+    };
+    expect(position.label).toBe('Position');
+    expect(position.value).toBe('center');
+    expect(position.options.map((o) => [o.value, o.label, !!o.icon])).toEqual([
+      ['left', 'Left', true],
+      ['center', 'Middle', true],
+      ['right', 'Right', true],
+    ]);
+    position.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'left' } }));
+    expect(changed.mock.lastCall![0].header.elements).toEqual([
+      { type: 'clock', position: 'left' },
+    ]);
     formChange(form, {
       type: 'clock',
       position: 'center', // default
@@ -441,7 +461,13 @@ describe('header editor', () => {
         (f) => f.name,
       );
     expect(names('#group-options')).toEqual(['show_menu']);
-    expect(names('#group-placement')).toEqual(['position']);
+    // Only the position tiles: no tap action form.
+    expect(sub.shadowRoot!.querySelector('#group-placement ha-form')).toBeNull();
+    expect(
+      sub
+        .shadowRoot!.querySelector('#group-placement va-card-icon-radio')!
+        .getAttribute('data-name'),
+    ).toBe('position');
     expect(shadow(sub, '#group-placement .group-title').textContent!.trim()).toBe('Position');
   });
 

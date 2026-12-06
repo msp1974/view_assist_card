@@ -1,12 +1,18 @@
 import {
+  mdiAlignHorizontalCenter,
+  mdiAlignHorizontalLeft,
+  mdiAlignHorizontalRight,
   mdiClockOutline,
   mdiDotsHorizontalCircleOutline,
+  mdiMenu,
   mdiTimerOutline,
   mdiWeatherPartlyCloudy,
 } from '@mdi/js';
 import type { Translate } from '../localize/localize';
 import type { HaFormSchema } from '../types/ha';
 import { isCssSize } from '../utils/css';
+import { iconChoice } from '../utils/form-sections';
+import { transparencySelector, validateTransparency } from '../utils/surface';
 import {
   HEADER_POSITIONS,
   MAX_TIMERS,
@@ -14,6 +20,8 @@ import {
   type HeaderClockConfig,
   type HeaderElementConfig,
   type HeaderElementType,
+  type HeaderMenuConfig,
+  type HeaderPosition,
   type HeaderStatusIconConfig,
   type HeaderTimersConfig,
   type HeaderViewAssistIconsConfig,
@@ -177,6 +185,38 @@ const viewAssistIcons = define<HeaderViewAssistIconsConfig>({
   schema: () => [{ name: 'show_menu', selector: { boolean: {} } }],
 });
 
+/** How much of the card's width the menu panel covers by default (%). */
+export const MENU_WIDTH_DEFAULT = 30;
+
+const menu = define<HeaderMenuConfig>({
+  type: 'menu',
+  icon: mdiMenu,
+  defaults: { position: 'right', transparency: 0, width: MENU_WIDTH_DEFAULT },
+  stub: { type: 'menu' },
+  tapAction: false,
+  schema: () => [
+    { name: 'name', selector: { text: {} } },
+    {
+      name: 'width',
+      selector: {
+        number: { min: 0, max: 100, step: 5, mode: 'slider', unit_of_measurement: '%' },
+      },
+    },
+    { name: 'transparency', selector: transparencySelector },
+  ],
+  validate(config, where) {
+    if (config.name !== undefined && typeof config.name !== 'string') {
+      throw new Error(`${where}: name must be text`);
+    }
+    validateTransparency(where, config.transparency);
+    const width: unknown = config.width;
+    if (width !== undefined && (typeof width !== 'number' || !(width >= 0 && width <= 100))) {
+      throw new Error(`${where}: width must be a number from 0 to 100`);
+    }
+  },
+  describe: (_t, config) => config.name || undefined,
+});
+
 /** In "Add element" order. */
 const HEADER_ELEMENT_LIST: HeaderElementDefinition[] = [
   weather,
@@ -184,6 +224,7 @@ const HEADER_ELEMENT_LIST: HeaderElementDefinition[] = [
   timers,
   statusIcon,
   viewAssistIcons,
+  menu,
 ];
 
 const BY_TYPE = new Map(HEADER_ELEMENT_LIST.map((d) => [d.type, d]));
@@ -193,6 +234,12 @@ export const headerElementList = (): readonly HeaderElementDefinition[] => HEADE
 export const getHeaderElement = (type: string): HeaderElementDefinition | undefined =>
   BY_TYPE.get(type as HeaderElementType);
 
+const POSITION_ICONS: Record<HeaderPosition, string> = {
+  left: mdiAlignHorizontalLeft,
+  center: mdiAlignHorizontalCenter,
+  right: mdiAlignHorizontalRight,
+};
+
 /** The shared fields every element's editor ends with: position, then tap action if it has one. */
 export function headerElementSchema(
   definition: HeaderElementDefinition,
@@ -201,15 +248,15 @@ export function headerElementSchema(
 ): HaFormSchema[] {
   return [
     ...definition.schema(t, config),
-    {
-      name: 'position',
-      selector: {
-        select: {
-          mode: 'dropdown',
-          options: HEADER_POSITIONS.map((value) => ({ value, label: t(`positions.${value}`) })),
-        },
-      },
-    },
+    // Icon tiles in the element editor (a plain select for ha-form).
+    iconChoice(
+      'position',
+      HEADER_POSITIONS.map((value) => ({
+        value,
+        label: t(`positions.${value}`),
+        icon: POSITION_ICONS[value],
+      })),
+    ),
     ...(definition.tapAction
       ? [
           {

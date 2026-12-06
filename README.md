@@ -192,6 +192,50 @@ Headers written before elements existed (`header: { weather: ..., clock: ..., st
 keep working: they are read as the equivalent elements, and the editor saves them in the new form
 on the next change.
 
+#### Menu element
+
+A `menu` header element is a menu button (with an optional `name` beside the icon) that opens a
+panel from the right of the card listing the View Assist device's menu items, one per row; tapping
+one runs its action and closes the panel (so do the backdrop, the close button and Escape). The
+item for the page the device is on is highlighted.
+
+The items come from the `default` list in View Assist's `dashboard/menu.yaml`. Each has a `name`,
+an `icon` and a Home Assistant tap action: the action name as `tap_action` with its options beside
+it, or HA's usual nested form. Any HA action works (`navigate`, `url`, `toggle` and `more-info`
+with `entity`, `perform-action`, ...).
+
+```yaml
+default:
+  - name: Home
+    icon: mdi:home
+    tap_action: navigate
+    navigation_path: /lovelace/0
+  - name: Kitchen light
+    icon: mdi:lightbulb
+    tap_action: toggle
+    entity: light.kitchen
+  - name: Help
+    icon: mdi:help-circle
+    tap_action:
+      action: url
+      url_path: https://example.com
+```
+
+```yaml
+header:
+  elements:
+    - type: menu
+      position: right # left | center | right (default right)
+      name: Menu # optional text beside the icon
+      width: 30 # 0-100 %: how much of the screen's width the panel covers (default 30)
+      transparency: 0 # 0-100 %: how much of the card shows through the panel (default 0)
+```
+
+Up to 50% transparency the panel keeps the theme's text colours; beyond that it uses the card's
+(light over a background image).
+
+Theme the panel with `--va-card-menu-background`, `--va-card-menu-font-size`, `--va-card-menu-icon-color` and `--va-card-menu-scrim`.
+
 ### Home Assistant cards
 
 Any Home Assistant or custom card can be placed alongside widgets:

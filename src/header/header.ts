@@ -1,15 +1,19 @@
+import { mdiMenu } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
+import { localize } from '../localize/localize';
 import type { HomeAssistant } from '../types/ha';
 import { activateOnKey, fireTapAction, hasAction } from '../utils/action';
 import { safeDefine } from '../utils/define';
+import { fireEvent } from '../utils/fire-event';
 import { resolveStatusItems } from '../viewassist/status-items';
 import { getStatusValue, type VAStatus } from '../viewassist/types';
 import { computeCssColor, isStatusIconVisible } from './status-icons';
 import {
   HEADER_POSITIONS,
   type HeaderElementConfig,
+  type HeaderMenuConfig,
   type HeaderPosition,
   type HeaderStatusIconConfig,
   type HeaderViewAssistIconsConfig,
@@ -87,6 +91,8 @@ export class VACardHeader extends LitElement {
         return this._renderStatusIcon(element, index);
       case 'view_assist_icons':
         return this._renderViewAssistIcons(element);
+      case 'menu':
+        return this._renderMenu(element);
       default:
         return nothing;
     }
@@ -113,6 +119,26 @@ export class VACardHeader extends LitElement {
         @click=${tap}
         @keydown=${activateOnKey(tap)}
       ></ha-icon>
+    `;
+  }
+
+  /** Opens the card menu: the card owns the panel, since it covers the whole card. */
+  private _renderMenu(config: Resolved<HeaderMenuConfig>) {
+    const label = config.name || localize(this.hass, 'card.menu.open');
+    return html`
+      <button
+        class="menu-button"
+        aria-label=${label}
+        aria-haspopup="true"
+        @click=${(ev: MouseEvent) =>
+          fireEvent(this, 'va-card-menu-open', {
+            trigger: ev.currentTarget as HTMLElement,
+            panel: { transparency: config.transparency, width: config.width },
+          })}
+      >
+        <ha-svg-icon .path=${mdiMenu}></ha-svg-icon>
+        ${config.name ? html`<span class="menu-name">${config.name}</span>` : nothing}
+      </button>
     `;
   }
 
@@ -200,6 +226,31 @@ export class VACardHeader extends LitElement {
     }
     .status-icon[role='button'] {
       cursor: pointer;
+    }
+    /* Icon and name centred on each other, each box only as tall as its content (as weather). */
+    .menu-button {
+      display: flex;
+      align-items: center;
+      gap: 0.3em;
+      padding: 0;
+      border: none;
+      background: none;
+      color: inherit;
+      font: inherit;
+      white-space: nowrap;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .menu-button:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
+    }
+    .menu-button ha-svg-icon {
+      --mdc-icon-size: var(--va-header-icon-size);
+      display: block;
+    }
+    .menu-name {
+      line-height: 1;
     }
     /* Unknown VA item name - same warning colour the VA dashboard uses. */
     .va-icon.unknown {

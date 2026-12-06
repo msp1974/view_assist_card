@@ -42,6 +42,8 @@ import {
   resolveNightMode,
   type ResolvedNightModeConfig,
 } from './night-mode';
+import type { CardMenu } from './menu/menu';
+import './menu/menu';
 import type { DisplayConfig, NamedDisplayConfig, ViewAssistCardConfig } from './types/config';
 import type {
   HomeAssistant,
@@ -215,6 +217,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     if (!this._config || !this.hass) return nothing;
 
     const { background, header, layout, widgets, nightMode } = this._config;
+    const hasMenu = !!header?.elements.some((element) => element.type === 'menu');
     const layoutDef = getLayout(layout.type);
     // At night the card is black: no background image.
     const night = isNightMode(this._va.status);
@@ -229,6 +232,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
           night,
         })}
         style=${styleMap({ '--va-night-filter': night ? nightFilter(nightMode.brightness) : null })}
+        @va-card-menu-open=${this._openMenu}
       >
         <va-card-background
           .url=${imageUrl}
@@ -254,8 +258,25 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
               : this._renderWarning('card.unknown_layout', layout.type)
           }
         </div>
+        ${
+          hasMenu
+            ? html`<va-card-menu
+                .hass=${this.hass}
+                .va=${this._va.status}
+                .preview=${this.preview}
+              ></va-card-menu>`
+            : nothing
+        }
       </ha-card>
     `;
+  }
+
+  /** The header's menu element asks for the menu, which covers the whole card. */
+  private _openMenu(ev: CustomEvent<HASSDomEvents['va-card-menu-open']>): void {
+    ev.stopPropagation();
+    this.shadowRoot
+      ?.querySelector<CardMenu>('va-card-menu')
+      ?.show(ev.detail.trigger, ev.detail.panel);
   }
 
   private _renderLayout(

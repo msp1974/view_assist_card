@@ -32,6 +32,8 @@ src/
   view-assist-card.ts         Entry point: card (renders header + layout + widgets), registration
   migrate.ts                  migrateConfig(): older configs -> current shape (setConfig + editor)
   night-mode.ts               Night mode options, isNightMode() (VA `night_mode`), nightFilter()
+  menu/
+    menu.ts                   <va-card-menu>: slide-in panel of card_menu_items (header `menu` element)
   configs.ts                  Alternate display configurations, selectConfigName() (by device), preview name
   background/
     types.ts, config.ts       Background options, shorthand, validation, backgroundUrl()
@@ -52,6 +54,7 @@ src/
     status-items.ts           VA status bar items (status_icons/menu) -> icons + actions
     placeholders.ts           {va:path} placeholders in embedded card configs
     devices.ts                loadViewAssistDeviceNames(): VA device names (getAllInstances), editor
+    card-menu.ts              resolveCardMenuItems(): VA card_menu_items -> rows with HA tap actions
   layouts/
     index.ts                  Layout registry, normalizeLayout(), DEFAULT_LAYOUT
     types.ts                  LayoutConfig, LayoutDefinition
@@ -240,8 +243,9 @@ widgets:
   changed (or locale/theme/connection did). The card re-renders on every `hass`, which is cheap
   because it only re-binds properties.
 - **Header** (`src/header/`) is card chrome, not a layout: a list of `elements` (weather, clock,
-  timers, status_icon, view_assist_icons), each with `position` (`left` | `center` | `right`) and,
-  except view_assist_icons (every VA icon has its own action), `tap_action`. Elements render in
+  timers, status_icon, view_assist_icons, menu), each with `position` (`left` | `center` | `right`) and,
+  except view_assist_icons (every VA icon has its own action) and menu (it opens the menu),
+  `tap_action`. Elements render in
   their zone in list order. The grid is `1fr auto 1fr` so the center zone stays centred.
   `header.height` (`small` | `default` | `large` | `x_large`) picks a `size-*` class with responsive
   `--va-header-icon-size` / `--header-font-size` clamps (about 0.7× / 1× / 1.35× / 1.8×; medium
@@ -288,6 +292,28 @@ widgets:
   `view_assist/get_all_instances` websocket command directly; entry titles, master config
   excluded server-side; loaded once per editor when the Devices page first opens), with saved names no longer set up kept and marked, and
   names an earlier alternate uses marked with it. An empty list drops `devices`. Everything else (night mode, background, widgets) is per configuration.
+- **Card menu**: a `menu` header element (`HeaderMenuConfig`: `position`, default right,
+  `name`, text beside the icon, and for the panel `width` 0-100 % of the card, default
+  `MENU_WIDTH_DEFAULT` 30, and `transparency` 0-100; no `tap_action`) renders a `.menu-button`
+  that fires `va-card-menu-open` (`{ trigger, panel: { width, transparency } }`). The card renders `<va-card-menu>` (`src/menu/menu.ts`) last
+  in `ha-card` only while the header has a menu element, and its `_openMenu` calls `show(trigger, panel)` (the width is set inline on `.panel`)
+  (focus returns to the trigger on close). Focus always uses `preventScroll` and the host is
+  `overflow: clip`: focusing the close button while the panel is still off-screen would otherwise
+  scroll it into view, adding to the slide (an overshoot and snap back). The panel background is a
+  `color-mix()` of the theme card background at `--va-card-menu-opacity` (the card's
+  `--va-card-base-background` is only set on `.body`); `.solid` (up to 50%) restores the theme
+  text colours, as widget surfaces do. The panel host is absolute (`inset: 0`, z-index 2 above
+  an overlaid header, taps only while `open`); the panel slides in from the right
+  (`translateX`, `inert` while closed) and lists `resolveCardMenuItems()` (`viewassist/card-menu.ts`). VA's
+  `card_menu_items` (devices/card_menu.py, the `default` list of its `dashboard/menu.yaml`, passed
+  through as-is) are objects: `name`, `icon`, optional `entity`, and `tap_action` as either the
+  action name with its options beside it (`tap_action: navigate` + `navigation_path`; every other
+  key becomes an action option) or HA's nested `ActionConfig`. Items without an action are
+  skipped; a missing name falls back to the path / entity / action. A `navigate` item for the
+  current `location.pathname` is `active` (highlighted, `aria-current="page"`). A row fires its
+  action through `fireTapAction` (never in `preview`), so HA performs any standard action, and
+  closes; the backdrop, close button and Escape close too. Off-device (no `va`) it explains where
+  items come from.
 - **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
   true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only
   option is `night_mode.brightness` (0-50, default 10; an old `enabled` key is ignored and dropped
@@ -599,7 +625,8 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   Pure helpers `trackAt`, `moveArea`, `resizeArea`, `areaPlacement` are tested. The item editors
   get `widgets` + `index` from the main editor for it (`PlacementContext`). No panel when there's neither. The card item editor's Style is transparency, scale and border, and its Settings
   is HA's card editor. Header element editors: the element's own Options, then Position (&
-  tap action). Tests that read a widget's fields use `flattenFormSections()`. A choice can be shown
+  tap action); `headerElementSchema()` gives `position` as an `iconChoice()` (left / middle / right
+  `mdiAlignHorizontal*` tiles), which `header-element-editor.ts` renders as `va-card-icon-radio`. Tests that read a widget's fields use `flattenFormSections()`. A choice can be shown
   as icon tiles with `iconChoice(name, [{ value, label, icon }])` (a plain `mode: 'list'` select
   for ha-form, plus our `icon_choice` key; the widget editor renders it as `va-card-icon-radio`
   and writes back each option's typed `value`, so booleans stay booleans). The clock uses it for

@@ -64,12 +64,28 @@ export interface HeaderViewAssistIconsConfig extends HeaderElementBase {
   show_menu?: boolean;
 }
 
+/**
+ * The card menu's button: opens the panel listing the View Assist device's `card_menu_items`
+ * (`<va-card-menu>`, which the card renders over itself). It always opens the menu, so there is
+ * no `tap_action`.
+ */
+export interface HeaderMenuConfig extends HeaderElementBase {
+  type: 'menu';
+  /** Text shown beside the icon. */
+  name?: string;
+  /** How see-through the menu panel is, 0-100 % (default 0, solid). */
+  transparency?: number;
+  /** How much of the card's width the menu panel covers, 0-100 % (default 30). */
+  width?: number;
+}
+
 export type HeaderElementConfig =
   | HeaderWeatherConfig
   | HeaderClockConfig
   | HeaderTimersConfig
   | HeaderStatusIconConfig
-  | HeaderViewAssistIconsConfig;
+  | HeaderViewAssistIconsConfig
+  | HeaderMenuConfig;
 
 export type HeaderElementType = HeaderElementConfig['type'];
 
