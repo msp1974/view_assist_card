@@ -13,7 +13,7 @@ background:
   dim: 20 # darken 0-90 %
 header:
   # show: false hides the header but keeps its elements
-  height: default # small | default | large
+  height: default # small | default | large | x_large
   overlay: false # true: draw the header over the content, which starts at the top
   elements: # drawn in their position's zone, in list order
     - type: weather
@@ -155,7 +155,7 @@ The header is a list of elements, added on the editor's **Header** page (under *
 icons).
 
 `height` sets the size of the header's icons and text, and so its height: `small` (about 0.75×),
-`default` or `large` (about 1.4×). Every size scales with the card width between a minimum and a
+`default`, `large` (about 1.4×) or `x_large` (about 1.9×). Every size scales with the card width between a minimum and a
 maximum, so it suits phones and large wall displays alike. Themes can still override the text size
 with `--va-header-font-size`.
 

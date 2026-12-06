@@ -508,6 +508,11 @@ describe('editor configurations', () => {
       const { editor, last } = await createEditor(config);
       await openDevices(editor, 'night');
       const form = devicesForm(editor);
+      // In a panel like the rest of the editor.
+      expect(editor.shadowRoot!.querySelector('#group-devices .group-title')!.textContent).toBe(
+        'View Assist devices',
+      );
+      expect(form.closest('#group-devices')).not.toBeNull();
       expect(form.data).toEqual({ devices: ['Garage'] });
       expect(form.schema[0].selector.select.options).toEqual([
         { value: 'Bedroom', label: 'Bedroom' },

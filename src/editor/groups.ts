@@ -85,6 +85,13 @@ export const groupStyles = css`
   .group > .group-help + .nav-row {
     margin-top: 4px;
   }
+  /*
+   * Controls in a panel, one per line: icon tiles and forms placed one after another get the
+   * same space as fields inside an ha-form, rather than touching.
+   */
+  .group > :is(va-card-icon-radio, ha-form) + :is(va-card-icon-radio, ha-form) {
+    margin-top: 24px;
+  }
   /* Forms and other parts take the gap above (custom elements are inline by default). */
   .group > ha-form,
   .group > ha-alert {

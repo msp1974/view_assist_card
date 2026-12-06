@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearLoadedBackgrounds } from '../src/background/background';
-import { backgroundUrl, resolveBackground } from '../src/background/config';
+import {
+  backgroundColor,
+  backgroundUrl,
+  hexToRgb,
+  isDarkColor,
+  resolveBackground,
+  rgbToHex,
+} from '../src/background/config';
 import '../src/view-assist-card';
 import type { ViewAssistCard } from '../src/view-assist-card';
 import type { VAStatus } from '../src/viewassist/types';
@@ -44,6 +51,23 @@ describe('resolveBackground', () => {
       source: 'image',
       image: '/local/a.jpg',
     });
+  });
+
+  it('accepts a colour, also as a hex shorthand', () => {
+    expect(resolveBackground('#1e3a5f')).toMatchObject({ source: 'color', color: '#1e3a5f' });
+    expect(backgroundColor(resolveBackground({ source: 'color', color: '#fff' }))).toBe('#fff');
+    expect(backgroundColor(resolveBackground('none'))).toBeUndefined();
+    expect(() => resolveBackground({ source: 'color' })).toThrow(/color must be a hex/);
+    expect(() => resolveBackground({ source: 'color', color: 'red; x' })).toThrow(/hex/);
+  });
+
+  it('converts colours for the picker and picks the text colour', () => {
+    expect(hexToRgb('#1e3a5f')).toEqual([30, 58, 95]);
+    expect(hexToRgb('#fa0')).toEqual([255, 170, 0]);
+    expect(hexToRgb('nope')).toBeUndefined();
+    expect(rgbToHex([30, 58, 95])).toBe('#1e3a5f');
+    expect(isDarkColor('#1e3a5f')).toBe(true);
+    expect(isDarkColor('#ffeecc')).toBe(false);
   });
 
   it('validates', () => {
@@ -90,6 +114,21 @@ describe('card background', () => {
     document.body.innerHTML = '';
     const offDevice = await createCard(undefined);
     expect(images(offDevice.bg)).toHaveLength(0);
+  });
+
+  it('fills the card with a colour, with light text when it is dark', async () => {
+    const dark = await createCard({ source: 'color', color: '#1e3a5f' }, { background: VA_BG });
+    expect(images(dark.bg)).toHaveLength(0);
+    const layer = dark.bg.shadowRoot!.querySelector('.color') as HTMLElement;
+    expect(layer.style.background).toMatch(/#1e3a5f|rgb\(30, 58, 95\)/);
+    const haCard = dark.card.shadowRoot!.querySelector('ha-card')!;
+    expect(haCard.classList.contains('dark-color')).toBe(true);
+    expect(haCard.classList.contains('has-background')).toBe(false);
+
+    document.body.innerHTML = '';
+    const light = await createCard('#ffeecc');
+    expect(light.card.shadowRoot!.querySelector('ha-card.dark-color')).toBeNull();
+    expect(light.bg.shadowRoot!.querySelector('.color')).not.toBeNull();
   });
 
   it('cross-fades to a rotated View Assist background once loaded', async () => {

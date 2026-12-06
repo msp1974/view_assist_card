@@ -473,9 +473,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     const available = this._deviceNames;
     if (!available) {
       this._loadDeviceNames();
-      return html`<p class="secondary devices-help">
-        ${localize(this.hass, 'editor.devices.help')}
-      </p>`;
+      return this._devicesGroup(nothing);
     }
     const selected = Array.isArray(alternate.devices) ? alternate.devices : [];
     // Keep names no longer set up (renamed or removed devices) visible, so they can be unticked.
@@ -510,22 +508,30 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         },
       },
     ];
+    return this._devicesGroup(
+      names.length
+        ? html`<ha-form
+            class="devices"
+            .hass=${this.hass}
+            .data=${{ devices: selected }}
+            .schema=${schema}
+            .computeLabel=${() => localize(this.hass, 'editor.devices.title')}
+            @value-changed=${this._devicesChanged}
+          ></ha-form>`
+        : html`<ha-alert alert-type="info"
+            >${localize(this.hass, 'editor.devices.none')}</ha-alert
+          >`,
+    );
+  }
+
+  /** The Devices page's panel, like the rest of the editor. */
+  private _devicesGroup(content: unknown) {
     return html`
-      <p class="secondary devices-help">${localize(this.hass, 'editor.devices.help')}</p>
-      ${
-        names.length
-          ? html`<ha-form
-              class="devices"
-              .hass=${this.hass}
-              .data=${{ devices: selected }}
-              .schema=${schema}
-              .computeLabel=${() => localize(this.hass, 'editor.devices.title')}
-              @value-changed=${this._devicesChanged}
-            ></ha-form>`
-          : html`<ha-alert alert-type="info"
-              >${localize(this.hass, 'editor.devices.none')}</ha-alert
-            >`
-      }
+      <div class="group" id="group-devices">
+        <div class="group-title">${localize(this.hass, 'editor.devices.title')}</div>
+        <div class="group-help">${localize(this.hass, 'editor.devices.help')}</div>
+        ${content}
+      </div>
     `;
   }
 
@@ -753,9 +759,6 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         text-align: end;
         color: var(--secondary-text-color);
         font-size: var(--ha-font-size-s, 12px);
-      }
-      .devices-help {
-        margin: 0 0 8px;
       }
       .config-name {
         display: block;

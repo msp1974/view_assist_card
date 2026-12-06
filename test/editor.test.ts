@@ -472,23 +472,50 @@ describe('header editor', () => {
     expect(changed.mock.lastCall![0]).not.toHaveProperty('header');
   });
 
-  it('sets the header size and overlay side by side, leaving defaults out', async () => {
+  it('sets the header size and overlay, one per line in Appearance, leaving defaults out', async () => {
     const { header, changed } = await headerEditor({ header: { elements: [{ type: 'clock' }] } });
-    const cells = [...header.shadowRoot!.querySelectorAll('.options > ha-form')] as (HTMLElement & {
+    // Panels: Header (show), Appearance, Elements.
+    expect(
+      [...header.shadowRoot!.querySelectorAll('.group')].map((group) => [
+        group.id,
+        group.querySelector('.group-title')!.textContent,
+      ]),
+    ).toEqual([
+      ['group-header', 'Header'],
+      ['group-appearance', 'Appearance'],
+      ['group-elements', 'Elements'],
+    ]);
+    // Size as icon tiles (Small / Medium / Large), then the overlay switch on its own line.
+    const size = shadow(
+      header,
+      '#group-appearance va-card-icon-radio[data-name=height]',
+    ) as Updatable & {
+      label: string;
+      value: string;
+      options: { value: string; label: string; icon: string }[];
+    };
+    expect([size.label, size.value]).toEqual(['Header size', 'default']);
+    expect(size.options.map((o) => [o.value, o.label, !!o.icon])).toEqual([
+      ['small', 'Small', true],
+      ['default', 'Medium', true],
+      ['large', 'Large', true],
+      ['x_large', 'Extra large', true],
+    ]);
+    const form = shadow(header, '#group-appearance ha-form') as HTMLElement & {
       schema: { name: string }[];
-    })[];
-    expect(cells.map((c) => c.schema[0].name)).toEqual(['height', 'overlay']);
-    formChange(cells[0], { height: 'large' });
+    };
+    expect(form.schema.map((f) => f.name)).toEqual(['overlay']);
+    size.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'large' } }));
     expect(changed.mock.lastCall![0].header).toEqual({
       elements: [{ type: 'clock' }],
       height: 'large',
     });
-    await header.updateComplete;
-    formChange(cells[1], { overlay: true });
+    formChange(form, { overlay: true });
     expect(changed.mock.lastCall![0].header).toMatchObject({ overlay: true });
-    formChange(cells[0], { height: 'default' });
-    formChange(cells[1], { overlay: false });
+    formChange(form, { overlay: false });
     expect(changed.mock.lastCall![0].header).not.toHaveProperty('overlay');
+    size.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'default' } }));
+    expect(changed.mock.lastCall![0].header).not.toHaveProperty('height');
   });
 
   it('turning back on keeps the elements', async () => {
@@ -585,10 +612,14 @@ describe('editor main page', () => {
     expect(groups(editor)).toHaveLength(3);
   });
 
-  it('shows the night mode options on their page', async () => {
+  it('shows the night mode options on their page, in a panel', async () => {
     const { editor } = await createEditor({});
     await openPage(editor, 'night_mode');
-    expect(shadow(editor, '#page-night_mode va-card-night-mode-editor')).toBeTruthy();
+    const night = shadow(editor, '#page-night_mode va-card-night-mode-editor') as Updatable;
+    await night.updateComplete;
+    expect(shadow(night, '.group .group-title').textContent).toBe('Night mode');
+    expect(shadow(night, '.group .group-help').textContent).toContain('turns black');
+    expect(night.shadowRoot!.querySelector('.group ha-form')).not.toBeNull();
   });
 
   it("shows a layout's own editor element on its page (the grid sizer)", async () => {
@@ -695,6 +726,95 @@ describe('background editor', () => {
     await bg.updateComplete;
     return { ...result, form: shadow(bg, 'ha-form') };
   }
+
+  it('shows Source (icon tiles), then Appearance (not for none), one control per line', async () => {
+    const page = async (background?: unknown) => {
+      document.body.innerHTML = '';
+      const result = await createEditor(background ? { background: background as never } : {});
+      await openPage(result.editor, 'background');
+      const bg = shadow(result.editor, 'va-card-background-editor') as Updatable;
+      await bg.updateComplete;
+      return { ...result, bg };
+    };
+    const panels = (bg: Element) =>
+      [...bg.shadowRoot!.querySelectorAll('.group')].map((group) => [
+        group.querySelector('.group-title')!.textContent,
+        [...group.querySelectorAll('va-card-icon-radio, ha-form')].map((el) =>
+          el.localName === 'ha-form'
+            ? (el as unknown as { schema: { name: string }[] }).schema.map((f) => f.name).join()
+            : `tiles:${el.getAttribute('data-name')}`,
+        ),
+      ]);
+    const first = await page();
+    const { changed } = first;
+    let { bg } = first;
+    expect(panels(bg)).toEqual([
+      ['Source', ['tiles:source']],
+      ['Appearance', ['tiles:fit', 'dim']],
+    ]);
+    const source = shadow(bg, 'va-card-icon-radio[data-name=source]') as Updatable & {
+      value: string;
+      options: { value: string; label: string; icon: string }[];
+    };
+    expect(source.value).toBe('view_assist');
+    expect(source.options.map((o) => [o.value, o.label, !!o.icon])).toEqual([
+      ['view_assist', 'View Assist', true],
+      ['image', 'Custom image', true],
+      ['color', 'Colour', true],
+      ['none', 'None', true],
+    ]);
+    source.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'none' } }));
+    expect(changed.mock.lastCall![0].background).toEqual({ source: 'none' });
+
+    const fit = shadow(bg, 'va-card-icon-radio[data-name=fit]') as Updatable & {
+      value: string;
+      options: { value: string; label: string; icon: string }[];
+    };
+    expect(fit.value).toBe('cover');
+    expect(fit.options.map((o) => [o.value, o.label, !!o.icon])).toEqual([
+      ['cover', 'Fill', true],
+      ['contain', 'Fit', true],
+    ]);
+    fit.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'contain' } }));
+    expect(changed.mock.lastCall![0].background).toEqual({ fit: 'contain' });
+
+    ({ bg } = await page('/local/a.jpg'));
+    expect(panels(bg)).toEqual([
+      ['Source', ['tiles:source', 'image']],
+      ['Appearance', ['tiles:fit', 'dim']],
+    ]);
+    ({ bg } = await page({ source: 'none' }));
+    expect(panels(bg)).toEqual([['Source', ['tiles:source']]]);
+  });
+
+  it("picks a colour with HA's colour picker and saves it as hex", async () => {
+    const page = async (background?: unknown) => {
+      document.body.innerHTML = '';
+      const result = await createEditor(background ? { background: background as never } : {});
+      await openPage(result.editor, 'background');
+      const bg = shadow(result.editor, 'va-card-background-editor') as Updatable;
+      await bg.updateComplete;
+      return { ...result, bg };
+    };
+    // Choosing Colour starts with black and drops the image options.
+    let { bg, changed } = await page({ source: 'image', image: '/local/a.jpg', dim: 50 });
+    shadow(bg, 'va-card-icon-radio[data-name=source]').dispatchEvent(
+      new CustomEvent('icon-radio-changed', { detail: { value: 'color' } }),
+    );
+    expect(changed.mock.lastCall![0].background).toEqual({ source: 'color', color: '#000000' });
+
+    ({ bg, changed } = await page({ source: 'color', color: '#1e3a5f' }));
+    const groups = bg.shadowRoot!.querySelectorAll('.group');
+    expect(groups).toHaveLength(1);
+    const picker = groups[0].querySelector('ha-form') as unknown as HTMLElement & {
+      data: { color: number[] };
+      schema: { name: string; selector: Record<string, unknown> }[];
+    };
+    expect(picker.schema[0].selector).toEqual({ color_rgb: {} });
+    expect(picker.data.color).toEqual([30, 58, 95]);
+    formChange(picker, { color: [255, 0, 128] });
+    expect(changed.mock.lastCall![0].background).toEqual({ source: 'color', color: '#ff0080' });
+  });
 
   it('omits background when everything is default', async () => {
     const { form, changed } = await backgroundForm({ background: { dim: 50 } });

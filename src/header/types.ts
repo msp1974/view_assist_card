@@ -74,7 +74,7 @@ export type HeaderElementConfig =
 export type HeaderElementType = HeaderElementConfig['type'];
 
 /** Header size: icons and text scale with the card width, from smaller to larger. */
-export const HEADER_HEIGHTS = ['small', 'default', 'large'] as const;
+export const HEADER_HEIGHTS = ['small', 'default', 'large', 'x_large'] as const;
 export type HeaderHeight = (typeof HEADER_HEIGHTS)[number];
 
 export interface HeaderConfig {

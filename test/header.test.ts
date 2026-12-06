@@ -132,7 +132,7 @@ describe('header size and overlay', () => {
     );
   });
 
-  it.each(['small', 'default', 'large'])('sizes the header %s', async (height) => {
+  it.each(['small', 'default', 'large', 'x_large'])('sizes the header %s', async (height) => {
     const { header } = await createCard({ height, elements: [{ type: 'clock' }] });
     const bar = header.shadowRoot!.querySelector('.header')!;
     expect(bar.classList.contains(`size-${height}`)).toBe(true);

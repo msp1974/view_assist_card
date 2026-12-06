@@ -13,7 +13,12 @@ import {
   EDITOR_TYPE,
 } from './const';
 import './background/background';
-import { backgroundUrl, resolveBackground } from './background/config';
+import {
+  backgroundColor,
+  backgroundUrl,
+  isDarkColor,
+  resolveBackground,
+} from './background/config';
 import type { ResolvedBackgroundConfig } from './background/types';
 import { ViewAssistCardEditor } from './editor/view-assist-card-editor';
 import { resolveHeader } from './header/config';
@@ -214,14 +219,20 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     // At night the card is black: no background image.
     const night = isNightMode(this._va.status);
     const imageUrl = night ? undefined : backgroundUrl(background, this._va.status);
+    const color = night ? undefined : backgroundColor(background);
 
     return html`
       <ha-card
-        class=${classMap({ 'has-background': !!imageUrl, night })}
+        class=${classMap({
+          'has-background': !!imageUrl,
+          'dark-color': !!color && isDarkColor(color),
+          night,
+        })}
         style=${styleMap({ '--va-night-filter': night ? nightFilter(nightMode.brightness) : null })}
       >
         <va-card-background
           .url=${imageUrl}
+          .color=${color}
           .fit=${background.fit}
           .dim=${background.dim}
         ></va-card-background>
@@ -340,6 +351,11 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       --primary-text-color: var(--va-background-text-color, #fff);
       --secondary-text-color: var(--va-background-secondary-text-color, rgba(255, 255, 255, 0.8));
       text-shadow: var(--va-background-text-shadow, 0 1px 3px rgba(0, 0, 0, 0.4));
+    }
+    /* Light text on a dark background colour (no shadow: a flat colour doesn't need one). */
+    ha-card.dark-color {
+      --primary-text-color: var(--va-background-text-color, #fff);
+      --secondary-text-color: var(--va-background-secondary-text-color, rgba(255, 255, 255, 0.8));
     }
     /*
      * Night mode (see night-mode.ts): a black card with a dark palette (dark surfaces and cards,

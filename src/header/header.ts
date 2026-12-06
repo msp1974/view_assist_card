@@ -160,6 +160,10 @@ export class VACardHeader extends LitElement {
       --va-header-icon-size: clamp(28px, 7cqi, 80px);
       --header-font-size: clamp(18px, 4.9cqi, 56px);
     }
+    .size-x_large {
+      --va-header-icon-size: clamp(36px, 9.5cqi, 108px);
+      --header-font-size: clamp(24px, 6.6cqi, 76px);
+    }
     .header {
       display: grid;
       /* Equal side columns keep the center zone truly centred. */

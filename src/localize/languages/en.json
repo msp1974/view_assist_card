@@ -97,18 +97,24 @@
       },
       "heights": {
         "small": "Small",
-        "default": "Default",
-        "large": "Large"
+        "default": "Medium",
+        "large": "Large",
+        "x_large": "Extra large"
       },
       "sections": {
         "position": "Position",
-        "position_action": "Position & tap action"
+        "position_action": "Position & tap action",
+        "header": "Header",
+        "header_help": "A bar along the top of the card with the weather, clock, timers and status icons you choose.",
+        "appearance": "Appearance",
+        "elements_help": "What the header shows, in order. Select one to change it."
       }
     },
     "background": {
       "fields": {
         "source": "Background",
         "image": "Image URL",
+        "color": "Colour",
         "fit": "Fit",
         "dim": "Dim"
       },
@@ -121,21 +127,35 @@
         "source": {
           "view_assist": "View Assist background",
           "image": "Custom image",
+          "color": "Colour",
           "none": "None (theme background)"
+        }
+      },
+      "sections": {
+        "source": "Source",
+        "appearance": "Appearance"
+      },
+      "tiles": {
+        "source": {
+          "view_assist": "View Assist",
+          "image": "Custom image",
+          "color": "Colour",
+          "none": "None"
         },
         "fit": {
-          "cover": "Fill (crop to fit)",
-          "contain": "Fit (show whole image)"
+          "cover": "Fill",
+          "contain": "Fit"
         }
       }
     },
     "night_mode": {
       "title": "Night mode",
+      "help": "While the View Assist device is in night mode, the card turns black with dimmed, warm colours so it doesn't light up the room.",
       "fields": {
         "brightness": "Night brightness"
       },
       "helpers": {
-        "brightness": "While the View Assist device is in night mode, the card turns black with dimmed, warm colours so it doesn't light up the room. This sets how bright it is then; lower is darker."
+        "brightness": "How bright the card is at night; lower is darker, 0 is a black screen."
       }
     },
     "version": "{name} {version}",

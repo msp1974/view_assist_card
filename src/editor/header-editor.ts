@@ -1,4 +1,4 @@
-import { mdiCircleOutline } from '@mdi/js';
+import { mdiCircleOutline, mdiSizeL, mdiSizeM, mdiSizeS, mdiSizeXl } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { getHeaderElement, headerElementList } from '../header/elements';
@@ -15,7 +15,16 @@ import { fireEvent } from '../utils/fire-event';
 import './add-picker';
 import './events';
 import { moveItem, type ListItem } from './item-list';
+import { groupStyles } from './groups';
+import './icon-radio';
 import { editorStyles } from './styles';
+
+const HEIGHT_ICONS: Record<HeaderHeight, string> = {
+  small: mdiSizeS,
+  default: mdiSizeM,
+  large: mdiSizeL,
+  x_large: mdiSizeXl,
+};
 
 /** What turning the header on adds: the weather and timers it always used to show. */
 const DEFAULT_ELEMENTS = ['weather', 'timers'] as const;
@@ -40,77 +49,86 @@ export class HeaderEditor extends LitElement {
 
   protected override render() {
     if (!this.hass) return nothing;
+    // Panels like the rest of the editor, one control per line.
     return html`
-      <ha-form
-        .hass=${this.hass}
-        .data=${{ show: this._shown }}
-        .schema=${[{ name: 'show', selector: { boolean: {} } }]}
-        .computeLabel=${() => this._t('fields.show_header')}
-        @value-changed=${this._showChanged}
-      ></ha-form>
+      <div class="group" id="group-header">
+        <div class="group-title">${this._t('sections.header')}</div>
+        <div class="group-help">${this._t('sections.header_help')}</div>
+        <ha-form
+          .hass=${this.hass}
+          .data=${{ show: this._shown }}
+          .schema=${[{ name: 'show', selector: { boolean: {} } }]}
+          .computeLabel=${() => this._t('fields.show_header')}
+          @value-changed=${this._showChanged}
+        ></ha-form>
+      </div>
       ${this._shown ? html`${this._renderOptions()} ${this._renderElements()}` : nothing}
     `;
   }
 
-  /**
-   * Size and overlay side by side. Our own grid (one ha-form per cell) rather than ha-form's
-   * `grid` type, so the columns get a proper gap and the toggle is centred against the dropdown
-   * instead of sitting at its top edge. It falls back to one column in a narrow editor.
-   */
+  /** Size (icon tiles), then overlay, each on its own line. */
   private _renderOptions() {
-    const heightField: HaFormSchema = {
-      name: 'height',
-      selector: {
-        select: {
-          mode: 'dropdown',
-          options: HEADER_HEIGHTS.map((value) => ({ value, label: this._t(`heights.${value}`) })),
-        },
-      },
-    };
-    const cell = (field: HaFormSchema, value: unknown) => html`
-      <ha-form
-        .hass=${this.hass}
-        .data=${{ [field.name]: value }}
-        .schema=${[field]}
-        .computeLabel=${(schema: HaFormSchema) => this._t(`fields.${schema.name}`)}
-        .computeHelper=${(schema: HaFormSchema) =>
-          tryLocalize(this.hass, `editor.header.helpers.${schema.name}`)}
-        @value-changed=${this._optionChanged}
-      ></ha-form>
-    `;
+    const schema: HaFormSchema[] = [{ name: 'overlay', selector: { boolean: {} } }];
+    const height = this.header?.height ?? 'default';
     return html`
-      <div class="options">
-        ${cell(heightField, this.header?.height ?? 'default')}
-        ${cell({ name: 'overlay', selector: { boolean: {} } }, this.header?.overlay ?? false)}
+      <div class="group" id="group-appearance">
+        <div class="group-title">${this._t('sections.appearance')}</div>
+        <va-card-icon-radio
+          data-name="height"
+          .label=${this._t('fields.height')}
+          .options=${HEADER_HEIGHTS.map((value) => ({
+            value,
+            label: this._t(`heights.${value}`),
+            icon: HEIGHT_ICONS[value],
+          }))}
+          .value=${height}
+          @icon-radio-changed=${(ev: CustomEvent<{ value: string }>) => {
+            ev.stopPropagation();
+            this._setOptions({ height: ev.detail.value as HeaderHeight });
+          }}
+        ></va-card-icon-radio>
+        <ha-form
+          class="options"
+          .hass=${this.hass}
+          .data=${{ overlay: this.header?.overlay ?? false }}
+          .schema=${schema}
+          .computeLabel=${(field: HaFormSchema) => this._t(`fields.${field.name}`)}
+          .computeHelper=${(field: HaFormSchema) =>
+            tryLocalize(this.hass, `editor.header.helpers.${field.name}`)}
+          @value-changed=${this._optionChanged}
+        ></ha-form>
       </div>
     `;
   }
 
   private _renderElements() {
     return html`
-      <div class="subsection-title">${this._t('elements')}</div>
-      <va-card-item-list
-        .hass=${this.hass}
-        .items=${this._elements.map((element) => this._toItem(element))}
-        .emptyText=${this._t('no_elements')}
-        @item-moved=${(ev: CustomEvent<{ from: number; to: number }>) =>
-          this._elementsChanged(moveItem(this._elements, ev.detail.from, ev.detail.to))}
-        @item-removed=${(ev: CustomEvent<{ index: number }>) =>
-          this._elementsChanged(this._elements.filter((_, i) => i !== ev.detail.index))}
-        @item-edit=${(ev: CustomEvent<{ index: number }>) =>
-          fireEvent(this, 'edit-header-element', { index: ev.detail.index })}
-      ></va-card-item-list>
-      <va-card-add-picker
-        class="add"
-        .label=${this._t('add_element')}
-        .options=${headerElementList().map((definition) => ({
-          value: definition.type,
-          label: this._t(`element_types.${definition.type}`),
-          // A status icon's own icon is chosen per element.
-          icon: definition.icon || mdiCircleOutline,
-        }))}
-        @add-picked=${(ev: CustomEvent<{ value: string }>) => this._addElement(ev.detail.value)}
-      ></va-card-add-picker>
+      <div class="group" id="group-elements">
+        <div class="group-title">${this._t('elements')}</div>
+        <div class="group-help">${this._t('sections.elements_help')}</div>
+        <va-card-item-list
+          .hass=${this.hass}
+          .items=${this._elements.map((element) => this._toItem(element))}
+          .emptyText=${this._t('no_elements')}
+          @item-moved=${(ev: CustomEvent<{ from: number; to: number }>) =>
+            this._elementsChanged(moveItem(this._elements, ev.detail.from, ev.detail.to))}
+          @item-removed=${(ev: CustomEvent<{ index: number }>) =>
+            this._elementsChanged(this._elements.filter((_, i) => i !== ev.detail.index))}
+          @item-edit=${(ev: CustomEvent<{ index: number }>) =>
+            fireEvent(this, 'edit-header-element', { index: ev.detail.index })}
+        ></va-card-item-list>
+        <va-card-add-picker
+          class="add"
+          .label=${this._t('add_element')}
+          .options=${headerElementList().map((definition) => ({
+            value: definition.type,
+            label: this._t(`element_types.${definition.type}`),
+            // A status icon's own icon is chosen per element.
+            icon: definition.icon || mdiCircleOutline,
+          }))}
+          @add-picked=${(ev: CustomEvent<{ value: string }>) => this._addElement(ev.detail.value)}
+        ></va-card-add-picker>
+      </div>
     `;
   }
 
@@ -142,11 +160,13 @@ export class HeaderEditor extends LitElement {
     return localize(this.hass, `editor.header.${key}`);
   }
 
-  private _optionChanged(
-    ev: CustomEvent<{ value: { height?: HeaderHeight; overlay?: boolean } }>,
-  ): void {
+  private _optionChanged(ev: CustomEvent<{ value: { overlay?: boolean } }>): void {
     ev.stopPropagation();
-    const header: HeaderConfig = { ...this.header, ...ev.detail.value };
+    this._setOptions(ev.detail.value);
+  }
+
+  private _setOptions(options: { height?: HeaderHeight; overlay?: boolean }): void {
+    const header: HeaderConfig = { ...this.header, ...options };
     // Defaults (default size, not overlaid) are left out so the YAML stays minimal.
     if (!header.height || header.height === 'default') delete header.height;
     if (!header.overlay) delete header.overlay;
@@ -186,24 +206,10 @@ export class HeaderEditor extends LitElement {
 
   static override styles = [
     editorStyles,
+    groupStyles,
     css`
-      .options {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 8px 24px;
-        align-items: center;
-        margin-top: 16px;
-      }
-      .subsection-title {
-        margin: 24px 0 8px;
-        font-weight: var(--ha-font-weight-medium, 500);
-      }
       va-card-item-list {
         display: block;
-      }
-      .add {
-        display: block;
-        margin-top: 8px;
       }
     `,
   ];

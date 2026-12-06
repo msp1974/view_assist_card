@@ -241,8 +241,8 @@ widgets:
   timers, status_icon, view_assist_icons), each with `position` (`left` | `center` | `right`) and,
   except view_assist_icons (every VA icon has its own action), `tap_action`. Elements render in
   their zone in list order. The grid is `1fr auto 1fr` so the center zone stays centred.
-  `header.height` (`small` | `default` | `large`) picks a `size-*` class with responsive
-  `--va-header-icon-size` / `--header-font-size` clamps (about 0.75× / 1× / 1.4×).
+  `header.height` (`small` | `default` | `large` | `x_large`) picks a `size-*` class with responsive
+  `--va-header-icon-size` / `--header-font-size` clamps (about 0.75× / 1× / 1.4× / 1.9×).
   `header.overlay` absolutely positions `va-card-header` over `.body` (z-index 1,
   `pointer-events: none` with items re-enabled), so the body fills the card from the top.
   `resolveHeader()` validates and applies defaults in `setConfig`; `migrateHeader()` (also run by
@@ -259,7 +259,9 @@ widgets:
   the date belongs to the clock widget.
 - **Background** (`src/background/`) is card-wide. `source: view_assist` (default) follows the VA
   device `background` status value, so rotation is picked up through the VA store. `image` uses a
-  custom URL and `none` uses the theme card background. Images render as `<img>` layers behind the
+  custom URL, `color` a hex `color` (shorthand `background: '#1e3a5f'`; a `.color` layer in
+  `va-card-background`, with light text via `ha-card.dark-color` when `isDarkColor()`; the editor
+  uses HA's `color_rgb` picker and saves hex) and `none` uses the theme card background. Images render as `<img>` layers behind the
   header/body, never via CSS `url()`, so config never reaches CSS. While an image is shown, the card
   switches `--primary/secondary-text-color` to light values (`--va-background-text-color` etc.),
   and all card text must use those variables to stay readable.
@@ -546,7 +548,8 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   the selected one. The look follows grouped settings editors (e.g. Calendar Card Pro): rounded
   **groups** (`.group`, `.group-title`, `.group-help` in `groups.ts`), each with a short help line.
   `groupStyles` puts a 12px gap under every heading (title, title row or help) before the first
-  part, whatever it is, so panel content goes directly in the `.group` (block-level: `ha-form`
+  part, whatever it is, and 24px between consecutive controls (icon tiles / ha-forms), so panel
+  content goes directly in the `.group` (block-level: `ha-form`
   and `ha-alert` are made block there).
 - The main page, in order: **Alternate configuration** (alternates only: name + Devices row),
   **Card settings** (`#group-card`, nav rows with summaries: Header, Background, Night mode),
@@ -554,7 +557,11 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   chooses it and opens its options page) and **Widgets & cards** (the item list + an
   `va-card-add-picker` pill). Rows (`renderNavRow`, ids `row-<page>`) open a page (`PageId`, rendered by
   `_renderPage` with `renderPageHeader`'s back arrow, content in `#page-<page>`). The
-  configuration tabs show only on the main page. The layout's page puts its options in a group too
+  configuration tabs show only on the main page. Every page is panels too, one control per line
+  (no side-by-side rows): Header (Header: show; Appearance: size as icon tiles Small / Medium /
+  Large / Extra large, overlay; Elements: list + add), Background (Source: source as icon tiles with short
+  labels `editor.background.tiles.source.*`, then the image URL or colour picker; Appearance: fit as icon tiles Fill / Fit, dim, only for image sources), Night mode (one panel
+  with help) and Devices (one panel). The layout's page puts its options in a group too
   (`#group-layout-options`, title/help from `layouts.<type>.page.*`, else `editor.layout_options`),
   and a layout's `editorElement` should render itself as a `.group` (the grid sizer does). New areas get a row in the group they belong
   to and their own page. Sub-editors (an item's options) replace the page, and the open page

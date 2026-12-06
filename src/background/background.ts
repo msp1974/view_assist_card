@@ -24,6 +24,9 @@ export function clearLoadedBackgrounds(): void {
 export class CardBackground extends LitElement {
   @property() public url?: string;
 
+  /** A solid colour (validated hex) under any image. */
+  @property() public color?: string;
+
   @property() public fit: BackgroundFit = 'cover';
 
   /** Darkening overlay, 0-90 (%). */
@@ -68,8 +71,12 @@ export class CardBackground extends LitElement {
   }
 
   protected override render() {
-    if (!this.url) return nothing;
+    const color = this.color
+      ? html`<div class="color" style=${styleMap({ background: this.color })}></div>`
+      : nothing;
+    if (!this.url) return color;
     return html`
+      ${color}
       ${([0, 1] as const).map((index) =>
         this._layers[index]
           ? html`<img
@@ -107,6 +114,7 @@ export class CardBackground extends LitElement {
     img.instant {
       transition: none;
     }
+    .color,
     .dim {
       position: absolute;
       inset: 0;
