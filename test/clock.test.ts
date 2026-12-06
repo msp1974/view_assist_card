@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/widgets';
 import { withoutDayPeriod } from '../src/utils/clock';
-import { clockWidget, type ClockWidgetConfig } from '../src/widgets/clock';
+import {
+  clockWidget,
+  dateFormatExample,
+  formatClockDate,
+  defaultTimeStyle,
+  timeLineHeight,
+  timeStyleExample,
+  type ClockWidgetConfig,
+} from '../src/widgets/clock';
 import type { HomeAssistant } from '../src/types/ha';
 import { flattenFormSections } from '../src/utils/form-sections';
 import { mockHass } from './helpers';
@@ -85,11 +93,86 @@ describe('clock widget', () => {
     expect(text(clock, '.time')).toBe('2:05');
   });
 
-  it('ignores an old time_format option, and the editor drops it', async () => {
-    const old = { time_format: '24' } as Partial<ClockWidgetConfig>;
-    expect(text(await createClock(old, { time_format: '12' }), '.time')).toBe('2:05');
-    expect(clockWidget.normalize!({ type: 'clock', ...old })).toEqual({ type: 'clock' });
-    expect(() => clockWidget.validate!({ type: 'clock', time_format: 'x' } as never)).not.toThrow();
+  it('sets 12/24 hour, over the device and the HA profile', async () => {
+    const clock = await createClock({ time_format: '24' }, { time_format: '12' });
+    (clock as ClockElement & { va: unknown }).va = {
+      config: { dashboard: { display_settings: { time_format: 'hour_12' } } },
+    };
+    await clock.updateComplete;
+    expect(text(clock, '.time')).toBe('14:05');
+    expect(text(await createClock({ time_format: '12' }, { time_format: '24' }), '.time')).toBe(
+      '2:05',
+    );
+    // YAML may give a number.
+    expect(text(await createClock({ time_format: 12 as never }), '.time')).toBe('2:05');
+  });
+
+  it('writes the time with or without a leading zero and AM/PM', async () => {
+    vi.setSystemTime(new Date('2026-12-02T09:05:00Z'));
+    const time = async (config: Partial<ClockWidgetConfig>) => {
+      document.body.innerHTML = '';
+      return text(await createClock(config), '.time');
+    };
+    // Unset: as HA writes times.
+    expect(await time({ time_format: '24' })).toBe('09:05');
+    expect(await time({ time_format: '12' })).toBe('9:05');
+    expect(await time({ time_format: '24', time_style: 'h:mm' })).toBe('9:05');
+    expect(await time({ time_format: '12', time_style: 'hh:mm' })).toBe('09:05');
+    expect(await time({ time_format: '12', time_style: 'h:mm a' })).toBe('9:05 AM');
+    expect(await time({ time_format: '12', time_style: 'hh:mm a' })).toBe('09:05 AM');
+    // No AM/PM in 24 hour time.
+    expect(await time({ time_format: '24', time_style: 'h:mm a' })).toBe('9:05');
+  });
+
+  it('validates the time options and tidies AM/PM in 24 hour', () => {
+    const validate = (config: Record<string, unknown>) => () =>
+      clockWidget.validate!({ type: 'clock', ...config } as never);
+    expect(validate({ time_format: 'auto', time_style: 'hh:mm a' })).not.toThrow();
+    expect(validate({ time_format: 24 })).not.toThrow();
+    expect(validate({ time_format: 'x' })).toThrow(/time_format must be one of auto, 12, 24/);
+    expect(validate({ time_style: 'HH' })).toThrow(/time_style must be one of/);
+    expect(
+      clockWidget.normalize!({ type: 'clock', time_format: '24', time_style: 'hh:mm a' }),
+    ).toEqual({ type: 'clock', time_format: '24', time_style: 'hh:mm' });
+    expect(clockWidget.normalize!({ type: 'clock', time_format: 12 as never })).toEqual({
+      type: 'clock',
+      time_format: '12',
+    });
+  });
+
+  it('offers 12/24 hour and the time styles for it as tiles', () => {
+    const hass = mockHass();
+    const field = (config: Partial<ClockWidgetConfig>, name: string) =>
+      (
+        clockSchema(
+          (k) => k,
+          { type: 'clock', show_date: true, ...config },
+          (k) => k,
+          hass,
+        ) as unknown as {
+          name: string;
+          default?: string;
+          icon_choice?: { value: string; label: string }[];
+        }[]
+      ).find((f) => f.name === name)!;
+    expect(field({}, 'time_format').icon_choice!.map((o) => [o.value, o.label])).toEqual([
+      ['auto', 'options.time_format.auto'],
+      ['12', 'options.time_format.12'],
+      ['24', 'options.time_format.24'],
+    ]);
+    const styles = (config: Partial<ClockWidgetConfig>) => {
+      const f = field(config, 'time_style');
+      return [f.default, f.icon_choice!.map((o) => `${o.value}=${o.label.replace(/\s/g, ' ')}`)];
+    };
+    expect(styles({ time_format: '12' })).toEqual([
+      'h:mm',
+      ['h:mm=9:05', 'hh:mm=09:05', 'h:mm a=9:05 AM', 'hh:mm a=09:05 AM'],
+    ]);
+    expect(styles({ time_format: '24' })).toEqual(['hh:mm', ['h:mm=9:05', 'hh:mm=09:05']]);
+    // Following View Assist: all four, unset shown as the editor's own cycle (mock: English, 12h).
+    expect(styles({})[1]).toHaveLength(4);
+    expect(timeStyleExample('hh:mm a', 'de').replace(/\s/g, ' ')).toBe('09:05 AM');
+    expect(defaultTimeStyle('h23')).toBe('hh:mm');
   });
 
   it('formats the date in the HA language', async () => {
@@ -129,37 +212,91 @@ describe('clock widget', () => {
     expect(weight('.date')).toBe('300');
   });
 
-  it('sets the space between the time and date', async () => {
-    const margin = async (date_spacing?: string | number) => {
+  it('sets the space between the time and date as the time line height', async () => {
+    const lineHeight = async (date_spacing?: number, show_date = true) => {
       document.body.innerHTML = '';
-      const clock = await createClock(date_spacing === undefined ? {} : { date_spacing });
-      return (clock.shadowRoot!.querySelector('.date') as HTMLElement).style.marginTop;
+      const clock = await createClock(
+        date_spacing === undefined ? { show_date } : { date_spacing, show_date },
+      );
+      return (clock.shadowRoot!.querySelector('.time') as HTMLElement).style.lineHeight;
     };
-    // Unset: none from the option (the stylesheet's 0, themable with --va-clock-date-spacing).
-    expect(await margin()).toBe('');
-    expect(await margin(16)).toBe('16px');
-    expect(await margin('2vh')).toBe('2vh');
-    expect(await margin(-8)).toBe('-8px');
-    expect(await margin('-0.2em')).toBe('-0.2em');
+    // 0.6 plus 0.2 a step; the default 2 is 1.
+    expect(await lineHeight()).toBe('1');
+    expect(await lineHeight(0)).toBe('0.6');
+    expect(await lineHeight(3)).toBe('1.2');
+    expect(await lineHeight(5)).toBe('1.6');
+    // No date: the stylesheet's.
+    expect(await lineHeight(5, false)).toBe('');
+    expect(timeLineHeight('2vh')).toBe(1);
+    expect(clockWidget.defaults.date_spacing).toBe(2);
   });
 
   it('validates and tidies the date spacing', () => {
     const validate = (date_spacing: unknown) => () =>
       clockWidget.validate!({ type: 'clock', date_spacing } as never);
     expect(validate(0)).not.toThrow();
-    expect(validate('-12px')).not.toThrow();
-    expect(validate('')).not.toThrow();
-    expect(validate('lots')).toThrow(/date_spacing/);
-    expect(validate('--1px')).toThrow(/date_spacing/);
+    expect(validate(5)).not.toThrow();
+    // An old CSS size is ignored, then dropped.
+    expect(validate('2vh')).not.toThrow();
+    expect(clockWidget.normalize!({ type: 'clock', date_spacing: '2vh' } as never)).toEqual({
+      type: 'clock',
+    });
+    expect(validate(6)).toThrow(/date_spacing must be a number from 0 to 5/);
+    expect(validate(-1)).toThrow(/date_spacing/);
     expect(validate(Number.NaN)).toThrow(/date_spacing/);
     // Dropped with the date.
-    expect(clockWidget.normalize!({ type: 'clock', show_date: false, date_spacing: 8 })).toEqual({
+    expect(clockWidget.normalize!({ type: 'clock', show_date: false, date_spacing: 4 })).toEqual({
       type: 'clock',
       show_date: false,
     });
   });
 
-  it('offers the date spacing as a text field', () => {
+  it('shows the short date as %a, %b %-d, with names in the language', () => {
+    const now = new Date('2026-12-06T09:00:00Z');
+    expect(formatClockDate(now, 'short', 'en', 'UTC')).toBe('Sun, Dec 6');
+    expect(formatClockDate(new Date('2026-06-04T12:00:00Z'), 'short', 'en-GB', 'UTC')).toBe(
+      'Thu, Jun 4',
+    );
+    expect(formatClockDate(now, 'short', 'de', 'UTC')).toBe('So., Dez. 6');
+    // The day follows the time zone.
+    expect(formatClockDate(new Date('2026-12-06T23:30:00Z'), 'short', 'en', 'Asia/Tokyo')).toBe(
+      'Mon, Dec 7',
+    );
+  });
+
+  it('labels the date formats with today in each format', () => {
+    const hass = mockHass();
+    const now = new Date('2026-06-04T12:00:00Z');
+    expect(dateFormatExample('short', {}, hass, now)).toBe('Thu, Jun 4');
+    expect(dateFormatExample('medium', {}, hass, now)).toBe(
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(now),
+    );
+    expect(dateFormatExample('full', { language: 'fr' }, hass, now)).toBe('jeudi 4 juin 2026');
+    expect(dateFormatExample('full', {}, undefined, now)).toBeUndefined();
+    // The schema's tiles use them, falling back to the format names without hass.
+    const labels = (h?: typeof hass) =>
+      (
+        clockSchema(
+          (k) => k,
+          { type: 'clock', show_date: true },
+          (k) => k,
+          h,
+        ) as unknown as { name: string; icon_choice?: { label: string }[] }[]
+      )
+        .find((f) => f.name === 'date_format')!
+        .icon_choice!.map((o) => o.label);
+    expect(labels()).toEqual([
+      'options.date_format.short',
+      'options.date_format.medium',
+      'options.date_format.long',
+      'options.date_format.full',
+    ]);
+    expect(labels(hass)).toEqual(
+      (['short', 'medium', 'long', 'full'] as const).map((f) => dateFormatExample(f, {}, hass)),
+    );
+  });
+
+  it('offers the date spacing as a 0-5 slider', () => {
     const field = (
       clockSchema(
         (k) => k,
@@ -167,7 +304,7 @@ describe('clock widget', () => {
         (k) => k,
       ) as unknown as { name: string; selector?: Record<string, unknown> }[]
     ).find((s) => s.name === 'date_spacing')!;
-    expect(field.selector).toEqual({ text: {} });
+    expect(field.selector).toEqual({ number: { min: 0, max: 5, step: 1, mode: 'slider' } });
   });
 
   it('aligns the time and date left, centre or right', async () => {
@@ -202,29 +339,12 @@ describe('clock widget', () => {
     ]);
   });
 
-  it('fits its own box by default: sizes from its width and height', async () => {
+  it('defaults to 40vh for the time and 10vh for the date', () => {
     const css = String(
       (customElements.get('va-card-widget-clock') as unknown as { styles: unknown[] }).styles[1],
     );
-    expect(css).toContain('container-type: size');
-    expect(css).toContain('min(18cqw, 60cqh, 10rem)');
-    expect(css).toContain('min(5cqw, var(--va-clock-date-fit, 5cqw), 17cqh, 3rem)');
-    // The date is fitted to the width from its own length ("Thursday, 4 June 2026" etc.).
-    const clock = await createClock({});
-    const date = clock.shadowRoot!.querySelector('.date') as HTMLElement;
-    const length = text(clock, '.date')!.length;
-    expect(date.style.getPropertyValue('--va-clock-date-fit')).toBe(
-      `${(96 / (0.55 * length)).toFixed(2)}cqw`,
-    );
-  });
-
-  it('gives the time more of the height without a date', async () => {
-    const clock = await createClock({ show_date: false });
-    expect(clock.shadowRoot!.querySelector('.clock')!.classList.contains('no-date')).toBe(true);
-    const css = String(
-      (customElements.get('va-card-widget-clock') as unknown as { styles: unknown[] }).styles[1],
-    );
-    expect(css).toContain('min(18cqw, 85cqh, 10rem)');
+    expect(css).toContain('font-size: var(--va-clock-time-font-size, 40vh)');
+    expect(css).toContain('font-size: var(--va-clock-date-font-size, 10vh)');
   });
 
   it('leaves sizes automatic when not set', async () => {

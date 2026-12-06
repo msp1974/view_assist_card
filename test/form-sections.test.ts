@@ -87,7 +87,7 @@ describe('widget panels', () => {
         'date_font_weight',
         'date_spacing',
       ],
-      settings: ['show_seconds', 'show_date', 'date_format'],
+      settings: ['show_seconds', 'show_date', 'time_format', 'time_style', 'date_format'],
     });
     // The full/panel `layout` heads Style (shown as "Mode").
     expect(panelFields(weatherWidget, { show_background: true, show_hourly: true })).toEqual({

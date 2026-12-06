@@ -284,6 +284,8 @@
         "show_seconds": "Show seconds",
         "show_date": "Show date",
         "date_format": "Date format",
+        "time_format": "12/24 hour",
+        "time_style": "Time format",
         "time_font_size": "Time font size",
         "date_font_size": "Date font size",
         "time_font_weight": "Time font weight",
@@ -294,8 +296,8 @@
       "helpers": {
         "show_seconds": "Adds the seconds to the time (e.g. 10:42:07), updating every second.",
         "show_date": "Shows the date under the time, in the date format chosen below.",
-        "time_font_size": "e.g. 96px, 6rem or 20cqi (% of card width). Leave empty to scale with the card.",
-        "date_spacing": "Extra space, e.g. 16px, 2vh or 1rem; negative (e.g. -8px) pulls the date closer. Leave empty for none."
+        "time_font_size": "e.g. 96px, 6rem or 20vh. Leave empty for 40vh.",
+        "date_spacing": "0 puts the date closest to the time, 5 furthest away."
       },
       "options": {
         "date_format": {
@@ -303,6 +305,17 @@
           "medium": "Medium",
           "long": "Long",
           "full": "Full (weekday)"
+        },
+        "time_format": {
+          "auto": "View Assist",
+          "12": "12 hour",
+          "24": "24 hour"
+        },
+        "time_style": {
+          "h:mm": "9:05",
+          "hh:mm": "09:05",
+          "h:mm a": "9:05 AM",
+          "hh:mm a": "09:05 AM"
         },
         "align": {
           "left": "Left",
@@ -312,7 +325,7 @@
       },
       "sections": {
         "style": {
-          "help": "Leave sizes empty to fit the space the clock is given."
+          "help": "Leave sizes empty for the defaults: time 40vh, date 10vh (a share of the screen height)."
         }
       }
     },

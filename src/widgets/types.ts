@@ -1,5 +1,5 @@
 import type { Translate } from '../localize/localize';
-import type { HaFormSchema } from '../types/ha';
+import type { HaFormSchema, HomeAssistant } from '../types/ha';
 
 /** One entry of the card's `widgets:` list. */
 export interface WidgetConfig {
@@ -33,9 +33,10 @@ export interface WidgetDefinition<C extends WidgetConfig = WidgetConfig> {
   stub: C;
   /**
    * ha-form schema for the widget's options. May depend on current config (conditional fields).
-   * `t` is scoped to `widgets.<type>`, `common` to the shared `common.*` strings.
+   * `t` is scoped to `widgets.<type>`, `common` to the shared `common.*` strings; `hass` (when
+   * the editor has it) is for labels that show live values, such as an example date.
    */
-  schema(t: Translate, config: C, common: Translate): readonly HaFormSchema[];
+  schema(t: Translate, config: C, common: Translate, hass?: HomeAssistant): readonly HaFormSchema[];
   /**
    * Drop options that no longer apply to the current choices (e.g. hidden by a conditional
    * schema). The editor calls it on every change, before stripping defaults.

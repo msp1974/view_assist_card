@@ -122,6 +122,11 @@ export class IconRadio extends LitElement {
     ha-svg-icon {
       --mdc-icon-size: 24px;
     }
+    /* Longer labels (e.g. an example date) wrap, centred under the icon. */
+    span {
+      text-align: center;
+      line-height: 1.3;
+    }
   `;
 }
 

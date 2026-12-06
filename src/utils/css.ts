@@ -18,21 +18,6 @@ export function cssSize(value: CssSize | undefined | null): string | undefined {
   return /\d$/.test(text) ? `${text}px` : text;
 }
 
-/** A size that may also be negative (spacing that pulls things closer), e.g. -8, '-0.2em'. */
-export function isCssOffset(value: unknown): value is CssSize {
-  if (typeof value === 'number') return Number.isFinite(value);
-  return typeof value === 'string' && isCssSize(value.trim().replace(/^-/, ''));
-}
-
-/** Normalise an offset option to a CSS value; unitless numbers/strings are px. */
-export function cssOffset(value: CssSize | undefined | null): string | undefined {
-  if (value === undefined || value === null || value === '' || !isCssOffset(value)) {
-    return undefined;
-  }
-  const text = String(value).trim();
-  return /\d$/.test(text) ? `${text}px` : text;
-}
-
 export const CSS_SIZE_UNITS: readonly string[] = SIZE_UNITS;
 
 /** Named font weights (readable in YAML) and their CSS values. */

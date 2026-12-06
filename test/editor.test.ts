@@ -3,6 +3,7 @@ import '../src/view-assist-card';
 import type { ViewAssistCardEditor } from '../src/editor/view-assist-card-editor';
 import type { ViewAssistCardConfig } from '../src/types/config';
 import { clearDashboardCache } from '../src/utils/lovelace';
+import { formatClockDate } from '../src/widgets/clock';
 import { mockHass } from './helpers';
 
 async function createEditor(config: Partial<ViewAssistCardConfig>) {
@@ -149,7 +150,20 @@ describe('card editor', () => {
     ]);
     expect(
       [tiles('date_format')].map((t) => [t.label, t.value, t.options.map((o) => o.label)]),
-    ).toEqual([['Date format', 'full', ['Short', 'Medium', 'Long', 'Full (weekday)']]]);
+    ).toEqual([
+      [
+        'Date format',
+        'full',
+        // Today in each format (the mock: English, UTC).
+        (['short', 'medium', 'long', 'full'] as const).map((format) =>
+          formatClockDate(new Date(), format, 'en', 'UTC'),
+        ),
+      ],
+    ]);
+    // 12/24 hour and the time style; unset shows the usual style for the editor's cycle (selected,
+    // not saved).
+    expect(tiles('time_format').value).toBe('auto');
+    expect(tiles('time_style').value).toBe('h:mm');
     // No language option; alignment heads the Style panel.
     expect(widgetEditor.shadowRoot!.textContent).not.toContain('Language');
     const align = widgetEditor.shadowRoot!.querySelector(

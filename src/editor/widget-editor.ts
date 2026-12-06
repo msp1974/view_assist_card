@@ -47,7 +47,7 @@ export class WidgetEditor extends LitElement {
     const t = scopedLocalize(this.hass, `widgets.${definition.type}`);
     const data = { ...definition.defaults, ...this.config };
     const groups = splitFormSections(
-      definition.schema(t, data, scopedLocalize(this.hass, 'common')),
+      definition.schema(t, data, scopedLocalize(this.hass, 'common'), this.hass),
     );
     // A position picker only when the layout has more than one slot: in the first panel.
     if (this.slots.length > 1) {
@@ -136,7 +136,9 @@ export class WidgetEditor extends LitElement {
         continue;
       }
       flush();
-      const value = (data as Record<string, unknown>)[field.name];
+      const value =
+        (data as Record<string, unknown>)[field.name] ??
+        ('default' in field ? field.default : undefined);
       parts.push(html`
         <va-card-icon-radio
           class="fields"

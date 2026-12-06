@@ -80,6 +80,8 @@ export interface TimeOptions {
   language?: string;
   /** View Assist device time format (`hour_12` | `hour_24`). */
   deviceFormat?: string | null;
+  /** Hours with a leading zero (09:05). Unset: the usual for the cycle (24 hour yes, 12 no). */
+  leadingZero?: boolean;
 }
 
 /** Locale-aware time of day as Intl parts (so the day period can be styled separately). */
@@ -90,13 +92,27 @@ export function formatTimeParts(
 ): Intl.DateTimeFormatPart[] {
   const locale = resolveLanguage(options.language, hass?.locale?.language, hass?.language);
   const hourCycle = resolveHourCycle(options.format, hass, locale, options.deviceFormat);
-  return getDateTimeFormat(locale, {
+  const leadingZero = options.leadingZero ?? hourCycle !== 'h12';
+  const parts = getDateTimeFormat(locale, {
     timeZone: resolveTimeZone(hass),
     hourCycle,
-    hour: hourCycle === 'h12' ? 'numeric' : '2-digit',
+    hour: leadingZero ? '2-digit' : 'numeric',
     minute: '2-digit',
     second: options.seconds ? '2-digit' : undefined,
   }).formatToParts(date);
+  return leadingZero ? parts : withoutHourZero(parts);
+}
+
+/**
+ * Drop a leading zero from the hour. Some locales (e.g. English in 24 hour time) pad the hour
+ * even when asked for `numeric`.
+ */
+export function withoutHourZero(parts: Intl.DateTimeFormatPart[]): Intl.DateTimeFormatPart[] {
+  return parts.map((part) =>
+    part.type === 'hour' && /^0\d$/.test(part.value)
+      ? { ...part, value: part.value.slice(1) }
+      : part,
+  );
 }
 
 /** Calendar-day key in a time zone (`en-CA` formats as YYYY-MM-DD). */

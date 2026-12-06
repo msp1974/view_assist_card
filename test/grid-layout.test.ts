@@ -505,7 +505,9 @@ describe('grid placement editor', () => {
     ]);
     expect(
       widgetEditor.shadowRoot!.querySelector('[data-section=style] .group-help')!.textContent,
-    ).toBe('Leave sizes empty to fit the space the clock is given.');
+    ).toBe(
+      'Leave sizes empty for the defaults: time 40vh, date 10vh (a share of the screen height).',
+    );
   });
 
   it('saves the placement the grid reports', async () => {

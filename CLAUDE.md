@@ -134,10 +134,12 @@ widgets:
   Content belongs in widgets, so it can share a grid with other items (weather and timers started
   as layouts; `migrate.ts` turns old `layout: weather|timers` configs into a 1×1 grid holding that
   widget, in `setConfig` and the editor).
-- **Clock widget** fits its own box (size container, 10/3 fallback ratio): time
-  `min(18cqw, 60cqh, 10rem)` (85cqh without a date), date `min(5cqw, --va-clock-date-fit, 17cqh,
-3rem)`, where `--va-clock-date-fit` is set inline from the formatted date's length
-  (`DATE_CHAR_EM`) so any date fits across on one line. Set font sizes override this as given.
+- **Clock widget** (size container host, 10/3 fallback ratio): default font sizes are time
+  `40vh` and date `10vh` (`--va-clock-time-font-size` / `--va-clock-date-font-size`); set font
+  sizes are used as given. `date_spacing` (0-5, default 2, a slider) sets the time's
+  `line-height` to `timeLineHeight()` = 0.6 + 0.2 × value (only while the date shows); dates come from
+  `formatClockDate()` (`short` is `%a, %b %-d` built from Intl parts, the rest Intl `dateStyle`); an old CSS
+  size string is ignored and dropped by `normalize()`.
   `align` (left/center/right) sets the flex column's `align-items` and `text-align`.
 - **Timers widget** lists `listedTimers()` (active + expired, ringing first) from `va.timers`. It
   re-renders on `va`/locale changes only (`entities` is `[]`), and ticks on server-second
@@ -378,10 +380,17 @@ widgets:
   (`config.dashboard.timers`, a full path; add a missing leading `/` as VA does). Off-device
   it isn't tappable.
 - Time format `auto` precedence: VA device `display_settings.time_format` (`hour_12`/`hour_24`) →
-  HA profile → language (`resolveHourCycle(..., deviceFormat)`). Neither the clock
-  widget nor the header clock has a `time_format` option (always `auto`; their `normalize()`
-  drops an old key), and both render 12-hour time without AM/PM (`withoutDayPeriod()` in
-  `utils/clock.ts`, which also drops the marker's space in any locale position).
+  HA profile → language (`resolveHourCycle(..., deviceFormat)`). The header clock has no
+  `time_format` option (always `auto`; its `normalize()` drops an old key) and renders 12-hour
+  time without AM/PM (`withoutDayPeriod()` in `utils/clock.ts`, which also drops the marker's
+  space in any locale position). The clock widget has `time_format` (`auto` | `12` | `24`, a
+  YAML number is accepted and normalised to a string) and `time_style` (`h:mm` | `hh:mm` |
+  `h:mm a` | `hh:mm a`: leading zero via `formatTimeParts`' `leadingZero` plus `withoutHourZero()`,
+  since some locales pad `numeric` hours; AM/PM only in 12 hour, `normalize()` drops it for `24`).
+  Unset `time_style` is HA's way (`defaultTimeStyle()`: 09:05 in 24 hour, 9:05 in 12). Its
+  editor tiles: 12/24 hour, then the time styles for it (all four for `auto`, two for `24`),
+  labelled with 9:05 written in each (`timeStyleExample()`); the unset tile shows as selected
+  through the schema field's `default` (the widget editor's icon tiles fall back to it).
 - **Two kinds of header status icons.** `status_icon` elements are user-defined icons with
   conditions on VA values. A `view_assist_icons` element shows the device's own status bar (`status_icons` +
   `menu_items` from VA). `status-items.ts` must stay behaviour-compatible with the stock VA
@@ -446,8 +455,6 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   Validate with `isCssSize` and apply with `cssSize()` through `styleMap`. When unset, fall back to
   the widget's responsive CSS default. Editor fields for sizes are `text` selectors with an
   examples helper.
-- Spacing options that may be negative (e.g. clock `date_spacing`) use `isCssOffset` /
-  `cssOffset()` instead (a size with an optional leading `-`).
 - Font weight options use the named weights in `FONT_WEIGHTS` (`light`, `bold`, ...), never raw
   numbers. Validate with `isFontWeight`, apply with `cssFontWeight()`, and build the editor
   dropdown with `fontWeightSelector(common)`. Its labels come from `common.font_weights.*`.
@@ -595,7 +602,9 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   as icon tiles with `iconChoice(name, [{ value, label, icon }])` (a plain `mode: 'list'` select
   for ha-form, plus our `icon_choice` key; the widget editor renders it as `va-card-icon-radio`
   and writes back each option's typed `value`, so booleans stay booleans). The clock uses it for
-  alignment (left/center/right format-align icons) and the date format (show seconds / show
+  alignment (left/center/right format-align icons) and the date format (each tile labelled with
+  today in that format, `dateFormatExample()`, from the `hass` the editor passes as `schema()`'s
+  fourth argument; the format names without it) (show seconds / show
   date are switches, one per line); its `language` is YAML only.
 - Tabs can carry an `action` icon button (`tab-action` event; also the Delete key on that tab).
   It is a sibling of the tab button inside a `.tab` wrapper, never nested in it.

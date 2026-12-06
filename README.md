@@ -55,21 +55,25 @@ widgets:
   - type: clock # 12/24 hour follows the View Assist device, then your HA profile
     show_seconds: false
     show_date: true
-    date_format: full # short | medium | long | full
+    date_format: full # short (Sun, Dec 6) | medium | long | full
+    time_format: auto # auto (View Assist device, then HA profile) | 12 | 24
+    time_style: 'h:mm' # h:mm | hh:mm (leading zero) | 'h:mm a' | 'hh:mm a' (AM/PM, 12 hour only)
     align: center # left | center | right (time and date)
     language: fr # optional, YAML only (not in the editor); defaults to your HA language
     time_font_size: 8rem # optional: px number or CSS size (rem, em, %, vw, cqi = % of card width)
     date_font_size: 32 # optional, 32 = 32px
-    date_spacing: 2vh # optional: extra space between time and date (px or CSS size; negative pulls closer)
+    date_spacing: 2 # 0-5: space between time and date (sets the time's line height, 0.6 + 0.2 a step)
     time_font_weight: light # optional: thin | extra_light | light | regular | medium | semi_bold | bold | extra_bold | black
     date_font_weight: medium # optional
 ```
 
-The clock sizes itself to the space it is given (both its width and height), so it never spills
-out of a grid box; set font sizes are used exactly as given instead. The clock widget always uses the 12/24-hour setting of the View Assist device, then your Home
-Assistant profile, then the language. In 12-hour time it shows no AM/PM, like a bedside or kitchen
-clock. The header clock does the same. An old `time_format` option on either is ignored and
-removed on the next edit.
+By default the time is 40vh and the date 10vh (a share of the screen height); set font sizes are
+used exactly as given instead. The clock widget's `time_format` sets 12 or 24 hour; `auto` (the default) uses the 12/24-hour
+setting of the View Assist device, then your Home Assistant profile, then the language.
+`time_style` adds or removes the hour's leading zero and, in 12-hour time, AM/PM; without it the
+time is written as Home Assistant does (09:05 in 24 hour, 9:05 in 12 hour, no AM/PM, like a
+bedside or kitchen clock). The header clock always follows the device / profile, with no AM/PM; an
+old `time_format` option on it is ignored and removed on the next edit.
 
 All options are optional and everything can be configured in the visual editor. The header
 appears when `header:` is present (`show: false` hides it but keeps its settings).
