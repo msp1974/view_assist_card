@@ -310,7 +310,9 @@ describe('editor configurations', () => {
 
   it('adds a configuration as a copy of the default', async () => {
     const { editor, last } = await createEditor({ type: 'x', layout: 'grid' });
-    (editor.shadowRoot!.querySelector('.add-config') as HTMLElement).click();
+    const add = editor.shadowRoot!.querySelector('button.add-config') as HTMLElement;
+    expect(add.textContent!.trim()).toBe('Add config');
+    add.click();
     await editor.updateComplete;
     expect(last().alternates).toEqual([{ name: 'Alt1', layout: 'grid' }]);
     expect(configTabs(editor).selected).toBe('config-Alt1');

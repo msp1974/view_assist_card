@@ -279,7 +279,7 @@ widgets:
   `devices` list the VA device name (`va.config.core.name`), falling back to `default` (also
   off-device and before VA registers). `getGridOptions()` uses the default. In the editor a
   configuration tab bar (`va-card-editor-tabs.configs`, a delete `action` on each alternate's
-  tab, plus an add button) sits above the main page; every page and sub-editor works on
+  tab, plus an "Add config" pill button, `.add-config`) sits above the main page; every page and sub-editor works on
   `_display` (`getDisplayConfig`) and `_updateConfig` writes back with `setDisplayConfig`. Added
   alternates (`Alt1`, `Alt2`, ...) copy the default; an alternate's main page starts with an
   **Alternate configuration** group: its name field (invalid names stay a draft with an error)

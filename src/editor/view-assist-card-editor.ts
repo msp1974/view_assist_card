@@ -183,12 +183,14 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
           @tab-changed=${(ev: CustomEvent<{ id: string }>) => this._selectConfig(nameOf(ev))}
           @tab-action=${(ev: CustomEvent<{ id: string }>) => void this._confirmRemoveConfig(nameOf(ev))}
         ></va-card-editor-tabs>
-        <ha-icon-button
+        <button
           class="add-config"
-          .label=${localize(this.hass, 'editor.configs.add')}
-          .path=${mdiPlus}
+          title=${localize(this.hass, 'editor.configs.add')}
           @click=${this._addConfig}
-        ></ha-icon-button>
+        >
+          <ha-svg-icon .path=${mdiPlus}></ha-svg-icon>
+          <span>${localize(this.hass, 'editor.configs.add_button')}</span>
+        </button>
       </div>
     `;
   }
@@ -746,9 +748,34 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         min-width: 0;
         margin-bottom: 0;
       }
+      /* A compact version of the "+ Add" pill (add-picker.ts), beside the tabs. */
       .add-config {
         flex: none;
-        color: var(--secondary-text-color);
+        align-self: center;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-inline-start: 4px;
+        padding: 6px 14px 6px 10px;
+        border: none;
+        border-radius: 999px;
+        background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.15);
+        color: var(--primary-color);
+        font: inherit;
+        font-weight: var(--ha-font-weight-medium, 500);
+        white-space: nowrap;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .add-config:hover {
+        background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.22);
+      }
+      .add-config:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+      }
+      .add-config ha-svg-icon {
+        --mdc-icon-size: 18px;
       }
       div.configs {
         margin-bottom: 8px;

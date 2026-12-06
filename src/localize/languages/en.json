@@ -24,6 +24,7 @@
     "configs": {
       "default": "Default",
       "add": "Add alternate configuration",
+      "add_button": "Add config",
       "name": "Name",
       "name_helper": "A name for this alternate configuration in the editor.",
       "remove": "Delete alternate configuration \"{name}\"",
