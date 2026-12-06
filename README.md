@@ -158,8 +158,8 @@ The header is a list of elements, added on the editor's **Header** page (under *
 `tap_action`, plus its own options. The same element can be added more than once (e.g. two status
 icons).
 
-`height` sets the size of the header's icons and text, and so its height: `small` (about 0.75×),
-`default`, `large` (about 1.4×) or `x_large` (about 1.9×). Every size scales with the card width between a minimum and a
+`height` sets the size of the header's icons and text, and so its height: `small` (about 0.7×),
+`default` (medium), `large` (about 1.35×) or `x_large` (about 1.8×). Every size scales with the card width between a minimum and a
 maximum, so it suits phones and large wall displays alike. Themes can still override the text size
 with `--va-header-font-size`.
 

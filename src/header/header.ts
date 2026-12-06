@@ -145,24 +145,25 @@ export class VACardHeader extends LitElement {
     }
     /*
      * Sizes scale with the card width (cqi) between a minimum and maximum, so the header suits a
-     * phone and a large wall display alike. Small is about 0.75x the default, large about 1.4x.
-     * The header's height follows from its icons plus padding.
+     * phone and a large wall display alike. Relative to small: medium (the default) about 1.4x,
+     * large about 1.9x, extra large about 2.5x. The header's height follows from its icons plus
+     * padding.
      */
     .size-small {
-      --va-header-icon-size: clamp(16px, 3.75cqi, 42px);
-      --header-font-size: clamp(12px, 2.6cqi, 30px);
-    }
-    .size-default {
       --va-header-icon-size: clamp(20px, 5cqi, 56px);
       --header-font-size: clamp(14px, 3.5cqi, 40px);
     }
-    .size-large {
+    .size-default {
       --va-header-icon-size: clamp(28px, 7cqi, 80px);
       --header-font-size: clamp(18px, 4.9cqi, 56px);
     }
-    .size-x_large {
+    .size-large {
       --va-header-icon-size: clamp(36px, 9.5cqi, 108px);
       --header-font-size: clamp(24px, 6.6cqi, 76px);
+    }
+    .size-x_large {
+      --va-header-icon-size: clamp(48px, 12.5cqi, 140px);
+      --header-font-size: clamp(32px, 8.7cqi, 100px);
     }
     .header {
       display: grid;
