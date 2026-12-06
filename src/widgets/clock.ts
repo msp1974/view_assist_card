@@ -147,8 +147,9 @@ export function dateFormatExample(
 }
 
 /**
- * The clock's date. `short` is strftime `%a, %b %-d` ("Sun, Dec 6"): the names in the language,
- * in that fixed order; the others are Intl's date styles.
+ * The clock's date, always in the locale's own order and punctuation (Intl): `short` is the
+ * abbreviated weekday, month and day ("Sun, Dec 6" in US English, "Sun 6 Dec" in British
+ * English), the others are Intl's date styles.
  */
 export function formatClockDate(
   now: Date,
@@ -157,15 +158,12 @@ export function formatClockDate(
   timeZone: string | undefined,
 ): string {
   if (format === 'short') {
-    const parts = getDateTimeFormat(locale, {
+    return getDateTimeFormat(locale, {
       timeZone,
       weekday: 'short',
       month: 'short',
       day: 'numeric',
-    }).formatToParts(now);
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-      parts.find((p) => p.type === type)?.value ?? '';
-    return `${part('weekday')}, ${part('month')} ${part('day')}`;
+    }).format(now);
   }
   return getDateTimeFormat(locale, { timeZone, dateStyle: format }).format(now);
 }

@@ -251,13 +251,15 @@ describe('clock widget', () => {
     });
   });
 
-  it('shows the short date as %a, %b %-d, with names in the language', () => {
+  it("writes every date format in the locale's own order", () => {
     const now = new Date('2026-12-06T09:00:00Z');
     expect(formatClockDate(now, 'short', 'en', 'UTC')).toBe('Sun, Dec 6');
-    expect(formatClockDate(new Date('2026-06-04T12:00:00Z'), 'short', 'en-GB', 'UTC')).toBe(
-      'Thu, Jun 4',
-    );
-    expect(formatClockDate(now, 'short', 'de', 'UTC')).toBe('So., Dez. 6');
+    expect(formatClockDate(now, 'short', 'en-GB', 'UTC')).toBe('Sun 6 Dec');
+    expect(formatClockDate(now, 'short', 'de', 'UTC')).toBe('So., 6. Dez.');
+    expect(formatClockDate(now, 'short', 'ja', 'UTC')).toBe('12月6日(日)');
+    expect(formatClockDate(now, 'medium', 'en-GB', 'UTC')).toBe('6 Dec 2026');
+    expect(formatClockDate(now, 'long', 'en', 'UTC')).toBe('December 6, 2026');
+    expect(formatClockDate(now, 'full', 'en-GB', 'UTC')).toBe('Sunday, 6 December 2026');
     // The day follows the time zone.
     expect(formatClockDate(new Date('2026-12-06T23:30:00Z'), 'short', 'en', 'Asia/Tokyo')).toBe(
       'Mon, Dec 7',

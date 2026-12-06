@@ -138,7 +138,7 @@ widgets:
   `40vh` and date `10vh` (`--va-clock-time-font-size` / `--va-clock-date-font-size`); set font
   sizes are used as given. `date_spacing` (0-5, default 2, a slider) sets the time's
   `line-height` to `timeLineHeight()` = 0.6 + 0.2 × value (only while the date shows); dates come from
-  `formatClockDate()` (`short` is `%a, %b %-d` built from Intl parts, the rest Intl `dateStyle`); an old CSS
+  `formatClockDate()` (all Intl, so the locale sets the order: `short` is weekday/month/day `short`/`short`/`numeric`, the rest `dateStyle`); an old CSS
   size string is ignored and dropped by `normalize()`.
   `align` (left/center/right) sets the flex column's `align-items` and `text-align`.
 - **Timers widget** lists `listedTimers()` (active + expired, ringing first) from `va.timers`. It

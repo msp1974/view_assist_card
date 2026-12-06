@@ -55,7 +55,7 @@ widgets:
   - type: clock # 12/24 hour follows the View Assist device, then your HA profile
     show_seconds: false
     show_date: true
-    date_format: full # short (Sun, Dec 6) | medium | long | full
+    date_format: full # short (Sun, Dec 6 / Sun 6 Dec) | medium | long | full; all in your language's order
     time_format: auto # auto (View Assist device, then HA profile) | 12 | 24
     time_style: 'h:mm' # h:mm | hh:mm (leading zero) | 'h:mm a' | 'hh:mm a' (AM/PM, 12 hour only)
     align: center # left | center | right (time and date)
