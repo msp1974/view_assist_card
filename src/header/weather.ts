@@ -65,8 +65,19 @@ export class HeaderWeather extends LitElement {
     .weather[role='button'] {
       cursor: pointer;
     }
+    /*
+     * Both boxes are only as tall as what they show, so centring lines them up: the icon's
+     * inline wrappers would otherwise sit on a text line (the header font's line height, with
+     * room for descenders below the icon), and the temperature's line adds leading above it.
+     */
     ha-state-icon {
       --mdc-icon-size: var(--va-header-icon-size);
+      --ha-icon-display: block;
+      display: flex;
+      line-height: 0;
+    }
+    .temperature {
+      line-height: 1;
     }
   `;
 }

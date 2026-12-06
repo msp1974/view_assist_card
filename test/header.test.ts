@@ -523,3 +523,15 @@ describe('View Assist status icons in the header', () => {
     });
   });
 });
+
+describe('header weather alignment', () => {
+  it('sizes the icon and temperature boxes to their content so they centre together', async () => {
+    await import('../src/header/weather');
+    const css = String(
+      (customElements.get('va-card-header-weather') as unknown as { styles: unknown }).styles,
+    );
+    expect(css).toMatch(/\.weather \{[^}]*align-items: center/);
+    expect(css).toMatch(/ha-state-icon \{[^}]*--ha-icon-display: block;[^}]*line-height: 0;/);
+    expect(css).toMatch(/\.temperature \{[^}]*line-height: 1;/);
+  });
+});
