@@ -81,7 +81,8 @@ options: by default the time is 40vh and the date 10vh (a share of the screen he
 font sizes are used exactly as given. A clock saved before this option with a font size or weight
 set stays manual. The clock widget's `time_format` sets 12 or 24 hour; `auto` (the default) uses the 12/24-hour
 setting of the View Assist device, then your Home Assistant profile, then the language.
-`time_style` adds or removes the hour's leading zero and, in 12-hour time, AM/PM; without it the
+`time_style` adds or removes the hour's leading zero and, in 12-hour time, AM/PM (drawn smaller,
+right beside the time); without it the
 time is written as Home Assistant does (09:05 in 24 hour, 9:05 in 12 hour, no AM/PM, like a
 bedside or kitchen clock). The header clock always follows the device / profile, with no AM/PM; an
 old `time_format` option on it is ignored and removed on the next edit.
@@ -233,17 +234,19 @@ default:
       url_path: https://example.com
 ```
 
+In the editor the menu element has only its position; `name` and `transparency` are set in YAML.
+
 ```yaml
 header:
   elements:
     - type: menu
       position: right # left | center | right (default right)
       name: Menu # optional text beside the icon
-      width: 30 # 0-100 %: how much of the screen's width the panel covers (default 30)
       transparency: 0 # 0-100 %: how much of the card shows through the panel (default 0)
 ```
 
-Up to 50% transparency the panel keeps the theme's text colours; beyond that it uses the card's
+The panel is as wide as its widest item plus 30% (at most the card's width). Up to 50%
+transparency the panel keeps the theme's text colours; beyond that it uses the card's
 (light over a background image).
 
 Theme the panel with `--va-card-menu-background`, `--va-card-menu-font-size`, `--va-card-menu-icon-color` and `--va-card-menu-scrim`.

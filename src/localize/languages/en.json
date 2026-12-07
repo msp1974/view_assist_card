@@ -103,8 +103,6 @@
         "show_menu": "Include menu",
         "height": "Header size",
         "overlay": "Overlay the content",
-        "transparency": "Menu transparency",
-        "width": "Menu width",
         "unit": "Units",
         "icon_size": "Icon size",
         "text_size": "Text size"
@@ -118,8 +116,6 @@
         "show_menu": "Shows the View Assist menu button and, while the menu is open, its items - per the device's menu settings.",
         "height": "Icons and text, and so the header height. All sizes scale with the screen width.",
         "overlay": "Draws the header over the content, which then starts at the top of the screen.",
-        "transparency": "How much of the card shows through the menu panel (0% is solid).",
-        "width": "How much of the screen's width the menu panel covers.",
         "icon_size": "Smaller or larger than the header's icons, by up to 50%.",
         "text_size": "Smaller or larger than the header's text, by up to 50%."
       },

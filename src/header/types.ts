@@ -86,8 +86,6 @@ export interface HeaderMenuConfig extends HeaderElementBase {
   name?: string;
   /** How see-through the menu panel is, 0-100 % (default 0, solid). */
   transparency?: number;
-  /** How much of the card's width the menu panel covers, 0-100 % (default 30). */
-  width?: number;
 }
 
 export type HeaderElementConfig =

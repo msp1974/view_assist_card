@@ -5,7 +5,7 @@ import { resolveCardMenuItems } from '../src/viewassist/card-menu';
 import type { VAStatus } from '../src/viewassist/types';
 import { mockEntity, mockHass } from './helpers';
 
-type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
+type Updatable = HTMLElement & { updateComplete: Promise<boolean>; requestUpdate(): void };
 
 const STATUS: VAStatus = {
   entity_id: 'sensor.kitchen_va',
@@ -58,18 +58,14 @@ describe('header menu element', () => {
     expect(menu.defaults.position).toBe('right');
     expect(menu.tapAction).toBe(false);
     expect(menu.stub).toEqual({ type: 'menu' });
-    expect(menu.schema((k) => k, { type: 'menu' }).map((f) => f.name)).toEqual([
-      'name',
-      'width',
-      'transparency',
-    ]);
+    // No options panel in the editor: name and transparency are YAML only.
+    expect(menu.schema((k) => k, { type: 'menu' })).toEqual([]);
     expect(menu.describe!((k) => k, { type: 'menu', name: 'More' })).toBe('More');
     expect(resolveHeader({ elements: [{ type: 'menu', name: 'More' }] })!.elements).toEqual([
-      { type: 'menu', name: 'More', position: 'right', transparency: 0, width: 30 },
+      { type: 'menu', name: 'More', position: 'right', transparency: 0 },
     ]);
-    expect(() => resolveHeader({ elements: [{ type: 'menu', width: 120 } as never] })).toThrow(
-      /width must be a number from 0 to 100/,
-    );
+    // The panel sizes itself now: an old width is dropped by the editor.
+    expect(menu.normalize!({ type: 'menu', width: 50 } as never)).toEqual({ type: 'menu' });
     expect(() =>
       resolveHeader({ elements: [{ type: 'menu', transparency: 120 } as never] }),
     ).toThrow(/transparency must be a number from 0 to 100/);
@@ -229,17 +225,25 @@ describe('card menu', () => {
     expect(await opacity(80)).toEqual(['20%', false]);
   });
 
-  it("covers the element's share of the card's width", async () => {
-    const width = async (element: Record<string, unknown>) => {
-      document.body.innerHTML = '';
-      const { card, menu } = await createCard(menuHeader(element), STATUS);
-      await openMenu(card, menu!);
-      return (menu!.shadowRoot!.querySelector('.panel') as HTMLElement).style.width;
-    };
-    expect(await width({})).toBe('30%');
-    expect(await width({ width: 50 })).toBe('50%');
-    expect(await width({ width: 100 })).toBe('100%');
-    expect(await width({ width: 0 })).toBe('0%');
+  it('is as wide as its widest content plus 30%', async () => {
+    const { card, menu } = await createCard(menuHeader(), STATUS);
+    const panel = () => menu!.shadowRoot!.querySelector('.panel') as HTMLElement;
+    // happy-dom doesn't lay out: report a max-content width of 200px for the panel.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return { width: this.style.width ? 999 : 200 } as DOMRect;
+      });
+    await openMenu(card, menu!);
+    expect(panel().style.width).toBe('260px');
+    // Measured afresh (from max-content) on the next render.
+    rect.mockImplementation(function (this: HTMLElement) {
+      return { width: this.style.width ? 999 : 100 } as DOMRect;
+    });
+    menu!.requestUpdate();
+    await menu!.updateComplete;
+    expect(panel().style.width).toBe('130px');
+    rect.mockRestore();
   });
 
   it('focuses without scrolling, so the panel slides in only as far as it needs', async () => {

@@ -16,7 +16,7 @@ import type { Translate } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { isCssSize } from '../utils/css';
 import { formSection, iconChoice } from '../utils/form-sections';
-import { transparencySelector, validateTransparency } from '../utils/surface';
+import { validateTransparency } from '../utils/surface';
 import {
   HEADER_POSITIONS,
   MAX_SIZE_CHANGE,
@@ -279,34 +279,25 @@ const viewAssistIcons = define<HeaderViewAssistIconsConfig>({
   schema: () => [{ name: 'show_menu', selector: { boolean: {} } }],
 });
 
-/** How much of the card's width the menu panel covers by default (%). */
-export const MENU_WIDTH_DEFAULT = 30;
-
 const menu = define<HeaderMenuConfig>({
   type: 'menu',
   icon: mdiMenu,
-  defaults: { position: 'right', transparency: 0, width: MENU_WIDTH_DEFAULT },
+  defaults: { position: 'right', transparency: 0 },
   stub: { type: 'menu' },
   tapAction: false,
-  schema: () => [
-    { name: 'name', selector: { text: {} } },
-    {
-      name: 'width',
-      selector: {
-        number: { min: 0, max: 100, step: 5, mode: 'slider', unit_of_measurement: '%' },
-      },
-    },
-    { name: 'transparency', selector: transparencySelector },
-  ],
+  // The panel sizes itself to its items: an old width option is dropped.
+  normalize(config) {
+    const next = { ...config };
+    delete (next as { width?: unknown }).width;
+    return next;
+  },
+  // No options in the editor (only position); name and transparency are YAML only.
+  schema: () => [],
   validate(config, where) {
     if (config.name !== undefined && typeof config.name !== 'string') {
       throw new Error(`${where}: name must be text`);
     }
     validateTransparency(where, config.transparency);
-    const width: unknown = config.width;
-    if (width !== undefined && (typeof width !== 'number' || !(width >= 0 && width <= 100))) {
-      throw new Error(`${where}: width must be a number from 0 to 100`);
-    }
   },
   describe: (_t, config) => config.name || undefined,
 });

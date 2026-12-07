@@ -10,12 +10,14 @@ import { isSolidSurface, MAX_TRANSPARENCY } from '../utils/surface';
 import { resolveCardMenuItems, type CardMenuItem } from '../viewassist/card-menu';
 import type { VAStatus } from '../viewassist/types';
 
-/** The menu element's panel options (both %). */
+/** The menu element's panel options. */
 export interface MenuPanelOptions {
+  /** How see-through the panel is, 0-100 %. */
   transparency?: number;
-  /** Share of the card's width; unset keeps the stylesheet default. */
-  width?: number;
 }
+
+/** The panel is this much wider than its widest content, so the items have room to breathe. */
+export const MENU_WIDTH_FACTOR = 1.3;
 
 declare global {
   interface HASSDomEvents {
@@ -49,16 +51,12 @@ export class CardMenu extends LitElement {
   /** How see-through the panel is, 0-100 %. */
   @property({ type: Number }) public transparency = 0;
 
-  /** How much of the card's width the panel covers, 0-100 %; unset keeps the default. */
-  @property({ type: Number }) public width?: number;
-
   /** The button that opened the menu, focused again when it closes. */
   private _trigger?: HTMLElement;
 
   public show(trigger?: HTMLElement, panel: MenuPanelOptions = {}): void {
     this._trigger = trigger;
     this.transparency = panel.transparency ?? 0;
-    this.width = panel.width;
     this.open = true;
   }
 
@@ -73,6 +71,8 @@ export class CardMenu extends LitElement {
   }
 
   protected override updated(changedProps: PropertyValues): void {
+    // Each render while open may change the items, so size the panel to them again (before paint).
+    if (this.open) this._fitWidth();
     if (!changedProps.has('open')) return;
     if (this.open) {
       window.addEventListener('keydown', this._onKeyDown);
@@ -95,7 +95,6 @@ export class CardMenu extends LitElement {
         class="panel ${isSolidSurface(this.transparency) ? 'solid' : ''}"
         style=${styleMap({
           '--va-card-menu-opacity': `${this._opacity()}%`,
-          width: this._width(),
         })}
         aria-label=${localize(this.hass, 'card.menu.title')}
         ?inert=${!open}
@@ -143,11 +142,16 @@ export class CardMenu extends LitElement {
     `;
   }
 
-  /** The set share of the card's width, or null for the stylesheet's (themable) default. */
-  private _width(): string | null {
-    const width = this.width;
-    if (typeof width !== 'number' || !Number.isFinite(width)) return null;
-    return `${Math.min(Math.max(width, 0), 100)}%`;
+  /**
+   * The widest content (the panel at its max-content width) plus MENU_WIDTH_FACTOR, capped at the
+   * card's width by the stylesheet. Measured, since CSS can't scale an intrinsic width.
+   */
+  private _fitWidth(): void {
+    const panel = this.shadowRoot?.querySelector<HTMLElement>('.panel');
+    if (!panel) return;
+    panel.style.removeProperty('width');
+    const content = panel.getBoundingClientRect().width;
+    if (content > 0) panel.style.width = `${Math.ceil(content * MENU_WIDTH_FACTOR)}px`;
   }
 
   /** The panel background's opacity, from the transparency (100 is see-through). */
@@ -216,7 +220,10 @@ export class CardMenu extends LitElement {
       position: absolute;
       inset-block: 0;
       inset-inline-end: 0;
-      width: var(--va-card-menu-width, 30%);
+      /* Until measured (_fitWidth): the widest item, header or message. */
+      width: max-content;
+      max-width: 100%;
+      box-sizing: border-box;
       display: flex;
       flex-direction: column;
       background: color-mix(
@@ -315,6 +322,8 @@ export class CardMenu extends LitElement {
       white-space: nowrap;
     }
     .empty {
+      /* A long message wraps instead of setting the panel's width. */
+      max-width: 16em;
       padding: 1em;
       color: var(--secondary-text-color);
     }

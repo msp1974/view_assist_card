@@ -157,6 +157,37 @@ export function textWidthEm(text: string): number {
   return width;
 }
 
+/** AM/PM is drawn at this share of the time's size, close beside it. */
+export const PERIOD_SCALE = 0.6;
+/** The gap between the time and AM/PM, in em of the time. */
+const PERIOD_GAP_EM = 0.06;
+
+/**
+ * The time and its AM/PM (if any) apart: the spaces between them are dropped, since the marker is
+ * drawn smaller and close beside the time. `periodFirst` for locales that write it before the time.
+ */
+export function splitDayPeriod(parts: Intl.DateTimeFormatPart[]): {
+  time: string;
+  period?: string;
+  periodFirst: boolean;
+} {
+  const index = parts.findIndex((part) => part.type === 'dayPeriod');
+  if (index < 0) return { time: parts.map((part) => part.value).join(''), periodFirst: false };
+  const time = withoutDayPeriod(parts)
+    .map((part) => part.value)
+    .join('')
+    .trim();
+  const periodFirst = parts.slice(0, index).every((part) => part.value.trim() === '');
+  return { time, period: parts[index].value.trim(), periodFirst };
+}
+
+/** The time's width in em of its font, with any AM/PM at PERIOD_SCALE. */
+export function timeWidthEm(time: string, period?: string): number {
+  return period === undefined
+    ? textWidthEm(time)
+    : textWidthEm(time) + textWidthEm(period) * PERIOD_SCALE + PERIOD_GAP_EM;
+}
+
 /** Share of the box the auto-sized text may use, each way (the rest is breathing room). */
 const AUTO_FILL = 94;
 
@@ -170,9 +201,14 @@ export function autoFontSizes(
   date: string | undefined,
   ratio: number,
   timeLineHeight_: number,
+  period?: string,
 ): { time: string; date: string } {
   const r = ratio / 100;
-  const wide = Math.max(textWidthEm(time), date === undefined ? 0 : textWidthEm(date) * r, 0.1);
+  const wide = Math.max(
+    timeWidthEm(time, period),
+    date === undefined ? 0 : textWidthEm(date) * r,
+    0.1,
+  );
   // Both lines are their font's height; the spacing margin (lineHeight - 1 em of the time,
   // negative below 1) adds to or overlaps that.
   const tall = date === undefined ? 1 : Math.max(1, timeLineHeight_ + r);
@@ -310,6 +346,7 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
       leadingZero: style ? style.startsWith('hh') : undefined,
     });
     const shownParts = style && hasAmPm(style) ? timeParts : withoutDayPeriod(timeParts);
+    const { time, period, periodFirst } = splitDayPeriod(shownParts);
 
     const date = config.show_date
       ? formatClockDate(
@@ -322,10 +359,11 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
     const align: ClockAlign = CLOCK_ALIGNS.includes(config.align as ClockAlign)
       ? (config.align as ClockAlign)
       : 'center';
-    const time = shownParts.map((part) => part.value).join('');
     const lineHeight = timeLineHeight(config.date_spacing);
     const manual = clockSizeMode(config) === 'manual';
-    const auto = manual ? undefined : autoFontSizes(time, date, dateRatio(config), lineHeight);
+    const auto = manual
+      ? undefined
+      : autoFontSizes(time, date, dateRatio(config), lineHeight, period);
 
     return html`
       <div
@@ -346,7 +384,13 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
             marginBottom: date === undefined ? null : `${round(lineHeight - 1)}em`,
           })}
         >
-          ${time}
+          ${
+            period === undefined
+              ? time
+              : periodFirst
+                ? html`<span class="period first">${period}</span>${time}`
+                : html`${time}<span class="period">${period}</span>`
+          }
         </div>
         ${
           date === undefined
@@ -399,6 +443,18 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
         line-height: 1;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
+      }
+      /*
+       * AM/PM: smaller (PERIOD_SCALE), close beside the time (PERIOD_GAP_EM), its bottom on the
+       * time's baseline, so the line stays the time's font height.
+       */
+      .period {
+        font-size: 0.6em;
+        margin-inline-start: 0.1em;
+        vertical-align: baseline;
+      }
+      .period.first {
+        margin-inline: 0 0.1em;
       }
       .date {
         max-width: 100%;

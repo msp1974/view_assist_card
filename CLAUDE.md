@@ -334,10 +334,13 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   excluded server-side; loaded once per editor when the Devices page first opens), with saved names no longer set up kept and marked, and
   names an earlier alternate uses marked with it. An empty list drops `devices`. Everything else (night mode, background, widgets) is per configuration.
 - **Card menu**: a `menu` header element (`HeaderMenuConfig`: `position`, default right,
-  `name`, text beside the icon, and for the panel `width` 0-100 % of the card, default
-  `MENU_WIDTH_DEFAULT` 30, and `transparency` 0-100; no `tap_action`) renders a `.menu-button`
-  that fires `va-card-menu-open` (`{ trigger, panel: { width, transparency } }`). The card renders `<va-card-menu>` (`src/menu/menu.ts`) last
-  in `ha-card` only while the header has a menu element, and its `_openMenu` calls `show(trigger, panel)` (the width is set inline on `.panel`)
+  `name`, text beside the icon, and the panel's `transparency` 0-100; no `tap_action`; an old
+  `width` is dropped by `normalize()`; its editor schema is empty, so name and transparency are
+  YAML only) renders a `.menu-button`
+  that fires `va-card-menu-open` (`{ trigger, panel: { transparency } }`). The card renders `<va-card-menu>` (`src/menu/menu.ts`) last
+  in `ha-card` only while the header has a menu element, and its `_openMenu` calls `show(trigger, panel)`. The panel is `max-content` wide (capped at 100%), then
+  `_fitWidth()` (in `updated` while open, before paint) measures it and sets that × `MENU_WIDTH_FACTOR`
+  (1.3) inline; a long `.empty` message is capped so it wraps
   (focus returns to the trigger on close). Focus always uses `preventScroll` and the host is
   `overflow: clip`: focusing the close button while the panel is still off-screen would otherwise
   scroll it into view, adding to the slide (an overshoot and snap back). The panel background is a
@@ -455,6 +458,9 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   YAML number is accepted and normalised to a string) and `time_style` (`h:mm` | `hh:mm` |
   `h:mm a` | `hh:mm a`: leading zero via `formatTimeParts`' `leadingZero` plus `withoutHourZero()`,
   since some locales pad `numeric` hours; AM/PM only in 12 hour, `normalize()` drops it for `24`).
+  The widget draws AM/PM as a `.period` span at `PERIOD_SCALE` (0.6em, on the time's baseline) right beside the time
+  (`splitDayPeriod()` drops the space and keeps a leading marker first, e.g. Korean), and auto
+  sizing counts it at that size (`timeWidthEm()`).
   Unset `time_style` is HA's way (`defaultTimeStyle()`: 09:05 in 24 hour, 9:05 in 12). Its
   editor tiles: 12/24 hour, then the time styles for it (all four for `auto`, two for `24`),
   labelled with 9:05 written in each (`timeStyleExample()`); the unset tile shows as selected

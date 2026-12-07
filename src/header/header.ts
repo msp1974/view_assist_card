@@ -133,7 +133,7 @@ export class VACardHeader extends LitElement {
         @click=${(ev: MouseEvent) =>
           fireEvent(this, 'va-card-menu-open', {
             trigger: ev.currentTarget as HTMLElement,
-            panel: { transparency: config.transparency, width: config.width },
+            panel: { transparency: config.transparency },
           })}
       >
         <ha-svg-icon .path=${mdiMenu}></ha-svg-icon>

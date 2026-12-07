@@ -9,7 +9,9 @@ import {
   textWidthEm,
   formatClockDate,
   defaultTimeStyle,
+  splitDayPeriod,
   timeLineHeight,
+  timeWidthEm,
   timeStyleExample,
   type ClockWidgetConfig,
 } from '../src/widgets/clock';
@@ -121,8 +123,15 @@ describe('clock widget', () => {
     expect(await time({ time_format: '12' })).toBe('9:05');
     expect(await time({ time_format: '24', time_style: 'h:mm' })).toBe('9:05');
     expect(await time({ time_format: '12', time_style: 'hh:mm' })).toBe('09:05');
-    expect(await time({ time_format: '12', time_style: 'h:mm a' })).toBe('9:05 AM');
-    expect(await time({ time_format: '12', time_style: 'hh:mm a' })).toBe('09:05 AM');
+    // AM/PM is its own smaller span, close beside the time (no space).
+    expect(await time({ time_format: '12', time_style: 'h:mm a' })).toBe('9:05AM');
+    expect(await time({ time_format: '12', time_style: 'hh:mm a' })).toBe('09:05AM');
+    const el = await createClock({ time_format: '12', time_style: 'h:mm a' });
+    expect(text(el, '.time .period')).toBe('AM');
+    document.body.innerHTML = '';
+    expect(
+      (await createClock({ time_format: '12' })).shadowRoot!.querySelector('.period'),
+    ).toBeNull();
     // No AM/PM in 24 hour time.
     expect(await time({ time_format: '24', time_style: 'h:mm a' })).toBe('9:05');
   });
@@ -393,6 +402,32 @@ describe('clock widget', () => {
     expect(textWidthEm('9:05')).toBe(textWidthEm('10:05'));
     expect(textWidthEm('Wednesday')).toBeGreaterThan(textWidthEm('Friday'));
     // A bigger date ratio makes the date line the wider one sooner, and takes more height.
+    // AM/PM counts at its smaller size, plus the small gap.
+    expect(timeWidthEm('9:05', 'PM')).toBeCloseTo(
+      textWidthEm('9:05') + textWidthEm('PM') * 0.6 + 0.06,
+    );
+    expect(autoFontSizes('9:05', undefined, 25, 1, 'PM').time).not.toBe(
+      autoFontSizes('9:05', undefined, 25, 1).time,
+    );
+    // Split from the parts: the space goes, and a marker before the time (e.g. Korean) is kept first.
+    expect(
+      splitDayPeriod([
+        { type: 'hour', value: '9' },
+        { type: 'literal', value: ':' },
+        { type: 'minute', value: '05' },
+        { type: 'literal', value: '\u202f' },
+        { type: 'dayPeriod', value: 'PM' },
+      ]),
+    ).toEqual({ time: '9:05', period: 'PM', periodFirst: false });
+    expect(
+      splitDayPeriod([
+        { type: 'dayPeriod', value: '오후' },
+        { type: 'literal', value: ' ' },
+        { type: 'hour', value: '9' },
+        { type: 'literal', value: ':' },
+        { type: 'minute', value: '05' },
+      ]),
+    ).toEqual({ time: '9:05', period: '오후', periodFirst: true });
     const small = autoFontSizes('14:05', 'Wed, Dec 2', 25, 1).time;
     const big = autoFontSizes('14:05', 'Wed, Dec 2', 60, 1).time;
     expect(small).not.toBe(big);
