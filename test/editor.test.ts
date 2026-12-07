@@ -471,6 +471,46 @@ describe('header editor', () => {
     expect(shadow(sub, '#group-placement .group-title').textContent!.trim()).toBe('Position');
   });
 
+  it('gives the weather element a Style panel: unit tiles and size sliders', async () => {
+    const { editor, header, changed } = await headerEditor({
+      header: { elements: [{ type: 'weather' }] },
+    });
+    shadow(header, 'va-card-item-list').dispatchEvent(
+      new CustomEvent('item-edit', { detail: { index: 0 } }),
+    );
+    const sub = await elementEditor(editor);
+    const panels = [...sub.shadowRoot!.querySelectorAll('.group')].map((group) => [
+      group.querySelector('.group-title')!.textContent!.trim(),
+      [...group.querySelectorAll('va-card-icon-radio, ha-form')].map((el) =>
+        el.localName === 'ha-form'
+          ? (el as unknown as { schema: { name: string }[] }).schema.map((f) => f.name).join()
+          : `tiles:${el.getAttribute('data-name')}`,
+      ),
+    ]);
+    expect(panels).toEqual([
+      ['Options', ['entity']],
+      ['Style', ['tiles:unit', 'icon_size,text_size']],
+      ['Position & tap action', ['tiles:position', 'tap_action']],
+    ]);
+    const unit = shadow(sub, '#group-style va-card-icon-radio') as HTMLElement & {
+      value: string;
+      options: { value: string; label: string }[];
+    };
+    expect(unit.value).toBe('full');
+    // Each tile shows the temperature written that way.
+    expect(unit.options.map((o) => o.label)).toEqual(['21', '21°', '21 °C']);
+    unit.dispatchEvent(new CustomEvent('icon-radio-changed', { detail: { value: 'degree' } }));
+    expect(changed.mock.lastCall![0].header.elements).toEqual([
+      { type: 'weather', unit: 'degree' },
+    ]);
+    formChange(shadow(sub, '#group-style ha-form'), {
+      type: 'weather',
+      icon_size: 20,
+      text_size: 0,
+    });
+    expect(changed.mock.lastCall![0].header.elements).toEqual([{ type: 'weather', icon_size: 20 }]);
+  });
+
   it('edits a status icon', async () => {
     const { editor, header, changed } = await headerEditor({
       header: { elements: [{ type: 'weather' }] },

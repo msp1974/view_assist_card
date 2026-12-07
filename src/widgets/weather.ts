@@ -38,6 +38,9 @@ import {
   validateTransparency,
 } from '../utils/surface';
 import { formSection, numberedChoice } from '../utils/form-sections';
+import { validateWeatherStyle, weatherStyleFields } from '../header/elements';
+import type { HeaderWeatherConfig, WeatherUnit } from '../header/types';
+import '../header/weather';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
 
@@ -50,8 +53,9 @@ export const MAX_SINGLE_COLUMN_HOURS = 6;
 /**
  * `full`: current conditions (optionally with hourly) above a row of day tiles.
  * `panel`: current conditions centred on top, the days as a list underneath.
+ * `element`: the header weather element (icon + temperature), scaled to the box.
  */
-export const WEATHER_LAYOUTS = ['full', 'panel'] as const;
+export const WEATHER_LAYOUTS = ['full', 'panel', 'element'] as const;
 export type WeatherLayout = (typeof WEATHER_LAYOUTS)[number];
 
 export interface WeatherWidgetConfig extends WidgetConfig {
@@ -65,6 +69,11 @@ export interface WeatherWidgetConfig extends WidgetConfig {
   show_hourly?: boolean;
   /** Number of hours in the hourly forecast (starting with the current hour). */
   hours?: number;
+  /** Element mode: how the temperature is written, as the header weather element. */
+  unit?: WeatherUnit;
+  /** Element mode: icon / text size change, -50 to 50 (%). */
+  icon_size?: number;
+  text_size?: number;
   /** Theme card background behind the widget. */
   show_background?: boolean;
   /** Background transparency 0-100 (0 = solid). */
@@ -95,7 +104,8 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
   private _seededFor?: string;
 
   private get _layout(): WeatherLayout {
-    return this.config?.layout === 'panel' ? 'panel' : 'full';
+    const layout = this.config?.layout;
+    return layout === 'panel' || layout === 'element' ? layout : 'full';
   }
 
   /** Always the View Assist device's weather entity (`config.default.weather_entity`). */
@@ -120,6 +130,8 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
 
   private get _subscriptionKey(): string | undefined {
     const entityId = this._entityId;
+    // The element mode shows no forecast, so it subscribes to none.
+    if (this._layout === 'element') return undefined;
     return entityId && this.hass ? `${entityId}|${this._wantsHourly}` : undefined;
   }
 
@@ -147,7 +159,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
     const entityId = this._entityId;
     const stateObj = entityId ? this.hass?.states[entityId] : undefined;
     const dayType = pickForecastType(stateObj);
-    if (!this.hass || !entityId || !dayType) return undefined;
+    if (!this.hass || !entityId || !dayType || this._layout === 'element') return undefined;
     return {
       entityId,
       dayType,
@@ -220,6 +232,8 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       `;
     }
 
+    if (this._layout === 'element') return this._renderElement(entityId!);
+
     // Until the first forecast arrives, empty tiles hold its space so nothing moves when it does.
     const plan = this._plan();
     const dayCount = Math.min(Math.max(Math.round(this.config.days ?? 5), MIN_DAYS), MAX_DAYS);
@@ -261,6 +275,38 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
                 ${shownDays.length ? this._renderForecast(shownDays, daysPending) : nothing}
               `
         }
+      </div>
+    `;
+  }
+
+  /** The header weather element, sized to the box (see `.element` styles). */
+  private _renderElement(entityId: string) {
+    const background = this.config.show_background;
+    const config: HeaderWeatherConfig = {
+      type: 'weather',
+      unit: this.config.unit,
+      icon_size: this.config.icon_size,
+      text_size: this.config.text_size,
+    };
+    return html`
+      <div
+        class=${classMap({
+          weather: true,
+          element: true,
+          surface: !!background,
+          solid: !!background && isSolidSurface(this.config.transparency),
+        })}
+        style=${styleMap({
+          '--surface-background': background
+            ? surfaceBackground(this.config.transparency)
+            : undefined,
+        })}
+      >
+        <va-card-header-weather
+          .hass=${this.hass}
+          .config=${config}
+          .entity=${entityId}
+        ></va-card-header-weather>
       </div>
     `;
   }
@@ -510,6 +556,22 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       /* A panel is portrait-shaped where nothing gives it a height. */
       :host([data-layout='panel']) {
         aspect-ratio: var(--va-weather-aspect-ratio, 3 / 4);
+      }
+      /* An element is wide and short, like the header it comes from. */
+      :host([data-layout='element']) {
+        aspect-ratio: var(--va-weather-aspect-ratio, 2 / 1);
+      }
+      /*
+       * The header weather element at the box's size: the header's icon / text ratio (0.7),
+       * sized so icon + temperature (about 0.3 + 2.6 em of text) fit the width even at +50%.
+       * Height budget: icon up to 60cqh (90 at +50%) inside the padding.
+       */
+      .weather.element {
+        align-items: center;
+        justify-content: center;
+        padding-inline: var(--va-card-padding, min(3cqw, 3cqh));
+        --va-header-icon-size: var(--va-weather-element-icon-size, min(22cqw, 60cqh));
+        font-size: var(--va-weather-element-font-size, min(15.4cqw, 42cqh));
       }
       .weather {
         height: 100%;
@@ -895,6 +957,9 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       show_details: true,
       show_hourly: false,
       hours: 6,
+      unit: 'full',
+      icon_size: 0,
+      text_size: 0,
       show_background: false,
       transparency: 0,
     },
@@ -905,11 +970,23 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
         throw new Error(`weather: layout must be one of ${WEATHER_LAYOUTS.join(', ')}`);
       }
       validateTransparency('weather', config.transparency);
+      validateWeatherStyle(config, 'weather');
     },
     normalize(config) {
       const next = { ...config };
       // The entity option was removed (the device's weather entity is always used).
       delete next.entity;
+      if (next.layout === 'element') {
+        // Only the current weather: no forecast options.
+        delete next.days;
+        delete next.show_details;
+        delete next.show_hourly;
+        delete next.hours;
+      } else {
+        delete next.unit;
+        delete next.icon_size;
+        delete next.text_size;
+      }
       if (next.layout === 'panel') {
         delete next.show_hourly;
         delete next.hours;
@@ -917,13 +994,14 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       if (!next.show_background) delete next.transparency;
       return next;
     },
-    schema: (t, config) => [
+    schema: (t, config, _common, hass) => [
       formSection('style', [
         // The `layout` option, shown as "Mode".
         numberedChoice(
           'layout',
           WEATHER_LAYOUTS.map((value) => ({ value, label: t(`options.layout.${value}`) })),
         ),
+        ...(config.layout === 'element' ? weatherStyleFields(t, hass) : []),
         {
           name: '',
           type: 'grid',
@@ -935,41 +1013,46 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
           ],
         },
       ]),
-      formSection('settings', [
-        // Each on its own line.
-        {
-          name: 'days',
-          selector: { number: { min: MIN_DAYS, max: MAX_DAYS, step: 1, mode: 'slider' } },
-        },
-        { name: 'show_details', selector: { boolean: {} } },
-        // The hourly panel only fits beside the current conditions in the full layout.
-        ...(config.layout !== 'panel'
-          ? [
+      formSection(
+        'settings',
+        config.layout === 'element'
+          ? []
+          : [
+              // Each on its own line.
               {
-                name: '',
-                type: 'grid' as const,
-                schema: [
-                  { name: 'show_hourly', selector: { boolean: {} } },
-                  ...(config.show_hourly
-                    ? [
-                        {
-                          name: 'hours',
-                          selector: {
-                            number: {
-                              min: MIN_HOURS,
-                              max: MAX_HOURS,
-                              step: 1,
-                              mode: 'slider' as const,
-                            },
-                          },
-                        },
-                      ]
-                    : []),
-                ],
+                name: 'days',
+                selector: { number: { min: MIN_DAYS, max: MAX_DAYS, step: 1, mode: 'slider' } },
               },
-            ]
-          : []),
-      ]),
+              { name: 'show_details', selector: { boolean: {} } },
+              // The hourly panel only fits beside the current conditions in the full layout.
+              ...(config.layout !== 'panel'
+                ? [
+                    {
+                      name: '',
+                      type: 'grid' as const,
+                      schema: [
+                        { name: 'show_hourly', selector: { boolean: {} } },
+                        ...(config.show_hourly
+                          ? [
+                              {
+                                name: 'hours',
+                                selector: {
+                                  number: {
+                                    min: MIN_HOURS,
+                                    max: MAX_HOURS,
+                                    step: 1,
+                                    mode: 'slider' as const,
+                                  },
+                                },
+                              },
+                            ]
+                          : []),
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+      ),
     ],
   },
   WeatherWidget,

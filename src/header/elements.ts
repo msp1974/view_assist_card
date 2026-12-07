@@ -2,21 +2,27 @@ import {
   mdiAlignHorizontalCenter,
   mdiAlignHorizontalLeft,
   mdiAlignHorizontalRight,
+  mdiCircleSmall,
   mdiClockOutline,
   mdiDotsHorizontalCircleOutline,
   mdiMenu,
+  mdiNumeric,
+  mdiTemperatureCelsius,
+  mdiTemperatureFahrenheit,
   mdiTimerOutline,
   mdiWeatherPartlyCloudy,
 } from '@mdi/js';
 import type { Translate } from '../localize/localize';
-import type { HaFormSchema } from '../types/ha';
+import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { isCssSize } from '../utils/css';
-import { iconChoice } from '../utils/form-sections';
+import { formSection, iconChoice } from '../utils/form-sections';
 import { transparencySelector, validateTransparency } from '../utils/surface';
 import {
   HEADER_POSITIONS,
+  MAX_SIZE_CHANGE,
   MAX_TIMERS,
   STATUS_ATTRIBUTES,
+  WEATHER_UNITS,
   type HeaderClockConfig,
   type HeaderElementConfig,
   type HeaderElementType,
@@ -26,6 +32,7 @@ import {
   type HeaderTimersConfig,
   type HeaderViewAssistIconsConfig,
   type HeaderWeatherConfig,
+  type WeatherUnit,
 } from './types';
 
 /**
@@ -42,9 +49,10 @@ export interface HeaderElementDefinition<C extends HeaderElementConfig = HeaderE
   stub: C;
   /**
    * The element's own options, before the shared position (and tap action) fields. `t` is scoped
-   * to `editor.header`.
+   * to `editor.header`. `formSection()` groups fields into a panel (e.g. `style`); `hass` (when the
+   * editor has it) is for labels that show live values.
    */
-  schema(t: Translate, config: C): HaFormSchema[];
+  schema(t: Translate, config: C, hass?: HomeAssistant): HaFormSchema[];
   /** `ui_action` default shown in the editor, or false for elements without a tap action. */
   tapAction: string | false;
   /** Drop options that no longer apply; the editor calls it before stripping defaults. */
@@ -58,13 +66,99 @@ export interface HeaderElementDefinition<C extends HeaderElementConfig = HeaderE
 const define = <C extends HeaderElementConfig>(definition: HeaderElementDefinition<C>) =>
   definition as unknown as HeaderElementDefinition;
 
+/** A -50..50 % size change slider. */
+const sizeChangeSelector = {
+  number: {
+    min: -MAX_SIZE_CHANGE,
+    max: MAX_SIZE_CHANGE,
+    step: 10,
+    mode: 'slider' as const,
+    unit_of_measurement: '%',
+  },
+};
+
+/**
+ * A unit tile's label: an example temperature written that way, in HA's temperature unit
+ * (`21`, `21°`, `21 °C`; 70 in Fahrenheit). The option names without `hass`.
+ */
+export function weatherUnitExample(
+  unit: WeatherUnit,
+  hass: HomeAssistant | undefined,
+): string | undefined {
+  if (!hass) return undefined;
+  const symbol = hass.config?.unit_system?.temperature || '°C';
+  const value = new Intl.NumberFormat(hass.locale?.language || hass.language).format(
+    symbol === '°F' ? 70 : 21,
+  );
+  if (unit === 'none') return value;
+  if (unit === 'degree') return `${value}°`;
+  return `${value} ${symbol}`;
+}
+
+/**
+ * The weather element's look: the unit as example tiles, then the icon and text size changes.
+ * Shared with the weather widget's `element` mode; `t` resolves `units.*` in the caller's scope.
+ */
+export function weatherStyleFields(t: Translate, hass: HomeAssistant | undefined): HaFormSchema[] {
+  return [
+    iconChoice(
+      'unit',
+      WEATHER_UNITS.map((value) => ({
+        value,
+        label: weatherUnitExample(value, hass) ?? t(`units.${value}`),
+        icon:
+          value === 'none'
+            ? mdiNumeric
+            : value === 'degree'
+              ? mdiCircleSmall
+              : hass?.config?.unit_system?.temperature === '°F'
+                ? mdiTemperatureFahrenheit
+                : mdiTemperatureCelsius,
+      })),
+    ),
+    { name: 'icon_size', selector: sizeChangeSelector },
+    { name: 'text_size', selector: sizeChangeSelector },
+  ];
+}
+
+/** Validates `unit`, `icon_size` and `text_size` (`where` prefixes the error). */
+export function validateWeatherStyle(
+  config: { unit?: unknown; icon_size?: unknown; text_size?: unknown },
+  where: string,
+): void {
+  if (config.unit !== undefined && !WEATHER_UNITS.includes(config.unit as WeatherUnit)) {
+    throw new Error(`${where}: unit must be one of ${WEATHER_UNITS.join(', ')}`);
+  }
+  for (const field of ['icon_size', 'text_size'] as const) {
+    const value = config[field];
+    if (
+      value !== undefined &&
+      (typeof value !== 'number' || !(Math.abs(value) <= MAX_SIZE_CHANGE))
+    ) {
+      throw new Error(
+        `${where}: ${field} must be a number from -${MAX_SIZE_CHANGE} to ${MAX_SIZE_CHANGE}`,
+      );
+    }
+  }
+}
+
 const weather = define<HeaderWeatherConfig>({
   type: 'weather',
   icon: mdiWeatherPartlyCloudy,
-  defaults: { position: 'left', tap_action: { action: 'more-info' } },
+  defaults: {
+    position: 'left',
+    tap_action: { action: 'more-info' },
+    unit: 'full',
+    icon_size: 0,
+    text_size: 0,
+  },
   stub: { type: 'weather' },
   tapAction: 'more-info',
-  schema: () => [{ name: 'entity', selector: { entity: { filter: { domain: 'weather' } } } }],
+  schema: (t, _config, hass) => [
+    { name: 'entity', selector: { entity: { filter: { domain: 'weather' } } } },
+    formSection('style', weatherStyleFields(t, hass)),
+  ],
+  validate: validateWeatherStyle,
   describe: (t, config) => config.entity || t('device_weather_entity'),
 });
 
@@ -245,9 +339,10 @@ export function headerElementSchema(
   definition: HeaderElementDefinition,
   t: Translate,
   config: HeaderElementConfig,
+  hass?: HomeAssistant,
 ): HaFormSchema[] {
   return [
-    ...definition.schema(t, config),
+    ...definition.schema(t, config, hass),
     // Icon tiles in the element editor (a plain select for ha-form).
     iconChoice(
       'position',

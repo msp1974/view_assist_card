@@ -30,5 +30,11 @@ export function mockHass(
     themes: { default_theme: 'default', darkMode: false, themes: {} },
     localize: (key: string) => key,
     formatEntityState: (stateObj: HassEntity) => stateObj.state,
+    // As HA: a space before units other than a bare degree or percent.
+    formatEntityAttributeValue: (stateObj: HassEntity, attribute: string, value?: unknown) => {
+      const raw = value ?? stateObj.attributes[attribute];
+      const unit = attribute === 'temperature' ? stateObj.attributes.temperature_unit : undefined;
+      return typeof unit === 'string' ? `${String(raw)} ${unit}` : String(raw);
+    },
   } as unknown as HomeAssistant;
 }

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrateHeader, resolveHeader } from '../src/header/config';
 import { migrateConfig } from '../src/migrate';
 import { isStatusIconVisible } from '../src/header/status-icons';
+import { weatherUnitExample } from '../src/header/elements';
+import { formatTemperature, sizeScale } from '../src/header/weather';
 import '../src/view-assist-card';
 import type { ViewAssistCard } from '../src/view-assist-card';
 import type { VAStatus, VATimer } from '../src/viewassist/types';
@@ -79,7 +81,14 @@ describe('resolveHeader', () => {
           show_seconds: false,
           tap_action: { action: 'none' },
         },
-        { type: 'weather', position: 'right', tap_action: { action: 'more-info' } },
+        {
+          type: 'weather',
+          position: 'right',
+          tap_action: { action: 'more-info' },
+          unit: 'full',
+          icon_size: 0,
+          text_size: 0,
+        },
         {
           type: 'status_icon',
           icon: 'mdi:x',
@@ -533,5 +542,67 @@ describe('header weather alignment', () => {
     expect(css).toMatch(/\.weather \{[^}]*align-items: center/);
     expect(css).toMatch(/ha-state-icon \{[^}]*--ha-icon-display: block;[^}]*line-height: 0;/);
     expect(css).toMatch(/\.temperature \{[^}]*line-height: 1;/);
+  });
+});
+
+describe('header weather style', () => {
+  const weatherEl = async (element: Record<string, unknown>) => {
+    document.body.innerHTML = '';
+    const { header } = await createCard({
+      elements: [{ type: 'weather', entity: 'weather.home', ...element }],
+    });
+    const weather = header.shadowRoot!.querySelector('va-card-header-weather') as HTMLElement & {
+      updateComplete: Promise<boolean>;
+    };
+    await weather.updateComplete;
+    return weather;
+  };
+  const temperature = async (element: Record<string, unknown>) =>
+    (await weatherEl(element)).shadowRoot!.querySelector('.temperature')!.textContent!.trim();
+
+  it('writes the temperature with no unit, the degree symbol or the full unit', async () => {
+    expect(await temperature({})).toBe('21 °C');
+    expect(await temperature({ unit: 'full' })).toBe('21 °C');
+    expect(await temperature({ unit: 'degree' })).toBe('21°');
+    expect(await temperature({ unit: 'none' })).toBe('21');
+    expect(formatTemperature('70.5 °F', 'degree')).toBe('70.5°');
+    expect(formatTemperature('21,5\u00a0°C', 'none')).toBe('21,5');
+    expect(formatTemperature('280 K', 'none')).toBe('280');
+  });
+
+  it('scales the icon and text by up to 50% either way', async () => {
+    const style = (el: HTMLElement) => {
+      const box = el.shadowRoot!.querySelector('.weather') as HTMLElement;
+      return [
+        box.style.getPropertyValue('--va-header-weather-icon-scale'),
+        box.style.getPropertyValue('--va-header-weather-text-scale'),
+      ];
+    };
+    expect(style(await weatherEl({}))).toEqual(['', '']);
+    expect(style(await weatherEl({ icon_size: 50, text_size: -10 }))).toEqual(['1.5', '0.9']);
+    expect(sizeScale(-50)).toBe('0.5');
+    expect(sizeScale(60)).toBe('1.5');
+  });
+
+  it('validates the style options', () => {
+    const resolve = (element: Record<string, unknown>) => () =>
+      resolveHeader({ elements: [{ type: 'weather', ...element } as never] });
+    expect(resolve({ unit: 'degree', icon_size: -50, text_size: 50 })).not.toThrow();
+    expect(resolve({ unit: 'kelvin' })).toThrow(/unit must be one of none, degree, full/);
+    expect(resolve({ icon_size: 60 })).toThrow(/icon_size must be a number from -50 to 50/);
+    expect(resolve({ text_size: 'big' })).toThrow(/text_size must be a number/);
+  });
+
+  it('labels the unit tiles with an example in the HA temperature unit', () => {
+    const hass = mockHass();
+    expect(weatherUnitExample('full', hass)).toBe('21 °C');
+    expect(weatherUnitExample('degree', hass)).toBe('21°');
+    expect(weatherUnitExample('none', hass)).toBe('21');
+    const fahrenheit = {
+      ...hass,
+      config: { ...hass.config, unit_system: { temperature: '°F' } },
+    } as typeof hass;
+    expect(weatherUnitExample('full', fahrenheit)).toBe('70 °F');
+    expect(weatherUnitExample('full', undefined)).toBeUndefined();
   });
 });

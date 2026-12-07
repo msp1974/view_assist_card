@@ -1,7 +1,7 @@
 import { html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { getHeaderElement, headerElementSchema } from '../header/elements';
-import { iconChoiceOf } from '../utils/form-sections';
+import { iconChoiceOf, splitFormSections } from '../utils/form-sections';
 import './icon-radio';
 import type { HeaderElementConfig } from '../header/types';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
@@ -30,10 +30,12 @@ export class HeaderElementEditor extends LitElement {
     const data = { ...definition.defaults, ...this.config } as HeaderElementConfig;
     const icon =
       this.config.type === 'status_icon' ? { name: this.config.icon } : { path: definition.icon };
-    // Two panels: the element's own options, then where it sits and what a tap does.
-    const all = headerElementSchema(definition, t, data);
-    const own = definition.schema(t, data);
+    // The element's own options (split into panels by formSection(): loose fields in Options,
+    // then e.g. Style), then where it sits and what a tap does.
+    const all = headerElementSchema(definition, t, data, this.hass);
+    const own = definition.schema(t, data, this.hass);
     const placement = all.slice(own.length);
+    const panels = splitFormSections(own);
     const form = (schema: readonly HaFormSchema[]) => html`
       <ha-form
         .hass=${this.hass}
@@ -46,14 +48,16 @@ export class HeaderElementEditor extends LitElement {
     `;
     return html`
       ${renderSubEditorHeader(this, this.hass, t(`element_types.${this.config.type}`), icon)}
-      ${
-        own.length
-          ? html`<div class="group" id="group-options">
-              <div class="group-title">${localize(this.hass, 'editor.item_options')}</div>
-              ${form(own)}
-            </div>`
-          : nothing
-      }
+      ${panels.map(
+        (panel) => html`
+          <div class="group" id="group-${panel.name ?? 'options'}">
+            <div class="group-title">
+              ${localize(this.hass, panel.name ? `editor.sections.${panel.name}` : 'editor.item_options')}
+            </div>
+            ${this._renderFields(panel.schema, data, form)}
+          </div>
+        `,
+      )}
       <div class="group" id="group-placement">
         <div class="group-title">
           ${t(definition.tapAction ? 'sections.position_action' : 'sections.position')}

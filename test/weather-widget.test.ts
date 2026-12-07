@@ -343,6 +343,93 @@ describe('weather widget layouts', () => {
   });
 });
 
+describe('weather widget element mode', () => {
+  const element = (el: HTMLElement) =>
+    el.shadowRoot!.querySelector('va-card-header-weather') as
+      (Updatable & { entity: string; config: Record<string, unknown> }) | null;
+
+  it('shows the header weather element for the device entity, without a forecast', async () => {
+    const { hass, subscribeMessage } = weatherHass(3);
+    hass.formatEntityAttributeValue = (s, attr) => `${s.attributes[attr]} °C`;
+    const { el } = await createCard({ layout: 'element', unit: 'degree', icon_size: 20 }, hass);
+    expect(el.dataset.layout).toBe('element');
+    expect(el.shadowRoot!.querySelector('.weather')!.classList.contains('element')).toBe(true);
+    expect(el.shadowRoot!.querySelector('.forecast, .day-list, .current')).toBeNull();
+    expect(subscribeMessage).not.toHaveBeenCalled();
+    const header = element(el)!;
+    await header.updateComplete;
+    expect(header.entity).toBe('weather.home');
+    expect(header.config).toEqual({
+      type: 'weather',
+      unit: 'degree',
+      icon_size: 20,
+      text_size: 0,
+    });
+    expect(header.shadowRoot!.querySelector('.temperature')!.textContent!.trim()).toBe('11.4°');
+    expect(header.shadowRoot!.querySelector('[role="button"]')).toBeNull();
+    expect(
+      (header.shadowRoot!.querySelector('.weather') as HTMLElement).style.getPropertyValue(
+        '--va-header-weather-icon-scale',
+      ),
+    ).toBe('1.2');
+  });
+
+  it('shows the background around the element when set', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ layout: 'element', show_background: true }, hass);
+    expect(el.shadowRoot!.querySelector('.weather')!.classList.contains('surface')).toBe(true);
+  });
+
+  it('offers the unit tiles and size sliders, and no forecast options', () => {
+    const fields = JSON.stringify(
+      weatherWidget.schema(
+        (k) => k,
+        { type: 'weather', layout: 'element' },
+        (k) => k,
+      ),
+    );
+    for (const name of ['"unit"', '"icon_size"', '"text_size"', 'show_background']) {
+      expect(fields).toContain(name);
+    }
+    for (const name of ['"days"', 'show_details', 'show_hourly']) {
+      expect(fields).not.toContain(name);
+    }
+    expect(
+      JSON.stringify(
+        weatherWidget.schema(
+          (k) => k,
+          { type: 'weather' },
+          (k) => k,
+        ),
+      ),
+    ).not.toContain('"unit"');
+  });
+
+  it('validates and keeps only the options that apply', () => {
+    const validate = (config: Record<string, unknown>) => () =>
+      weatherWidget.validate!({ type: 'weather', layout: 'element', ...config });
+    expect(validate({ unit: 'none', icon_size: -50, text_size: 50 })).not.toThrow();
+    expect(validate({ unit: 'kelvin' })).toThrow(/weather: unit must be one of none, degree, full/);
+    expect(validate({ text_size: 60 })).toThrow(
+      /weather: text_size must be a number from -50 to 50/,
+    );
+    expect(
+      weatherWidget.normalize!({
+        type: 'weather',
+        layout: 'element',
+        unit: 'none',
+        days: 3,
+        show_details: true,
+        show_hourly: true,
+        hours: 8,
+      }),
+    ).toEqual({ type: 'weather', layout: 'element', unit: 'none' });
+    expect(
+      weatherWidget.normalize!({ type: 'weather', layout: 'panel', unit: 'none', icon_size: 10 }),
+    ).toEqual({ type: 'weather', layout: 'panel' });
+  });
+});
+
 describe('weather widget background', () => {
   const weather = (el: HTMLElement) => el.shadowRoot!.querySelector('.weather') as HTMLElement;
 
@@ -384,7 +471,9 @@ describe('weather widget config', () => {
     const validate = (config: Record<string, unknown>) => () =>
       weatherWidget.validate!({ type: 'weather', ...config });
     expect(validate({ layout: 'panel', transparency: 50 })).not.toThrow();
-    expect(validate({ layout: 'side' })).toThrow(/weather: layout must be one of full, panel/);
+    expect(validate({ layout: 'side' })).toThrow(
+      /weather: layout must be one of full, panel, element/,
+    );
     expect(validate({ transparency: 120 })).toThrow(/weather: transparency must be a number/);
     expect(validate({ transparency: '50' })).toThrow(/transparency/);
   });

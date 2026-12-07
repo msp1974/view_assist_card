@@ -16,7 +16,18 @@ export interface HeaderWeatherConfig extends HeaderElementBase {
   type: 'weather';
   /** Defaults to the View Assist device's weather entity. */
   entity?: string;
+  /** How the temperature is written: `21`, `21°` or `21 °C` (default). */
+  unit?: WeatherUnit;
+  /** Icon / text size relative to the header's, -50 to 50 (%). */
+  icon_size?: number;
+  text_size?: number;
 }
+
+export const WEATHER_UNITS = ['none', 'degree', 'full'] as const;
+export type WeatherUnit = (typeof WEATHER_UNITS)[number];
+
+/** How far the header weather's icon and text sizes can be changed, in % either way. */
+export const MAX_SIZE_CHANGE = 50;
 
 /** Time-only clock (no date - use the clock widget for that). */
 export interface HeaderClockConfig extends HeaderElementBase {

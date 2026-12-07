@@ -1,10 +1,30 @@
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
+import { styleMap } from 'lit/directives/style-map.js';
 import type { HomeAssistant } from '../types/ha';
 import { activateOnKey, fireTapAction, hasAction } from '../utils/action';
 import { safeDefine } from '../utils/define';
 import { hasConfigOrEntitiesChanged } from '../utils/has-changed';
-import type { HeaderWeatherConfig } from './types';
+import { MAX_SIZE_CHANGE, type HeaderWeatherConfig, type WeatherUnit } from './types';
+
+/** The number alone from HA's formatted temperature (`21 °C` -> `21`), in its number format. */
+export function temperatureNumber(formatted: string): string {
+  return formatted.replace(/[\s\u00a0\u202f]*°?[A-Za-z]*$/, '');
+}
+
+/** The temperature as the `unit` option writes it: `21`, `21°` or HA's own `21 °C`. */
+export function formatTemperature(formatted: string, unit: WeatherUnit | undefined): string {
+  if (unit === 'none') return temperatureNumber(formatted);
+  if (unit === 'degree') return `${temperatureNumber(formatted)}°`;
+  return formatted;
+}
+
+/** A size change option (-50 to 50 %) as a CSS scale factor, or null for none. */
+export function sizeScale(change: unknown): string | null {
+  if (typeof change !== 'number' || !Number.isFinite(change) || change === 0) return null;
+  const clamped = Math.min(Math.max(change, -MAX_SIZE_CHANGE), MAX_SIZE_CHANGE);
+  return String(1 + clamped / 100);
+}
 
 /** Weather condition icon + current temperature. */
 export class HeaderWeather extends LitElement {
@@ -30,6 +50,10 @@ export class HeaderWeather extends LitElement {
     return html`
       <div
         class="weather"
+        style=${styleMap({
+          '--va-header-weather-icon-scale': sizeScale(this.config.icon_size),
+          '--va-header-weather-text-scale': sizeScale(this.config.text_size),
+        })}
         role=${interactive ? 'button' : nothing}
         tabindex=${interactive ? '0' : nothing}
         @click=${this._tap}
@@ -39,7 +63,10 @@ export class HeaderWeather extends LitElement {
         ${
           temperature !== undefined && temperature !== null
             ? html`<span class="temperature">
-                ${this.hass.formatEntityAttributeValue(stateObj, 'temperature')}
+                ${formatTemperature(
+                  this.hass.formatEntityAttributeValue(stateObj, 'temperature'),
+                  this.config.unit,
+                )}
               </span>`
             : nothing
         }
@@ -71,13 +98,14 @@ export class HeaderWeather extends LitElement {
      * room for descenders below the icon), and the temperature's line adds leading above it.
      */
     ha-state-icon {
-      --mdc-icon-size: var(--va-header-icon-size);
+      --mdc-icon-size: calc(var(--va-header-icon-size) * var(--va-header-weather-icon-scale, 1));
       --ha-icon-display: block;
       display: flex;
       line-height: 0;
     }
     .temperature {
       line-height: 1;
+      font-size: calc(1em * var(--va-header-weather-text-scale, 1));
     }
   `;
 }

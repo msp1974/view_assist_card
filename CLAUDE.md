@@ -219,8 +219,12 @@ widgets:
   `display: contents`) and `schema`/`toForm`/`fromForm` for the item editors, which render it with
   `editor/placement.ts`. Items keep it in `placement`; other layouts ignore it. Strings live in
   `layouts.<type>.placement.*`.
-- **Weather widget layouts**: `full` (tiles row, optional hourly) and `panel` (current on top,
-  day rows below; no hourly, so it isn't fetched). The host carries `data-layout` for its fallback
+- **Weather widget layouts**: `full` (tiles row, optional hourly), `panel` (current on top,
+  day rows below; no hourly, so it isn't fetched) and `element` (the header's
+  `va-card-header-weather` centred in the box, sized from cqw/cqh via `--va-header-icon-size` and
+  font-size; its `unit` / `icon_size` / `text_size` come from `weatherStyleFields()` /
+  `validateWeatherStyle()` in `header/elements.ts`, shared with the header element; no forecast
+  subscription, `normalize()` drops the forecast options, and the other layouts drop these). The host carries `data-layout` for its fallback
   aspect ratio. `show_background` + `transparency` draw a surface (below).
 - **Widget surfaces** (`utils/surface.ts`, weather and timers; the transparency maths is shared
   with embedded cards): the theme card background as `--surface-background` on a `.surface`
@@ -254,7 +258,13 @@ widgets:
   `pointer-events: none` with items re-enabled), so the body fills the card from the top.
   `resolveHeader()` validates and applies defaults in `setConfig`; `migrateHeader()` (also run by
   `migrateConfig`) turns the old fixed-key header (`weather`/`clock`/`timers`/`status_icons`/
-  `view_assist_icons` with `show`) into elements in the old zone order. New element types follow
+  `view_assist_icons` with `show`) into elements in the old zone order. The header weather element has `unit` (`none` / `degree` / `full`: `formatTemperature()`
+  trims HA's formatted value, so the number keeps HA's number format) and `icon_size` /
+  `text_size` (-50 to 50 %, step 10, `sizeScale()` -> `--va-header-weather-icon-scale` /
+  `--va-header-weather-text-scale`). Element definitions may group fields with `formSection()`
+  (the element editor makes each a panel, e.g. Style, after Options; `iconChoice()` fields render
+  as tiles anywhere) and take `hass` in `schema()` (the weather unit tiles show an example in
+  HA's temperature unit, `weatherUnitExample()`). New element types follow
   the widget pattern: config type in `types.ts`, a definition in `elements.ts` (`defaults` incl.
   `position`, `stub`, own `schema`, `tapAction` default or false, `normalize`, `validate`,
   `describe`), a

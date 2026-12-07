@@ -19,6 +19,9 @@ header:
     - type: weather
       entity: weather.home # optional, defaults to the View Assist device weather entity
       position: left # left | center | right
+      unit: full # none (21) | degree (21°) | full (21 °C, default)
+      icon_size: 0 # -50 to 50: % smaller / larger than the header's icons
+      text_size: 0 # -50 to 50: % smaller / larger than the header's text
       tap_action: { action: more-info }
     - type: clock # time only - use the clock widget for a date
       position: center
@@ -381,7 +384,7 @@ instead with `--va-card-panel-height`.
 ```yaml
 widgets:
   - type: weather # shows the View Assist device's weather entity
-    layout: full # full | panel
+    layout: full # full | panel | element
     style: default # default (the HA theme) | notepaper
     days: 5 # 3-7, starting tomorrow (today is shown with the current weather)
     show_details: true # feels like, humidity, wind
@@ -389,6 +392,10 @@ widgets:
     hours: 6 # 3-12, starting with the current hour
     show_background: false # the theme's card background behind the weather
     transparency: 0 # 0-100, how see-through that background is
+    # element layout only:
+    unit: full # none (21) | degree (21°) | full (21 °C)
+    icon_size: 0 # -50 to 50, % smaller or larger
+    text_size: 0 # -50 to 50
 ```
 
 The widget always shows the View Assist device's weather entity (its `default.weather_entity`
@@ -403,8 +410,12 @@ Layouts:
 - `panel`: the current weather centred on top, and the days listed below it, one row each with the
   icon, chance of rain, and the high (large) with the low (smaller, muted). Rows share the height evenly up to a maximum
   (`--va-weather-row-max`). Suited to a narrow grid box; without a given height it is 3:4.
+- `element`: just the icon and temperature, drawn as the header's weather element, centred and
+  scaled to the box (`--va-weather-element-icon-size` / `--va-weather-element-font-size`), with
+  the same `unit`, `icon_size` and `text_size` options. No forecast is fetched; without a given
+  height it is 2:1.
 
-`show_background` puts the theme's card background behind the widget, in either layout, and
+`show_background` puts the theme's card background behind the widget, in any layout, and
 `transparency` lets the View Assist background show through it (like an embedded card's). On a
 mostly solid background (transparency up to 50) the theme's own text colours are used instead of
 the light text shown over background images.
