@@ -63,15 +63,23 @@ widgets:
     time_style: 'h:mm' # h:mm | hh:mm (leading zero) | 'h:mm a' | 'hh:mm a' (AM/PM, 12 hour only)
     align: center # left | center | right (time and date)
     language: fr # optional, YAML only (not in the editor); defaults to your HA language
+    size_mode: auto # auto (fit the box) | manual (the font options below)
+    date_ratio: 25 # auto: the date's size as % of the time's (10-100)
+    date_spacing: 2 # 0-5: space between time and date (2 = none; each step 0.2 of the time's size)
+    # manual only:
     time_font_size: 8rem # optional: px number or CSS size (rem, em, %, vw, cqi = % of card width)
     date_font_size: 32 # optional, 32 = 32px
-    date_spacing: 2 # 0-5: space between time and date (sets the time's line height, 0.6 + 0.2 a step)
     time_font_weight: light # optional: thin | extra_light | light | regular | medium | semi_bold | bold | extra_bold | black
     date_font_weight: medium # optional
 ```
 
-By default the time is 40vh and the date 10vh (a share of the screen height); set font sizes are
-used exactly as given instead. The clock widget's `time_format` sets 12 or 24 hour; `auto` (the default) uses the 12/24-hour
+**Text size** (`size_mode`): `auto` (the default, **Fit the box**) makes the time as large as fits
+its box, width and height, with the date at `date_ratio` % of the time's size (**Date size**,
+default 25%). The fit is worked out from the text's length, so it allows a little room; the time
+keeps its size when the hour gains a digit. `manual` (**Set sizes**) shows the font size and weight
+options: by default the time is 40vh and the date 10vh (a share of the screen height), and set
+font sizes are used exactly as given. A clock saved before this option with a font size or weight
+set stays manual. The clock widget's `time_format` sets 12 or 24 hour; `auto` (the default) uses the 12/24-hour
 setting of the View Assist device, then your Home Assistant profile, then the language.
 `time_style` adds or removes the hour's leading zero and, in 12-hour time, AM/PM; without it the
 time is written as Home Assistant does (09:05 in 24 hour, 9:05 in 12 hour, no AM/PM, like a
@@ -88,7 +96,8 @@ night mode, each with a summary, opening its own page), **Layout** (pick a layou
 select the chosen one to change its settings) and **Widgets & cards** (open one to change it;
 **Add widget or card** lists what can be added). Every page has a back arrow to return. A widget's or card's
 options are in three panels: **Layout and Positioning** (in a grid, an interactive picture to drag
-it into place and size it, and its vertical alignment), **Style** (its **Mode**, full page or panel,
+it into place and size it, and its vertical alignment; for the clock and weather, also their
+horizontal alignment), **Style** (its **Mode**, full page or panel,
 as numbered tiles; background, sizes, font weights and spacing; the to-do list's **Theme**: Home
 Assistant or Notepaper) and **Settings** (everything else).
 
@@ -314,14 +323,16 @@ layout:
   columns: 2 # 1-4
   rows: 2 # 1-3
   gap: 8 # px between boxes
+  padding: 8 # px between the grid and the edge of the card (screen)
   column_widths: [50, 25, 25] # optional, experimental: % of the width per column (default equal)
   row_heights: [70, 30] # optional, experimental: % of the height per row (default equal)
+  overflow: false # true lets items draw beyond their box
 widgets:
   - type: clock
     placement: { row: 1, column: 1, column_span: 2 } # top row, both columns
   - type: card
     card: { type: weather-forecast, entity: weather.home }
-    placement: { row: 2, column: 2, align: center } # align: stretch (default), start, center, end
+    placement: { row: 2, column: 2, align: center } # align: stretch (fill the box, default), start (top), center (middle), end (bottom)
   - type: card # no placement: fills the next free box
     card: { type: tile, entity: light.kitchen }
 ```
@@ -330,10 +341,18 @@ The grid fills the card, with equal boxes unless sized (below). In the editor, e
 card's **Layout and Positioning** panel shows the grid with the other items in it: drag the item to
 another box, drag its edges to fill more or fewer columns and rows, or click a box to move it there
 (an item on **Automatic** is shown in the next free box until you move it; **Place automatically**
-puts it back). Below the grid is its **vertical alignment**: fill the box (default), or
-sit at the top, middle or bottom of it at its own height. Items left on **Automatic** fill the free boxes in
-order. Embedded cards
-stretch to fill their boxes. If the grid is made smaller later, items are kept inside it.
+puts it back). Below the grid is its **vertical alignment**: fill the box (default), or the top,
+middle or bottom of it. Items left on **Automatic** fill the free boxes in
+order. If the grid is made smaller later, items are kept inside it.
+
+Every item takes its whole box, and alignment decides where its content sits in it: with
+**Fill the box** the content (a widget's panel or background, or an embedded card) stretches to
+the box's height; with top, middle or bottom it is drawn at its own height at that edge. Widgets still size their text from the box, and font sizes you set (e.g. the clock's) are
+used as given, whichever alignment is chosen.
+
+`overflow` (**Let items extend beyond their box**): off (default), anything larger than its box is
+cut off at the box's edge (an embedded card's shadow still shows); on, it is drawn over the
+boxes around it.
 
 **Column and row sizes (experimental):** under the grid options, the editor shows a picture of the
 grid with each column's and row's share in %, and each widget or card filling the boxes it uses
@@ -392,6 +411,7 @@ widgets:
     hours: 6 # 3-12, starting with the current hour
     show_background: false # the theme's card background behind the weather
     transparency: 0 # 0-100, how see-through that background is
+    align: left # left | center | right: the current weather across the box (default: left in full, center in panel and element)
     # element layout only:
     unit: full # none (21) | degree (21°) | full (21 °C)
     icon_size: 0 # -50 to 50, % smaller or larger
@@ -415,7 +435,11 @@ Layouts:
   the same `unit`, `icon_size` and `text_size` options. No forecast is fetched; without a given
   height it is 2:1.
 
-`show_background` puts the theme's card background behind the widget, in any layout, and
+The clock and weather text lines are only as tall as their font, and the weather has no padding
+unless its background is shown, so an item anchored to the top, middle or bottom of its box (or
+sharing one) is only as tall as what it shows.
+
+`show_background` puts the theme's card background behind the widget (with some padding inside it), in any layout, and
 `transparency` lets the View Assist background show through it (like an embedded card's). On a
 mostly solid background (transparency up to 50) the theme's own text colours are used instead of
 the light text shown over background images.

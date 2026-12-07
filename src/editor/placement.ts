@@ -117,12 +117,14 @@ export function renderLayoutPanel<T extends WidgetConfig>(
   item: T,
   onChange: (item: T) => void,
   context?: PlacementContext,
+  /** The item's own Layout and Positioning fields (e.g. horizontal alignment), after these. */
+  extra?: unknown,
 ) {
   if (!layoutDef?.placement || !layout) return nothing;
   return html`
     <div class="group" id="group-layout">
       <div class="group-title">${localize(hass, 'editor.sections.layout')}</div>
-      ${renderPlacement(hass, layoutDef, layout, item, onChange, context)}
+      ${renderPlacement(hass, layoutDef, layout, item, onChange, context)} ${extra ?? nothing}
     </div>
   `;
 }

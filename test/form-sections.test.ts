@@ -77,20 +77,16 @@ describe('widget panels', () => {
     );
 
   it('puts background, size, font weight and spacing in Style, the rest in Settings', () => {
-    // The clock's alignment heads its Style; language is YAML only.
+    // The horizontal alignment goes in Layout and Positioning; language is YAML only.
     expect(panelFields(clockWidget)).toEqual({
-      style: [
-        'align',
-        'time_font_size',
-        'time_font_weight',
-        'date_font_size',
-        'date_font_weight',
-        'date_spacing',
-      ],
+      layout: ['align'],
+      // Auto size by default: the date ratio instead of the font sizes and weights.
+      style: ['size_mode', 'date_ratio', 'date_spacing'],
       settings: ['show_seconds', 'show_date', 'time_format', 'time_style', 'date_format'],
     });
     // The full/panel `layout` heads Style (shown as "Mode").
     expect(panelFields(weatherWidget, { show_background: true, show_hourly: true })).toEqual({
+      layout: ['align'],
       style: ['layout', 'show_background', 'transparency'],
       settings: ['days', 'show_details', 'show_hourly', 'hours'],
     });

@@ -262,10 +262,20 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
   static override styles = [
     VAWidget.styles,
     css`
+      /*
+       * In a grid box the card fills it, or (anchored) keeps its own height at the top, middle or
+       * bottom. Clipped to the box unless the grid lets items overflow; clip (not hidden) with a
+       * margin, so the card's shadow still shows.
+       */
       :host {
         width: 100%;
+        overflow: var(--va-item-card-overflow, visible);
+        overflow-clip-margin: 8px;
       }
-      .fill,
+      .fill {
+        flex: none;
+        height: var(--va-item-height, 100%);
+      }
       .fill > * {
         height: 100%;
       }

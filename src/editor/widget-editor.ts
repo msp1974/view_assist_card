@@ -70,6 +70,17 @@ export class WidgetEditor extends LitElement {
       ></ha-form>
     `;
 
+    // The widget's own `layout` section (e.g. horizontal alignment) joins the placement panel
+    // when the layout places items; otherwise it is a panel of its own, first.
+    const ownLayout =
+      this.layoutDef?.placement && this.layout
+        ? groups.findIndex((group) => group.name === 'layout')
+        : -1;
+    const layoutFields =
+      ownLayout >= 0
+        ? this._renderFields(groups.splice(ownLayout, 1)[0].schema, data, form)
+        : undefined;
+
     return html`
       ${renderSubEditorHeader(this, this.hass, t('name'), { path: definition.icon })}
       ${renderLayoutPanel(
@@ -79,6 +90,7 @@ export class WidgetEditor extends LitElement {
         this.config,
         (config) => fireEvent(this, 'widget-config-changed', { config }),
         { widgets: this.widgets, index: this.index },
+        layoutFields,
       )}
       ${groups.map((group) => {
         const help = group.name

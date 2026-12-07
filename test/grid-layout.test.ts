@@ -108,20 +108,45 @@ describe('grid placement', () => {
     });
   });
 
-  it('aligns an item vertically in its box, filling it by default', () => {
+  it('fills its box by default, or anchors its content to the top, middle or bottom', () => {
     const layout = grid(2, 2);
-    expect(placementStyle({ row: 1, column: 1, align: 'center' }, layout)).toMatchObject({
-      'align-self': 'center',
+    // Fill comes from the grid itself, so nothing is set on the item.
+    expect(placementStyle({ row: 1, column: 1, align: 'stretch' }, layout)).toEqual({
+      'grid-column': '1 / span 1',
+      'grid-row': '1 / span 1',
+    });
+    // Anchored: the item still fills its box; its content keeps its own height at that edge.
+    expect(placementStyle({ align: 'start' }, layout)).toMatchObject({
+      '--va-item-align': 'flex-start',
+    });
+    expect(placementStyle({ align: 'center' }, layout)).toEqual({
+      '--va-item-align': 'center',
+      '--va-item-height': 'auto',
     });
     // Alignment alone keeps automatic placement.
-    expect(placementStyle({ align: 'end' }, layout)).toEqual({ 'align-self': 'end' });
-    expect(placementStyle({ align: 'stretch' }, layout)).toEqual({});
-    expect(placement.fromForm({ box: 'auto', align: 'start' }, layout)).toEqual({ align: 'start' });
+    expect(placementStyle({ align: 'end' }, layout)).toEqual({
+      '--va-item-align': 'flex-end',
+      '--va-item-height': 'auto',
+    });
+    expect(placement.toForm({ align: 'stretch' }, layout)).toMatchObject({ align: 'stretch' });
+    expect(placement.fromForm({ box: 'auto', align: 'center' }, layout)).toEqual({
+      align: 'center',
+    });
     expect(placement.fromForm({ box: 'auto', align: 'stretch' }, layout)).toBeUndefined();
     expect(placement.toForm({ align: 'end' }, layout)).toMatchObject({ align: 'end' });
     expect(() => placement.validate({ align: 'middle' }, 'Widget 1')).toThrow(
       /placement.align must be one of stretch, start, center, end/,
     );
+  });
+
+  it('makes every item fill its box by default', async () => {
+    const { el } = await createCard({ layout: { type: 'grid' }, widgets: [{ type: 'clock' }] });
+    const css = String(
+      (customElements.get('va-card-layout-grid') as unknown as { styles: unknown[] }).styles[1],
+    );
+    expect(css).toContain('--va-item-align: flex-start;');
+    expect(css).toContain('--va-item-height: 100%;');
+    expect(el.shadowRoot!.querySelector('.grid')).not.toBeNull();
   });
 
   it('offers every box and spans that fit from the chosen box', () => {
@@ -147,7 +172,7 @@ describe('grid placement', () => {
 describe('grid layout', () => {
   it('renders the configured grid with items in their boxes', async () => {
     const { card, el } = await createCard({
-      layout: { type: 'grid', columns: 3, rows: 2, gap: 12 },
+      layout: { type: 'grid', columns: 3, rows: 2, gap: 12, padding: 20 },
       widgets: [
         { type: 'clock', placement: { row: 1, column: 2, column_span: 2 } },
         { type: 'clock' },
@@ -157,6 +182,8 @@ describe('grid layout', () => {
     expect(container.style.getPropertyValue('--column-template')).toBe('repeat(3, minmax(0, 1fr))');
     expect(container.style.getPropertyValue('--row-template')).toBe('repeat(2, minmax(0, 1fr))');
     expect(container.style.getPropertyValue('--gap')).toBe('12px');
+    // The space around the grid is its own option, not the gap.
+    expect(container.style.getPropertyValue('--grid-padding')).toBe('20px');
     const clocks = [...card.shadowRoot!.querySelectorAll<HTMLElement>('va-card-widget-clock')];
     expect(clocks[0].style.gridColumn).toBe('2 / span 2');
     expect(clocks[0].style.gridRow).toBe('1 / span 1');
@@ -179,6 +206,34 @@ describe('grid layout', () => {
         widgets: [{ type: 'clock', placement: { row: -1 } }],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('grid overflow', () => {
+  const style = (el: Updatable) => (el.shadowRoot!.querySelector('.grid') as HTMLElement).style;
+
+  it('clips items to their boxes unless overflow is allowed', async () => {
+    const clipped = await createCard({ layout: { type: 'grid' } });
+    expect(style(clipped.el).getPropertyValue('--va-item-overflow')).toBe('hidden');
+    expect(style(clipped.el).getPropertyValue('--va-item-card-overflow')).toBe('clip');
+    expect(style(clipped.el).getPropertyValue('--va-item-max-height')).toBe('100%');
+    document.body.innerHTML = '';
+    const open = await createCard({ layout: { type: 'grid', overflow: true } });
+    expect(style(open.el).getPropertyValue('--va-item-overflow')).toBe('visible');
+    expect(style(open.el).getPropertyValue('--va-item-card-overflow')).toBe('visible');
+    expect(style(open.el).getPropertyValue('--va-item-max-height')).toBe('none');
+  });
+
+  it('validates the options and offers them in the editor', () => {
+    const card = document.createElement('view-assist-card') as ViewAssistCard;
+    const set = (layout: Record<string, unknown>) => () =>
+      card.setConfig({ type: 'x', layout: { type: 'grid', ...layout } });
+    expect(set({ overflow: true })).not.toThrow();
+    expect(set({ overflow: 'yes' })).toThrow(/grid: overflow must be true or false/);
+    expect(set({ padding: 0, gap: 0 })).not.toThrow();
+    expect(set({ padding: -4 })).toThrow(/grid: padding must be a number of px from 0/);
+    const names = gridLayout.schema((k) => k, grid(2, 2)).map((f) => f.name);
+    expect(names).toEqual(['', 'gap', 'padding', 'overflow']);
   });
 });
 
@@ -405,7 +460,14 @@ describe('grid sizer', () => {
     expect(editor.shadowRoot!.querySelector('va-card-grid-sizer')).toBeNull();
     await openLayoutPage();
     const sizer = editor.shadowRoot!.querySelector('va-card-grid-sizer') as GridSizer;
-    expect(sizer.config).toEqual({ type: 'grid', columns: 3, rows: 2, gap: 8 });
+    expect(sizer.config).toEqual({
+      type: 'grid',
+      columns: 3,
+      rows: 2,
+      gap: 8,
+      padding: 8,
+      overflow: false,
+    });
     expect(sizer.widgets).toEqual([]);
     sizer.dispatchEvent(
       new CustomEvent('layout-changed', {
@@ -531,10 +593,10 @@ describe('grid placement editor', () => {
   it('sets the vertical alignment from the icon tiles, keeping the position', async () => {
     const { editor, widgetEditor, changed } = await openWidget({ type: 'grid' });
     shadow(widgetEditor, 'va-card-icon-radio[data-name=align]').dispatchEvent(
-      new CustomEvent('icon-radio-changed', { detail: { value: 'center' } }),
+      new CustomEvent('icon-radio-changed', { detail: { value: 'end' } }),
     );
     expect(changed.mock.lastCall![0].widgets).toEqual([
-      { type: 'clock', placement: { align: 'center' } },
+      { type: 'clock', placement: { align: 'end' } },
     ]);
     await editor.updateComplete;
   });

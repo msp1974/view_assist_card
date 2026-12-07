@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/widgets';
 import { withoutDayPeriod } from '../src/utils/clock';
 import {
+  autoFontSizes,
+  clockSizeMode,
   clockWidget,
   dateFormatExample,
+  textWidthEm,
   formatClockDate,
   defaultTimeStyle,
   timeLineHeight,
@@ -212,21 +215,27 @@ describe('clock widget', () => {
     expect(weight('.date')).toBe('300');
   });
 
-  it('sets the space between the time and date as the time line height', async () => {
-    const lineHeight = async (date_spacing?: number, show_date = true) => {
+  it('sets the space between the time and date as a margin, lines only their font tall', async () => {
+    const margin = async (date_spacing?: number, show_date = true) => {
       document.body.innerHTML = '';
       const clock = await createClock(
         date_spacing === undefined ? { show_date } : { date_spacing, show_date },
       );
-      return (clock.shadowRoot!.querySelector('.time') as HTMLElement).style.lineHeight;
+      const time = clock.shadowRoot!.querySelector('.time') as HTMLElement;
+      expect(time.style.lineHeight).toBe('');
+      return time.style.marginBottom;
     };
-    // 0.6 plus 0.2 a step; the default 2 is 1.
-    expect(await lineHeight()).toBe('1');
-    expect(await lineHeight(0)).toBe('0.6');
-    expect(await lineHeight(3)).toBe('1.2');
-    expect(await lineHeight(5)).toBe('1.6');
-    // No date: the stylesheet's.
-    expect(await lineHeight(5, false)).toBe('');
+    // timeLineHeight() - 1 em of the time: -0.4em to 0.6em, the default 2 none.
+    expect(await margin()).toBe('0em');
+    expect(await margin(0)).toBe('-0.4em');
+    expect(await margin(3)).toBe('0.2em');
+    expect(await margin(5)).toBe('0.6em');
+    // No date: nothing.
+    expect(await margin(5, false)).toBe('');
+    const css = String(
+      (customElements.get('va-card-widget-clock') as unknown as { styles: unknown[] }).styles[1],
+    );
+    expect(css.match(/line-height: 1;/g)).toHaveLength(2);
     expect(timeLineHeight('2vh')).toBe(1);
     expect(clockWidget.defaults.date_spacing).toBe(2);
   });
@@ -349,11 +358,81 @@ describe('clock widget', () => {
     expect(css).toContain('font-size: var(--va-clock-date-font-size, 10vh)');
   });
 
-  it('leaves sizes automatic when not set', async () => {
-    const clock = await createClock({});
+  it('leaves sizes to the stylesheet in manual mode when not set', async () => {
+    const clock = await createClock({ size_mode: 'manual' });
+    expect(clock.shadowRoot!.querySelector('.clock')!.classList.contains('auto')).toBe(false);
     expect((clock.shadowRoot!.querySelector('.time') as HTMLElement).style.fontSize).toBe('');
     expect((clock.shadowRoot!.querySelector('.date') as HTMLElement).style.fontSize).toBe('');
     expect((clock.shadowRoot!.querySelector('.time') as HTMLElement).style.fontWeight).toBe('');
+  });
+
+  it('fits the time and date to the box by default, the date at its ratio', async () => {
+    const clock = await createClock({}, { time_format: '24' });
+    const root = clock.shadowRoot!.querySelector('.clock') as HTMLElement;
+    expect(root.classList.contains('auto')).toBe(true);
+    // The full date is wider (at 25%) than 14:05: it sets the width; the height is the time's
+    // line (1) plus the date's (0.25), each only its font tall.
+    const sizes = autoFontSizes('14:05', 'Wednesday, December 2, 2026', 25, 1);
+    expect(root.style.getPropertyValue('--clock-auto-time-size')).toBe(sizes.time);
+    expect(root.style.getPropertyValue('--clock-auto-date-size')).toBe(sizes.date);
+    expect(sizes.time).toMatch(/^min\([\d.]+cqw, 75\.2cqh\)$/);
+    // No inline sizes or weights: the auto sizes come from the stylesheet.
+    expect((clock.shadowRoot!.querySelector('.time') as HTMLElement).style.fontSize).toBe('');
+    const css = String(
+      (customElements.get('va-card-widget-clock') as unknown as { styles: unknown[] }).styles[1],
+    );
+    expect(css).toContain('font-size: var(--clock-auto-time-size)');
+  });
+
+  it('sizes for the wider line, and keeps the time size as the hour gains a digit', () => {
+    // Without a date only the time counts, its full height.
+    expect(autoFontSizes('14:05', undefined, 25, 1)).toEqual({
+      time: 'min(36.86cqw, 94cqh)',
+      date: 'min(9.22cqw, 23.5cqh)',
+    });
+    expect(textWidthEm('9:05')).toBe(textWidthEm('10:05'));
+    expect(textWidthEm('Wednesday')).toBeGreaterThan(textWidthEm('Friday'));
+    // A bigger date ratio makes the date line the wider one sooner, and takes more height.
+    const small = autoFontSizes('14:05', 'Wed, Dec 2', 25, 1).time;
+    const big = autoFontSizes('14:05', 'Wed, Dec 2', 60, 1).time;
+    expect(small).not.toBe(big);
+  });
+
+  it('keeps the font size options for configs from before the size mode', async () => {
+    expect(clockSizeMode({ type: 'clock' })).toBe('auto');
+    expect(clockSizeMode({ type: 'clock', time_font_size: 120 })).toBe('manual');
+    expect(clockSizeMode({ type: 'clock', date_font_weight: 'bold' })).toBe('manual');
+    expect(clockSizeMode({ type: 'clock', size_mode: 'auto', time_font_size: 120 })).toBe('auto');
+    const clock = await createClock({ size_mode: 'auto', time_font_size: 120 });
+    expect((clock.shadowRoot!.querySelector('.time') as HTMLElement).style.fontSize).toBe('');
+  });
+
+  it('validates and tidies the size options', () => {
+    const validate = (config: Partial<ClockWidgetConfig>) => () =>
+      clockWidget.validate!({ type: 'clock', ...config });
+    expect(validate({ size_mode: 'manual', date_ratio: 50 })).not.toThrow();
+    expect(validate({ size_mode: 'big' as never })).toThrow(
+      /clock: size_mode must be one of auto, manual/,
+    );
+    expect(validate({ date_ratio: 5 })).toThrow(
+      /clock: date_ratio must be a number from 10 to 100/,
+    );
+    const normalize = (config: Partial<ClockWidgetConfig>) =>
+      clockWidget.normalize!({ type: 'clock', ...config });
+    // Auto drops the manual sizes and needs no key; manual drops the ratio and keeps its key.
+    expect(
+      normalize({
+        size_mode: 'auto',
+        time_font_size: 120,
+        date_font_weight: 'bold',
+        date_ratio: 40,
+      }),
+    ).toEqual({ type: 'clock', date_ratio: 40 });
+    expect(normalize({ size_mode: 'manual', date_ratio: 40 })).toEqual({
+      type: 'clock',
+      size_mode: 'manual',
+    });
+    expect(normalize({ time_font_size: 120 })).toEqual({ type: 'clock', time_font_size: 120 });
   });
 
   it('ticks on the minute boundary', async () => {
@@ -387,20 +466,42 @@ describe('clock editor schema', () => {
       .filter((s) => s.type === 'grid')
       .map((s) => s.schema!.map((f) => f.name));
 
-  it('puts size and weight side by side, one row each for time and date', () => {
-    expect(rows({})).toContainEqual(['time_font_size', 'time_font_weight']);
-    expect(rows({})).toContainEqual(['date_font_size', 'date_font_weight']);
+  it('puts size and weight side by side, one row each for time and date, in manual', () => {
+    expect(rows({ size_mode: 'manual' })).toContainEqual(['time_font_size', 'time_font_weight']);
+    expect(rows({ size_mode: 'manual' })).toContainEqual(['date_font_size', 'date_font_weight']);
+  });
+
+  it('offers the size mode, with the date ratio in auto and the font options in manual', () => {
+    const names = (config: Partial<ClockWidgetConfig>) => schema(config).map((s) => s.name);
+    const mode = schema({}).find((s) => s.name === 'size_mode') as unknown as { default: string };
+    expect(mode.default).toBe('auto');
+    expect(names({})).toContain('date_ratio');
+    expect(rows({})).toEqual([['show_seconds', 'show_date']]);
+    expect(names({ show_date: false })).not.toContain('date_ratio');
+    expect(names({ size_mode: 'manual' })).not.toContain('date_ratio');
+    // Old configs with sizes show as manual.
+    const legacy = schema({ time_font_size: 90 }).find(
+      (s) => s.name === 'size_mode',
+    ) as unknown as {
+      default: string;
+    };
+    expect(legacy.default).toBe('manual');
   });
 
   it('hides the date row and spacing when the date is hidden', () => {
-    expect(rows({ show_date: false })).not.toContainEqual(['date_font_size', 'date_font_weight']);
+    expect(rows({ show_date: false, size_mode: 'manual' })).not.toContainEqual([
+      'date_font_size',
+      'date_font_weight',
+    ]);
     const names = (config: Partial<ClockWidgetConfig>) => schema(config).map((s) => s.name);
     expect(names({})).toContain('date_spacing');
     expect(names({ show_date: false })).not.toContain('date_spacing');
   });
 
   it('offers named weights as a dropdown', () => {
-    const row = schema({}).find((s) => s.schema?.[1]?.name === 'time_font_weight')!;
+    const row = schema({ size_mode: 'manual' }).find(
+      (s) => s.schema?.[1]?.name === 'time_font_weight',
+    )!;
     const selector = (
       row.schema![1] as unknown as {
         selector: { select: { mode: string; options: { value: string; label: string }[] } };

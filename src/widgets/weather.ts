@@ -38,6 +38,13 @@ import {
   validateTransparency,
 } from '../utils/surface';
 import { formSection, numberedChoice } from '../utils/form-sections';
+import {
+  FLEX_ALIGN,
+  horizontalAlignField,
+  isHorizontalAlign,
+  validateHorizontalAlign,
+  type HorizontalAlign,
+} from '../utils/align';
 import { validateWeatherStyle, weatherStyleFields } from '../header/elements';
 import type { HeaderWeatherConfig, WeatherUnit } from '../header/types';
 import '../header/weather';
@@ -69,6 +76,11 @@ export interface WeatherWidgetConfig extends WidgetConfig {
   show_hourly?: boolean;
   /** Number of hours in the hourly forecast (starting with the current hour). */
   hours?: number;
+  /**
+   * Where the current weather sits across the box (the element mode: the icon and temperature).
+   * Unset: left in full, centred in panel and element.
+   */
+  align?: HorizontalAlign;
   /** Element mode: how the temperature is written, as the header weather element. */
   unit?: WeatherUnit;
   /** Element mode: icon / text size change, -50 to 50 (%). */
@@ -78,6 +90,16 @@ export interface WeatherWidgetConfig extends WidgetConfig {
   show_background?: boolean;
   /** Background transparency 0-100 (0 = solid). */
   transparency?: number;
+}
+
+/** The alignment a mode uses when `align` is unset. */
+export const defaultWeatherAlign = (layout: WeatherLayout | undefined): HorizontalAlign =>
+  layout === 'panel' || layout === 'element' ? 'center' : 'left';
+
+/** `--weather-align` / `--weather-text-align` for a set alignment (unset keeps the CSS default). */
+function alignStyle(align: unknown): Record<string, string | undefined> {
+  if (!isHorizontalAlign(align)) return {};
+  return { '--weather-align': FLEX_ALIGN[align], '--weather-text-align': align };
 }
 
 const PLACEHOLDER_DAY: ForecastDay = { key: '', date: new Date(0) };
@@ -259,6 +281,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
           '--surface-background': background
             ? surfaceBackground(this.config.transparency)
             : undefined,
+          ...alignStyle(this.config.align),
         })}
       >
         ${
@@ -300,6 +323,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
           '--surface-background': background
             ? surfaceBackground(this.config.transparency)
             : undefined,
+          ...alignStyle(this.config.align),
         })}
       >
         <va-card-header-weather
@@ -536,7 +560,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       /*
        * The host is a size container: every size below is the smaller of a width share (cqw) and
        * a height share (cqh), so the widget fits its grid box (or the space under the header) on
-       * any screen shape. Height budget, roughly: padding 6 + current conditions ~46 + gap 2 +
+       * any screen shape. Height budget, roughly: padding 6 (on a surface) + current conditions ~46 + gap 2 +
        * forecast ~44 (cqh).
        */
       :host {
@@ -567,22 +591,36 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
        * Height budget: icon up to 60cqh (90 at +50%) inside the padding.
        */
       .weather.element {
-        align-items: center;
+        align-items: var(--weather-align, center);
         justify-content: center;
-        padding-inline: var(--va-card-padding, min(3cqw, 3cqh));
         --va-header-icon-size: var(--va-weather-element-icon-size, min(22cqw, 60cqh));
         font-size: var(--va-weather-element-font-size, min(15.4cqw, 42cqh));
       }
       .weather {
-        height: 100%;
+        height: var(--va-item-height, 100%);
+        max-height: var(--va-item-max-height, 100%);
+        flex: none;
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
         gap: var(--weather-gap);
+        /*
+         * Text lines are only as tall as their font, and there is no padding, so the content is
+         * as tall as what it shows (an anchored item, or several in one box, then sit tight).
+         */
+        line-height: 1;
+        overflow: var(--va-item-overflow, hidden);
+      }
+      /* On the background surface, room inside its edge. */
+      .weather.surface {
         padding-block: var(--va-card-padding, min(3cqw, 3cqh));
-        /* Generous side margins so content never sits against the screen edge. */
         padding-inline: var(--va-weather-padding-inline, max(24px, min(5cqw, 8cqh)));
-        overflow: hidden;
+      }
+      .weather.panel.surface {
+        padding-inline: var(--va-weather-padding-inline, max(16px, min(6cqw, 4cqh)));
+      }
+      .weather.element.surface {
+        padding-inline: var(--va-card-padding, min(3cqw, 3cqh));
       }
       .message {
         padding: 16px;
@@ -602,8 +640,13 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       .current {
         display: flex;
         flex-direction: column;
-        align-items: flex-start;
+        align-items: var(--weather-align, flex-start);
+        text-align: var(--weather-text-align, start);
         min-width: 0;
+      }
+      /* Without the hourly panel beside it, the current weather moves across the row. */
+      .weather:not(.with-hourly) .now {
+        justify-content: var(--weather-align, space-between);
       }
       .hero {
         display: flex;
@@ -640,10 +683,13 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
         margin-top: 0.2em;
         white-space: nowrap;
         overflow: hidden;
+        /* Cut off sideways only: descenders reach below a line height of 1. */
+        overflow: clip visible;
         text-overflow: ellipsis;
       }
       .meta,
       .details {
+        justify-content: var(--weather-align, flex-start);
         font-size: max(11px, min(2.6cqw, 4cqh));
         color: var(--secondary-text-color);
         margin-top: 0.3em;
@@ -705,7 +751,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
         min-width: 0;
         min-height: 0;
         font-size: max(11px, min(2cqw, 4cqh));
-        line-height: 1.2;
+        line-height: 1;
       }
       .hour-time {
         flex: none;
@@ -769,9 +815,11 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       .day-name {
         font-size: max(13px, min(3.4cqw, 6cqh));
         font-weight: var(--ha-font-weight-medium, 500);
-        line-height: 1.2;
+        line-height: 1;
         white-space: nowrap;
         overflow: hidden;
+        /* Cut off sideways only: descenders reach below a line height of 1. */
+        overflow: clip visible;
         text-overflow: ellipsis;
         max-width: 100%;
       }
@@ -789,7 +837,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
         align-items: baseline;
         gap: 0.4em;
         font-size: max(12px, min(2.8cqw, 5cqh));
-        line-height: 1.2;
+        line-height: 1;
         font-variant-numeric: tabular-nums;
       }
       .high {
@@ -806,7 +854,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
         align-items: center;
         gap: 0.15em;
         font-size: max(10px, min(2cqw, 4cqh));
-        line-height: 1.2;
+        line-height: 1;
         color: var(--va-weather-rain-color, #64b5f6);
       }
       .precip.hidden {
@@ -860,13 +908,10 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
        * Height budget, roughly: padding 6 + icon/temperature 16 + condition 5 + meta and details
        * 8 + gap 2 + day list (the rest, rows up to 18cqw each) (cqh).
        */
-      .panel {
-        padding-inline: var(--va-weather-padding-inline, max(16px, min(6cqw, 4cqh)));
-      }
       .panel .current {
         flex: none;
-        align-items: center;
-        text-align: center;
+        align-items: var(--weather-align, center);
+        text-align: var(--weather-text-align, center);
       }
       .panel .hero-icon {
         --mdc-icon-size: var(--va-weather-icon-size, min(24cqw, 16cqh));
@@ -879,7 +924,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       }
       .panel .meta,
       .panel .details {
-        justify-content: center;
+        justify-content: var(--weather-align, center);
         font-size: max(11px, min(3.8cqw, 2.8cqh));
       }
       /* Rows share the height evenly, up to a comfortable maximum; the list is then centred. */
@@ -901,7 +946,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
         min-height: 0;
         overflow: hidden;
         font-size: max(13px, min(5cqw, 3.8cqh));
-        line-height: 1.2;
+        line-height: 1;
         font-variant-numeric: tabular-nums;
         border-bottom: 1px solid rgba(var(--rgb-primary-text-color, 255, 255, 255), 0.12);
       }
@@ -971,6 +1016,7 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       }
       validateTransparency('weather', config.transparency);
       validateWeatherStyle(config, 'weather');
+      validateHorizontalAlign(config.align, 'weather');
     },
     normalize(config) {
       const next = { ...config };
@@ -992,9 +1038,14 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
         delete next.hours;
       }
       if (!next.show_background) delete next.transparency;
+      // The mode's own alignment needn't be saved (it follows the mode if that changes).
+      if (next.align === defaultWeatherAlign(next.layout)) delete next.align;
       return next;
     },
-    schema: (t, config, _common, hass) => [
+    schema: (t, config, common, hass) => [
+      formSection('layout', [
+        { ...horizontalAlignField(common), default: defaultWeatherAlign(config.layout) },
+      ]),
       formSection('style', [
         // The `layout` option, shown as "Mode".
         numberedChoice(

@@ -375,12 +375,14 @@ class TimersWidget extends VAWidget<TimersWidgetConfig> {
         aspect-ratio: var(--va-timers-aspect-ratio, 3 / 4);
       }
       .timers {
-        height: 100%;
+        height: var(--va-item-height, 100%);
+        max-height: var(--va-item-max-height, 100%);
+        flex: none;
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
         gap: var(--timers-gap);
-        overflow: hidden;
+        overflow: var(--va-item-overflow, hidden);
       }
       .scroller {
         flex: 1;

@@ -430,7 +430,72 @@ describe('weather widget element mode', () => {
   });
 });
 
+describe('weather widget horizontal alignment', () => {
+  const root = (el: HTMLElement) => el.shadowRoot!.querySelector('.weather') as HTMLElement;
+
+  it.each([
+    ['full', 'left', 'flex-start'],
+    ['panel', 'right', 'flex-end'],
+    ['element', 'left', 'flex-start'],
+  ])('moves the current weather across the box in the %s mode', async (layout, align, flex) => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ layout, align }, hass);
+    expect(root(el).style.getPropertyValue('--weather-align')).toBe(flex);
+    expect(root(el).style.getPropertyValue('--weather-text-align')).toBe(align);
+  });
+
+  it("keeps the mode's own alignment when unset", async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ layout: 'panel' }, hass);
+    expect(root(el).style.getPropertyValue('--weather-align')).toBe('');
+  });
+
+  it('is offered in Layout and Positioning, showing the mode default, and validated', () => {
+    const layoutPanel = (config: Record<string, unknown>) =>
+      (
+        weatherWidget.schema(
+          (k) => k,
+          { type: 'weather', ...config },
+          (k) => k,
+        )[0] as unknown as { name: string; schema: { name: string; default: string }[] }
+      ).schema[0];
+    expect(layoutPanel({}).name).toBe('align');
+    expect(layoutPanel({}).default).toBe('left');
+    expect(layoutPanel({ layout: 'panel' }).default).toBe('center');
+    expect(layoutPanel({ layout: 'element' }).default).toBe('center');
+    expect(() => weatherWidget.validate!({ type: 'weather', align: 'middle' as never })).toThrow(
+      /weather: align must be one of left, center, right/,
+    );
+    // The mode's own alignment isn't saved, so it follows the mode.
+    expect(weatherWidget.normalize!({ type: 'weather', layout: 'panel', align: 'center' })).toEqual(
+      {
+        type: 'weather',
+        layout: 'panel',
+      },
+    );
+    expect(weatherWidget.normalize!({ type: 'weather', align: 'center' })).toEqual({
+      type: 'weather',
+      align: 'center',
+    });
+  });
+});
+
 describe('weather widget background', () => {
+  it('pads the content only on the background surface, with lines only their font tall', () => {
+    const css = (
+      customElements.get('va-card-widget-weather') as unknown as { styles: unknown[] }
+    ).styles
+      .map(String)
+      .join('\n');
+    const rule = (selector: string) =>
+      css.match(new RegExp(`\\n\\s*${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.weather')).not.toMatch(/padding[a-z-]*:/);
+    expect(rule('.weather')).toContain('line-height: 1;');
+    expect(rule('.weather.surface')).toContain('padding-block');
+    expect(rule('.weather.surface')).toContain('padding-inline');
+    expect(css).not.toContain('line-height: 1.2');
+  });
+
   const weather = (el: HTMLElement) => el.shadowRoot!.querySelector('.weather') as HTMLElement;
 
   it('has no background by default', async () => {

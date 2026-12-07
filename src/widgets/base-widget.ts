@@ -37,8 +37,15 @@ export abstract class VAWidget<C extends WidgetConfig = WidgetConfig> extends Li
   }
 
   static override styles: CSSResultGroup = css`
+    /*
+     * A flex column, so a grid item anchored to the top, middle or bottom of its box
+     * (--va-item-align, from the grid placement) can draw its content at its own height
+     * (--va-item-height: auto) there. Unset, the content fills the host as before.
+     */
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      justify-content: var(--va-item-align, flex-start);
       min-width: 0;
     }
   `;

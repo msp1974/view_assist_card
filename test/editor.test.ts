@@ -164,13 +164,23 @@ describe('card editor', () => {
     // not saved).
     expect(tiles('time_format').value).toBe('auto');
     expect(tiles('time_style').value).toBe('h:mm');
-    // No language option; alignment heads the Style panel.
+    // No language option; the horizontal alignment is in Layout and Positioning, after the
+    // grid placement, not in Style.
     expect(widgetEditor.shadowRoot!.textContent).not.toContain('Language');
+    expect(
+      widgetEditor.shadowRoot!.querySelector('[data-section=style] [data-name=align]'),
+    ).toBeNull();
+    expect(widgetEditor.shadowRoot!.querySelector('[data-section=layout]')).toBeNull();
     const align = widgetEditor.shadowRoot!.querySelector(
-      '[data-section=style] > .fields:first-of-type',
+      '#group-layout va-card-icon-radio.fields[data-name=align]',
     ) as Tiles;
-    expect(align.localName).toBe('va-card-icon-radio');
-    expect(align.getAttribute('data-name')).toBe('align');
+    expect(align.label).toBe('Horizontal alignment');
+    // After the grid's own (vertical) alignment.
+    const tiles_ = [
+      ...widgetEditor.shadowRoot!.querySelectorAll('#group-layout va-card-icon-radio'),
+    ];
+    expect(tiles_.indexOf(align)).toBe(tiles_.length - 1);
+    expect(tiles_.length).toBe(2);
     expect([align.value, align.options.map((o) => o.label)]).toEqual([
       'center',
       ['Left', 'Center', 'Right'],
@@ -709,7 +719,7 @@ describe('editor main page', () => {
     const options = shadow(editor, '#page-layout #group-layout-options');
     expect(options.querySelector('.group-title')!.textContent!.trim()).toBe('Grid size');
     expect(options.querySelector('.group-help')!.textContent).toBe(
-      'How many boxes across and down, and the space between them.',
+      'How many boxes across and down, the space between them and the space around the grid.',
     );
     expect(options.querySelector('ha-form')).not.toBeNull();
     const sizer = shadow(editor, '#page-layout va-card-grid-sizer') as Updatable;

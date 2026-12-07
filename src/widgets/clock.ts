@@ -4,11 +4,10 @@ import {
   mdiCalendarTextOutline,
   mdiCalendarWeekOutline,
   mdiAlphaABoxOutline,
+  mdiArrowExpandAll,
+  mdiFormatSize,
   mdiClockDigital,
   mdiClockOutline,
-  mdiFormatAlignCenter,
-  mdiFormatAlignLeft,
-  mdiFormatAlignRight,
   mdiHours12,
   mdiHours24,
   mdiNumeric0BoxOutline,
@@ -25,6 +24,13 @@ import {
   type CssSize,
   type FontWeight,
 } from '../utils/css';
+import {
+  FLEX_ALIGN,
+  HORIZONTAL_ALIGNS,
+  horizontalAlignField,
+  validateHorizontalAlign,
+  type HorizontalAlign,
+} from '../utils/align';
 import { ClockController, withoutDayPeriod } from '../utils/clock';
 import {
   formatTimeParts,
@@ -96,27 +102,86 @@ export function timeStyleExample(style: TimeStyle, locale: string | undefined): 
   return (hasAmPm(style) ? hour : withoutDayPeriod(hour)).map((part) => part.value).join('');
 }
 
-export const CLOCK_ALIGNS = ['left', 'center', 'right'] as const;
-export type ClockAlign = (typeof CLOCK_ALIGNS)[number];
-
-/** Icons for the alignment tiles in the editor. */
-const ALIGN_ICONS: Record<ClockAlign, string> = {
-  left: mdiFormatAlignLeft,
-  center: mdiFormatAlignCenter,
-  right: mdiFormatAlignRight,
-};
-
-/** Flex alignment for each text alignment (the lines are stacked in a flex column). */
-const FLEX_ALIGN: Record<ClockAlign, string> = {
-  left: 'flex-start',
-  center: 'center',
-  right: 'flex-end',
-};
+export const CLOCK_ALIGNS = HORIZONTAL_ALIGNS;
+export type ClockAlign = HorizontalAlign;
 
 /** `date_spacing` slider range: each step adds LINE_HEIGHT_STEP to the time's line height. */
 export const DATE_SPACING_MAX = 5;
 const LINE_HEIGHT_BASE = 0.6;
 const LINE_HEIGHT_STEP = 0.2;
+
+/**
+ * `size_mode`: `auto` sizes the time and date to fit the box (the date at `date_ratio` % of the
+ * time); `manual` uses the font size and weight options (or the 40vh / 10vh defaults).
+ */
+export const SIZE_MODES = ['auto', 'manual'] as const;
+export type SizeMode = (typeof SIZE_MODES)[number];
+
+const SIZE_MODE_ICONS: Record<SizeMode, string> = {
+  auto: mdiArrowExpandAll,
+  manual: mdiFormatSize,
+};
+
+/** `date_ratio` range (%) and default (the manual defaults' 10vh / 40vh). */
+export const DATE_RATIO_MIN = 10;
+export const DATE_RATIO_MAX = 100;
+export const DATE_RATIO_DEFAULT = 25;
+
+/**
+ * The size mode in use: set, or manual for a config from before the option that sets a font size
+ * or weight (so it keeps its sizes), else auto.
+ */
+export function clockSizeMode(config: ClockWidgetConfig): SizeMode {
+  if (config.size_mode === 'auto' || config.size_mode === 'manual') return config.size_mode;
+  return [...SIZE_FIELDS, ...WEIGHT_FIELDS].some(
+    (field) => config[field] !== undefined && config[field] !== '',
+  )
+    ? 'manual'
+    : 'auto';
+}
+
+/**
+ * About how wide `text` is, in em of its font (Roboto-like proportions; a little generous so
+ * it fits). A 1-digit run counts as 2 digits, so the time keeps its size from 9:59 to 10:00.
+ */
+export function textWidthEm(text: string): number {
+  let width = 0;
+  for (const run of text.match(/\d+|\D/g) ?? []) {
+    if (/^\d/.test(run)) width += Math.max(run.length, 2) * 0.57;
+    else if (/[:.,'’;|!il]/.test(run)) width += 0.27;
+    else if (/[\s\u00a0\u202f]/.test(run)) width += 0.25;
+    else if (/[A-Z]/.test(run)) width += 0.66;
+    else if (/[mwMW]/.test(run)) width += 0.82;
+    else width += 0.54;
+  }
+  return width;
+}
+
+/** Share of the box the auto-sized text may use, each way (the rest is breathing room). */
+const AUTO_FILL = 94;
+
+/**
+ * Auto mode font sizes (CSS, in container units of the clock's box): the time as large as fits
+ * both the width (the wider of the time and the date at its ratio) and the height (the time's
+ * line plus the date's), and the date at `ratio` of it.
+ */
+export function autoFontSizes(
+  time: string,
+  date: string | undefined,
+  ratio: number,
+  timeLineHeight_: number,
+): { time: string; date: string } {
+  const r = ratio / 100;
+  const wide = Math.max(textWidthEm(time), date === undefined ? 0 : textWidthEm(date) * r, 0.1);
+  // Both lines are their font's height; the spacing margin (lineHeight - 1 em of the time,
+  // negative below 1) adds to or overlaps that.
+  const tall = date === undefined ? 1 : Math.max(1, timeLineHeight_ + r);
+  const size = (scale: number) =>
+    `min(${round((AUTO_FILL * scale) / wide)}cqw, ${round((AUTO_FILL * scale) / tall)}cqh)`;
+  return { time: size(1), date: size(r) };
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
 
 /** The time's line height for a `date_spacing` value (0 -> 0.6, the default 2 -> 1, 5 -> 1.6). */
 export function timeLineHeight(spacing: unknown): number {
@@ -181,7 +246,11 @@ export interface ClockWidgetConfig extends WidgetConfig {
   align?: ClockAlign;
   /** BCP 47 language for formatting; defaults to the user's HA language. */
   language?: string;
-  /** Number (px) or CSS length, e.g. `6rem`, `20cqi`. Empty = scale with the card. */
+  /** `auto` (default) fits the box; `manual` uses the font size and weight options below. */
+  size_mode?: SizeMode;
+  /** Auto: the date's size as a % of the time's (10-100, default 25). */
+  date_ratio?: number;
+  /** Manual: number (px) or CSS length, e.g. `6rem`, `20cqi`. Empty = 40vh (date 10vh). */
   time_font_size?: CssSize;
   date_font_size?: CssSize;
   /** Named weight (`light`, `bold`, ...). Empty = stylesheet default. */
@@ -195,6 +264,12 @@ export interface ClockWidgetConfig extends WidgetConfig {
 }
 
 const SIZE_FIELDS = ['time_font_size', 'date_font_size'] as const;
+
+/** The auto mode's date ratio (%), within range. */
+const dateRatio = (config: ClockWidgetConfig): number =>
+  typeof config.date_ratio === 'number' && Number.isFinite(config.date_ratio)
+    ? Math.min(Math.max(config.date_ratio, DATE_RATIO_MIN), DATE_RATIO_MAX)
+    : DATE_RATIO_DEFAULT;
 const WEIGHT_FIELDS = ['time_font_weight', 'date_font_weight'] as const;
 
 const DEFAULTS: Partial<ClockWidgetConfig> = {
@@ -204,6 +279,7 @@ const DEFAULTS: Partial<ClockWidgetConfig> = {
   time_format: 'auto',
   align: 'center',
   date_spacing: 2,
+  date_ratio: DATE_RATIO_DEFAULT,
 };
 
 /**
@@ -246,21 +322,31 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
     const align: ClockAlign = CLOCK_ALIGNS.includes(config.align as ClockAlign)
       ? (config.align as ClockAlign)
       : 'center';
+    const time = shownParts.map((part) => part.value).join('');
+    const lineHeight = timeLineHeight(config.date_spacing);
+    const manual = clockSizeMode(config) === 'manual';
+    const auto = manual ? undefined : autoFontSizes(time, date, dateRatio(config), lineHeight);
 
     return html`
       <div
-        class="clock ${date === undefined ? 'no-date' : ''}"
-        style=${styleMap({ alignItems: FLEX_ALIGN[align], textAlign: align })}
+        class="clock ${date === undefined ? 'no-date' : ''} ${auto ? 'auto' : ''}"
+        style=${styleMap({
+          alignItems: FLEX_ALIGN[align],
+          textAlign: align,
+          '--clock-auto-time-size': auto?.time,
+          '--clock-auto-date-size': auto?.date,
+        })}
       >
         <div
           class="time"
           style=${styleMap({
-            fontSize: cssSize(config.time_font_size) ?? null,
-            fontWeight: cssFontWeight(config.time_font_weight) ?? null,
-            lineHeight: date === undefined ? null : String(timeLineHeight(config.date_spacing)),
+            fontSize: manual ? (cssSize(config.time_font_size) ?? null) : null,
+            fontWeight: manual ? (cssFontWeight(config.time_font_weight) ?? null) : null,
+            // The space to the date as a margin, so the time's own box stays its font's height.
+            marginBottom: date === undefined ? null : `${round(lineHeight - 1)}em`,
           })}
         >
-          ${shownParts.map((part) => part.value).join('')}
+          ${time}
         </div>
         ${
           date === undefined
@@ -268,8 +354,8 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
             : html`<div
                 class="date"
                 style=${styleMap({
-                  fontSize: cssSize(config.date_font_size) ?? null,
-                  fontWeight: cssFontWeight(config.date_font_weight) ?? null,
+                  fontSize: manual ? (cssSize(config.date_font_size) ?? null) : null,
+                  fontWeight: manual ? (cssFontWeight(config.date_font_weight) ?? null) : null,
                 })}
               >
                 ${date}
@@ -283,10 +369,12 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
     VAWidget.styles,
     css`
       /*
-       * Default sizes are a share of the screen height (time 40vh, date 10vh); set font sizes
-       * are used as given. Without a given height (masonry, editor preview) the host takes a
-       * ratio, capped at the height available. The time's line height (date_spacing) sets the
-       * space between the time and the date.
+       * Auto (size_mode, the default): inline sizes from autoFontSizes() in container units, so
+       * the text fits the box. Manual: default sizes are a share of the screen height (time
+       * 40vh, date 10vh); set font sizes are used as given. Without a given height (masonry, editor preview) the host takes a
+       * ratio, capped at the height available. Both lines are only their font's height (line
+       * height 1, no padding); date_spacing sets a margin between them (timeLineHeight() - 1
+       * em of the time, negative to overlap the time's empty space under its digits).
        */
       :host {
         container-type: size;
@@ -295,12 +383,15 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
         max-height: 100%;
         color: var(--primary-text-color);
       }
+      /* Anchored (grid alignment), the lines keep to that edge if they overflow. */
       .clock {
-        height: 100%;
+        height: var(--va-item-height, 100%);
+        max-height: var(--va-item-max-height, 100%);
+        flex: none;
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        overflow: hidden;
+        justify-content: var(--va-item-align, center);
+        overflow: var(--va-item-overflow, hidden);
       }
       .time {
         font-size: var(--va-clock-time-font-size, 40vh);
@@ -312,9 +403,16 @@ class ClockWidget extends VAWidget<ClockWidgetConfig> {
       .date {
         max-width: 100%;
         font-size: var(--va-clock-date-font-size, 10vh);
-        line-height: 1.25;
+        line-height: 1;
         white-space: nowrap;
         color: var(--secondary-text-color);
+      }
+      /* Auto size mode: fitted to the box (autoFontSizes()). */
+      .auto .time {
+        font-size: var(--clock-auto-time-size);
+      }
+      .auto .date {
+        font-size: var(--clock-auto-date-size);
       }
     `,
   ];
@@ -363,37 +461,74 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
       if (next.show_date === false || typeof next.date_spacing !== 'number') {
         delete next.date_spacing;
       }
+      // Auto (implied when no sizes are set) needs no key and drops the manual sizes; manual is
+      // kept, so it stays manual with the 40vh / 10vh defaults too.
+      if (clockSizeMode(next) === 'auto') {
+        delete next.size_mode;
+        for (const field of [...SIZE_FIELDS, ...WEIGHT_FIELDS]) delete next[field];
+      } else {
+        delete next.date_ratio;
+      }
+      if (next.show_date === false) delete next.date_ratio;
       return next;
     },
     schema: (t, config, common, hass) => [
+      formSection('layout', [horizontalAlignField(common)]),
       formSection('style', [
-        iconChoice(
-          'align',
-          CLOCK_ALIGNS.map((value) => ({
-            value,
-            label: t(`options.align.${value}`),
-            icon: ALIGN_ICONS[value],
-          })),
-        ),
-        // One row per text element: size and weight side by side.
         {
-          name: '',
-          type: 'grid',
-          schema: [
-            { name: 'time_font_size', selector: { text: {} } },
-            { name: 'time_font_weight', selector: fontWeightSelector(common) },
-          ],
+          ...iconChoice(
+            'size_mode',
+            SIZE_MODES.map((value) => ({
+              value,
+              label: t(`options.size_mode.${value}`),
+              icon: SIZE_MODE_ICONS[value],
+            })),
+          ),
+          default: clockSizeMode(config),
         },
-        ...(config.show_date
-          ? [
+        // Auto: the date's size relative to the time. Manual: one row per text element, size
+        // and weight side by side.
+        ...(clockSizeMode(config) === 'auto'
+          ? config.show_date
+            ? [
+                {
+                  name: 'date_ratio',
+                  selector: {
+                    number: {
+                      min: DATE_RATIO_MIN,
+                      max: DATE_RATIO_MAX,
+                      step: 5,
+                      mode: 'slider' as const,
+                      unit_of_measurement: '%',
+                    },
+                  },
+                },
+              ]
+            : []
+          : [
               {
                 name: '',
                 type: 'grid' as const,
                 schema: [
-                  { name: 'date_font_size', selector: { text: {} } },
-                  { name: 'date_font_weight', selector: fontWeightSelector(common) },
+                  { name: 'time_font_size', selector: { text: {} } },
+                  { name: 'time_font_weight', selector: fontWeightSelector(common) },
                 ],
               },
+              ...(config.show_date
+                ? [
+                    {
+                      name: '',
+                      type: 'grid' as const,
+                      schema: [
+                        { name: 'date_font_size', selector: { text: {} } },
+                        { name: 'date_font_weight', selector: fontWeightSelector(common) },
+                      ],
+                    },
+                  ]
+                : []),
+            ]),
+        ...(config.show_date
+          ? [
               {
                 name: 'date_spacing',
                 selector: { number: { min: 0, max: DATE_SPACING_MAX, step: 1, mode: 'slider' } },
@@ -439,9 +574,7 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
       ]),
     ],
     validate(config) {
-      if (config.align !== undefined && !CLOCK_ALIGNS.includes(config.align)) {
-        throw new Error(`clock: align must be one of ${CLOCK_ALIGNS.join(', ')}`);
-      }
+      validateHorizontalAlign(config.align, 'clock');
       if (
         config.time_format !== undefined &&
         !(TIME_FORMATS as readonly string[]).includes(String(config.time_format))
@@ -450,6 +583,18 @@ export const clockWidget = defineWidget<ClockWidgetConfig>(
       }
       if (config.time_style !== undefined && !TIME_STYLES.includes(config.time_style)) {
         throw new Error(`clock: time_style must be one of ${TIME_STYLES.join(', ')}`);
+      }
+      if (config.size_mode !== undefined && !SIZE_MODES.includes(config.size_mode)) {
+        throw new Error(`clock: size_mode must be one of ${SIZE_MODES.join(', ')}`);
+      }
+      const ratio: unknown = config.date_ratio;
+      if (
+        ratio !== undefined &&
+        !(typeof ratio === 'number' && ratio >= DATE_RATIO_MIN && ratio <= DATE_RATIO_MAX)
+      ) {
+        throw new Error(
+          `clock: date_ratio must be a number from ${DATE_RATIO_MIN} to ${DATE_RATIO_MAX}`,
+        );
       }
       if (config.date_format !== undefined && !DATE_FORMATS.includes(config.date_format)) {
         throw new Error(`clock: date_format must be one of ${DATE_FORMATS.join(', ')}`);

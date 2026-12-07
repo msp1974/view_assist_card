@@ -137,10 +137,20 @@ widgets:
   Content belongs in widgets, so it can share a grid with other items (weather and timers started
   as layouts; `migrate.ts` turns old `layout: weather|timers` configs into a 1×1 grid holding that
   widget, in `setConfig` and the editor).
-- **Clock widget** (size container host, 10/3 fallback ratio): default font sizes are time
+- **Clock widget** (size container host, 10/3 fallback ratio): `size_mode` `auto` (default) or
+  `manual`; `clockSizeMode()` resolves it (unset with any font size/weight set = manual, for old
+  configs). Auto: `autoFontSizes()` gives `min(Xcqw, Ycqh)` sizes from `textWidthEm()` (a
+  per-character em estimate, 1-digit runs counted as 2) of the time and the date at `date_ratio`
+  % (10-100, default 25), and the height of both lines; set on `.clock.auto` as
+  `--clock-auto-time-size` / `--clock-auto-date-size` (no inline font-size/weight). `normalize()`
+  drops the font options and the key in auto, `date_ratio` in manual (keeping `size_mode:
+manual`). The editor shows `size_mode` tiles (default via the field's `default`), then the
+  ratio slider (auto) or the font rows (manual). Manual: default font sizes are time
   `40vh` and date `10vh` (`--va-clock-time-font-size` / `--va-clock-date-font-size`); set font
-  sizes are used as given. `date_spacing` (0-5, default 2, a slider) sets the time's
-  `line-height` to `timeLineHeight()` = 0.6 + 0.2 × value (only while the date shows); dates come from
+  sizes are used as given. Both lines have `line-height: 1` (their box is their font's height);
+  `date_spacing` (0-5, default 2, a slider) is a `margin-bottom` on the time of
+  `timeLineHeight() - 1` em (0.6 + 0.2 × value - 1: -0.4em to 0.6em, only while the date shows),
+  and auto sizing counts the height as max(1, that + date ratio). Dates come from
   `formatClockDate()` (all Intl, so the locale sets the order: `short` is weekday/month/day `short`/`short`/`numeric`, the rest `dateStyle`); an old CSS
   size string is ignored and dropped by `normalize()`.
   `align` (left/center/right) sets the flex column's `align-items` and `text-align`.
@@ -201,6 +211,23 @@ widgets:
   `normalize()` (the editor applies it before `stripDefaults`, as for widgets) and
   `editorElement`: the tag of an extra element rendered under the layout's form, given `hass` and
   `config` (defaults applied), firing `layout-changed` with the new layout options.
+- **Grid spacing**: `gap` (px, 0-48 slider, default 8) is only between boxes; `padding` (same
+  range and default) is between the grid and the card edge (`--grid-padding`; a theme's
+  `--va-card-padding` still wins). Both validated as numbers from 0.
+- **Grid alignment and overflow**: every grid item fills its box (`align-self:
+stretch`, so size-container widgets measure the box). `align` is `stretch` (default: the
+  content fills the box) / `start` / `center` / `end` (content at its own height at that edge).
+  `.grid` sets `--va-item-align: flex-start` and `--va-item-height: 100%` for every item (also
+  resetting them for nested cards); `placementStyle()` sets `--va-item-align` (flex-start /
+  center / flex-end) plus `--va-item-height: auto` for the anchored ones only, never
+  `align-self`. Widgets read them: `VAWidget` hosts are flex columns justified
+  by `--va-item-align`, and each widget's root (`.clock`, `.weather`, `.timers`, `.todo`) has
+  `height: var(--va-item-height, 100%)`, `max-height: var(--va-item-max-height, 100%)`, `flex:
+none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the same on `.fill`
+  (host `overflow: var(--va-item-card-overflow)` + `overflow-clip-margin` for the shadow). The
+  todo's `_measure()` adds the room left in the host, since an anchored list is only as tall as
+  its rows. The grid's `overflow` option sets those `--va-item-*overflow`/`max-height` vars on
+  `.grid` (and resets `--va-item-align`/`--va-item-height` there for nested cards).
 - **Grid sizes** (experimental): `column_widths` / `row_heights` are % lists used as `fr` shares
   (`trackTemplate()`; `trackSizes()` ignores a list of the wrong length, `normalize()` drops it
   or an all-equal one). `va-card-grid-sizer` (`editor/grid-sizer.ts`, the grid's
@@ -226,6 +253,10 @@ widgets:
   `validateWeatherStyle()` in `header/elements.ts`, shared with the header element; no forecast
   subscription, `normalize()` drops the forecast options, and the other layouts drop these). The host carries `data-layout` for its fallback
   aspect ratio. `show_background` + `transparency` draw a surface (below).
+- **Weather text boxes**: `.weather` has `line-height: 1` (and no 1.2 inside) and no padding;
+  `.weather.surface` (and its panel / element variants) adds the padding only on the background.
+  Ellipsised lines use `overflow: hidden` then `overflow: clip visible`, so descenders below a
+  line height of 1 aren't cut.
 - **Widget surfaces** (`utils/surface.ts`, weather and timers; the transparency maths is shared
   with embedded cards): the theme card background as `--surface-background` on a `.surface`
   element. Up to 50% transparency it is `.solid`, which restores the theme text colours captured
@@ -624,9 +655,17 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   in option order), the background (`show_background`, `transparency`), sizes, font weights and
   spacing (and choices such as the to-do `style`, labelled "Theme": Home Assistant / Notepaper);
   Settings holds everything else. The first panel (`renderLayoutPanel` in
-  `editor/placement.ts`) is only where the item sits, in a placing layout: its position
+  `editor/placement.ts`) is where the item sits, in a placing layout: its position
   (`renderPlacement`: the placement's `editorElement` if it has one, else its ha-form fields;
-  then its `iconChoices`, e.g. the grid's vertical alignment, as `va-card-icon-radio` tiles).
+  then its `iconChoices`, e.g. the grid's vertical alignment, as `va-card-icon-radio` tiles),
+  then the widget's own `formSection('layout', ...)` fields (the widget editor takes that
+  section out of its panels and passes it as `renderLayoutPanel`'s `extra`; without a placing
+  layout it stays a panel of its own). Horizontal alignment is such a field:
+  `utils/align.ts` `horizontalAlignField(common)` (left/center/right format-align tiles,
+  `common.align.*`), `validateHorizontalAlign`, `FLEX_ALIGN`; used by the clock (default center)
+  and the weather widget (`--weather-align` / `--weather-text-align` on `.weather`, moving the
+  current weather, or the element; unset is the mode's own, `defaultWeatherAlign()`: left in
+  full, center in panel/element, shown through the field's `default` and not saved).
   The grid's is `va-card-placement-grid` (`editor/placement-grid.ts`): the grid in proportion,
   other items muted (`gridAreas`), this one highlighted where it lands (an automatic item in its
   next free box; nothing saved until it changes). Drag it to move (pointer capture, live
@@ -640,7 +679,7 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   as icon tiles with `iconChoice(name, [{ value, label, icon }])` (a plain `mode: 'list'` select
   for ha-form, plus our `icon_choice` key; the widget editor renders it as `va-card-icon-radio`
   and writes back each option's typed `value`, so booleans stay booleans). The clock uses it for
-  alignment (left/center/right format-align icons) and the date format (each tile labelled with
+  the date format (each tile labelled with
   today in that format, `dateFormatExample()`, from the `hass` the editor passes as `schema()`'s
   fourth argument; the format names without it) (show seconds / show
   date are switches, one per line); its `language` is YAML only.

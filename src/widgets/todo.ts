@@ -273,7 +273,11 @@ class TodoWidget extends VAWidget<TodoWidgetConfig> {
   private _measure(): void {
     const area = this.shadowRoot?.querySelector<HTMLElement>('.area');
     if (!area) return;
-    const height = area.clientHeight;
+    // Anchored in its grid box (--va-item-height: auto) the list is only as tall as its rows,
+    // so the room left in the box counts too; filling the box, that is nothing.
+    const root = area.closest<HTMLElement>('.todo');
+    const spare = root ? Math.max(0, this.clientHeight - root.offsetHeight) : 0;
+    const height = area.clientHeight + spare;
     // Hidden or not laid out yet: keep what we had.
     if (!height) return;
     const fontSize = parseFloat(getComputedStyle(area).fontSize) || 16;
@@ -566,11 +570,13 @@ class TodoWidget extends VAWidget<TodoWidgetConfig> {
         padding: 16px;
       }
       .todo {
-        height: 100%;
+        height: var(--va-item-height, 100%);
+        max-height: var(--va-item-max-height, 100%);
+        flex: none;
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
-        overflow: hidden;
+        overflow: var(--va-item-overflow, hidden);
         /*
          * The item text size: scales with the widget (cq units) and the scale option. The title
          * is a step larger and follows it.

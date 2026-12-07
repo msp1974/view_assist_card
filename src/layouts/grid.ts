@@ -22,10 +22,14 @@ export interface GridLayoutConfig extends LayoutConfig {
   rows?: number;
   /** Space between boxes (px). */
   gap?: number;
+  /** Space between the grid and the card's edge (px). */
+  padding?: number;
   /** Each column's share of the width in % (one per column); unset = equal. Experimental. */
   column_widths?: number[];
   /** Each row's share of the height in % (one per row); unset = equal. Experimental. */
   row_heights?: number[];
+  /** Items may draw outside their box (e.g. set font sizes larger than it); else clipped. */
+  overflow?: boolean;
 }
 
 /** The smallest share a column or row can be given in the editor (%). */
@@ -37,13 +41,20 @@ export interface GridPlacement {
   column?: number;
   row_span?: number;
   column_span?: number;
-  /** Vertical alignment in its box; `stretch` (default) fills the box's height. */
+  /** Vertical alignment in its box: fill (default), top, middle or bottom. */
   align?: GridAlign;
 }
 
 export const GRID_ALIGNS = ['stretch', 'start', 'center', 'end'] as const;
 export type GridAlign = (typeof GRID_ALIGNS)[number];
 const DEFAULT_ALIGN: GridAlign = 'stretch';
+
+/** How an item's content sits in its (always filled) box: flex positions. */
+const ALIGN_FLEX: Record<Exclude<GridAlign, 'stretch'>, string> = {
+  start: 'flex-start',
+  center: 'center',
+  end: 'flex-end',
+};
 
 const ALIGN_ICONS: Record<GridAlign, string> = {
   stretch: mdiArrowExpandVertical,
@@ -192,13 +203,15 @@ export function placementStyle(
   if (hasBox || placement.row_span !== undefined) {
     style['grid-row'] = axis(hasBox ? placement.row : undefined, placement.row_span, rows);
   }
-  // Aligned items take their own height within the box instead of stretching to fill it.
-  if (
-    placement.align &&
-    placement.align !== DEFAULT_ALIGN &&
-    GRID_ALIGNS.includes(placement.align)
-  ) {
-    style['align-self'] = placement.align;
+  /*
+   * The item itself always fills its box (widgets are size containers, sized against it) and
+   * draws its content either over the whole box (fill, the default set on .grid) or at its own
+   * height, anchored to the top, middle or bottom (`--va-item-align` / `--va-item-height`, read
+   * by each widget and the card item).
+   */
+  if (placement.align && placement.align !== 'stretch' && GRID_ALIGNS.includes(placement.align)) {
+    style['--va-item-align'] = ALIGN_FLEX[placement.align];
+    style['--va-item-height'] = 'auto';
   }
   return style;
 }
@@ -219,6 +232,11 @@ class GridLayout extends VALayout<GridLayoutConfig> {
           '--column-template': trackTemplate(this.config.column_widths, columns),
           '--row-template': trackTemplate(this.config.row_heights, rows),
           '--gap': `${Math.max(this.config.gap ?? 8, 0)}px`,
+          '--grid-padding': `${Math.max(this.config.padding ?? 8, 0)}px`,
+          // Read by the items (widgets, the card item).
+          '--va-item-overflow': this.config.overflow ? 'visible' : 'hidden',
+          '--va-item-card-overflow': this.config.overflow ? 'visible' : 'clip',
+          '--va-item-max-height': this.config.overflow ? 'none' : '100%',
         })}
       >
         <slot name="main"></slot>
@@ -234,13 +252,19 @@ class GridLayout extends VALayout<GridLayoutConfig> {
         display: grid;
         height: 100%;
         box-sizing: border-box;
-        padding: var(--va-card-padding, var(--gap));
+        padding: var(--va-card-padding, var(--grid-padding));
         gap: var(--gap);
         grid-template-columns: var(--column-template);
         grid-template-rows: var(--row-template);
         /* Automatic items fill gaps left by placed ones. */
         grid-auto-flow: row dense;
         grid-auto-rows: minmax(0, 1fr);
+        /*
+         * Every item fills its box unless its placement anchors it. Set here, so a card
+         * embedded in an item starts afresh.
+         */
+        --va-item-align: flex-start;
+        --va-item-height: 100%;
       }
       ::slotted(*) {
         min-width: 0;
@@ -249,7 +273,7 @@ class GridLayout extends VALayout<GridLayoutConfig> {
         /*
          * Explicit, because grid items with an aspect-ratio (weather, timers) would otherwise
          * align to the start at their ratio height instead of filling the box. Placement
-         * alignment overrides this inline.
+         * alignment anchors the content inside instead (see placementStyle).
          */
         align-self: stretch;
         justify-self: stretch;
@@ -264,7 +288,7 @@ export const gridLayout = defineLayout<GridLayoutConfig>(
     element: 'va-card-layout-grid',
     icon: mdiViewGridOutline,
     slots: ['main'],
-    defaults: { columns: 2, rows: 2, gap: 8 },
+    defaults: { columns: 2, rows: 2, gap: 8, padding: 8, overflow: false },
     gridOptions: { columns: 'full', rows: 8, min_columns: 6, min_rows: 4 },
     // Column and row sizes are set by dragging in the editor's grid picture.
     editorElement: 'va-card-grid-sizer',
@@ -274,6 +298,15 @@ export const gridLayout = defineLayout<GridLayoutConfig>(
         if (value !== undefined && !isSizeList(value)) {
           throw new Error(`grid: ${key} must be a list of percentages above 0`);
         }
+      }
+      for (const key of ['gap', 'padding'] as const) {
+        const value: unknown = config[key];
+        if (value !== undefined && !(typeof value === 'number' && value >= 0)) {
+          throw new Error(`grid: ${key} must be a number of px from 0`);
+        }
+      }
+      if (config.overflow !== undefined && typeof config.overflow !== 'boolean') {
+        throw new Error('grid: overflow must be true or false');
       }
     },
     // Sizes for a different number of columns/rows, or all equal, are dropped.
@@ -312,6 +345,13 @@ export const gridLayout = defineLayout<GridLayoutConfig>(
           number: { min: 0, max: 48, step: 1, mode: 'slider', unit_of_measurement: 'px' },
         },
       },
+      {
+        name: 'padding',
+        selector: {
+          number: { min: 0, max: 48, step: 1, mode: 'slider', unit_of_measurement: 'px' },
+        },
+      },
+      { name: 'overflow', selector: { boolean: {} } },
     ],
     placement: {
       validate(placement, item) {
@@ -337,7 +377,7 @@ export const gridLayout = defineLayout<GridLayoutConfig>(
           box: p.row !== undefined && p.column !== undefined ? `${p.row}:${p.column}` : AUTO_BOX,
           column_span: p.column_span ?? 1,
           row_span: p.row_span ?? 1,
-          align: p.align ?? DEFAULT_ALIGN,
+          align: p.align && GRID_ALIGNS.includes(p.align) ? p.align : DEFAULT_ALIGN,
         };
       },
       fromForm(form, layout) {
