@@ -351,7 +351,16 @@ describe('weather widget element mode', () => {
   it('shows the header weather element for the device entity, without a forecast', async () => {
     const { hass, subscribeMessage } = weatherHass(3);
     hass.formatEntityAttributeValue = (s, attr) => `${s.attributes[attr]} °C`;
-    const { el } = await createCard({ layout: 'element', unit: 'degree', icon_size: 20 }, hass);
+    const { el } = await createCard(
+      {
+        layout: 'element',
+        unit: 'degree',
+        icon_font_size: 120,
+        temperature_font_size: '5rem',
+        temperature_font_weight: 'bold',
+      },
+      hass,
+    );
     expect(el.dataset.layout).toBe('element');
     expect(el.shadowRoot!.querySelector('.weather')!.classList.contains('element')).toBe(true);
     expect(el.shadowRoot!.querySelector('.forecast, .day-list, .current')).toBeNull();
@@ -359,19 +368,35 @@ describe('weather widget element mode', () => {
     const header = element(el)!;
     await header.updateComplete;
     expect(header.entity).toBe('weather.home');
-    expect(header.config).toEqual({
-      type: 'weather',
-      unit: 'degree',
-      icon_size: 20,
-      text_size: 0,
-    });
+    // No size changes: the sizes are set on the box around it.
+    expect(header.config).toEqual({ type: 'weather', unit: 'degree' });
+    const box = el.shadowRoot!.querySelector('.weather') as HTMLElement;
+    expect(box.style.getPropertyValue('--va-header-icon-size')).toBe('120px');
+    expect(box.style.fontSize).toBe('5rem');
+    expect(box.style.fontWeight).toBe('700');
     expect(header.shadowRoot!.querySelector('.temperature')!.textContent!.trim()).toBe('11.4°');
     expect(header.shadowRoot!.querySelector('[role="button"]')).toBeNull();
     expect(
       (header.shadowRoot!.querySelector('.weather') as HTMLElement).style.getPropertyValue(
         '--va-header-weather-icon-scale',
       ),
-    ).toBe('1.2');
+    ).toBe('');
+  });
+
+  it('sizes the element from the card width by default, not the box', async () => {
+    const { hass } = weatherHass();
+    const { el } = await createCard({ layout: 'element' }, hass);
+    const box = el.shadowRoot!.querySelector('.weather') as HTMLElement;
+    expect(box.style.fontSize).toBe('');
+    expect(box.style.getPropertyValue('--va-header-icon-size')).toBe('');
+    const css = (
+      customElements.get('va-card-widget-weather') as unknown as { styles: unknown[] }
+    ).styles
+      .map(String)
+      .join('\n');
+    expect(css).toContain('--va-header-icon-size: var(--va-weather-element-icon-size, 10cqi);');
+    expect(css).toContain('font-size: var(--va-weather-element-font-size, 7cqi);');
+    expect(css).toMatch(/:host\(\[data-layout='element'\]\) \{[^}]*container-type: normal;/);
   });
 
   it('shows the background around the element when set', async () => {
@@ -380,7 +405,7 @@ describe('weather widget element mode', () => {
     expect(el.shadowRoot!.querySelector('.weather')!.classList.contains('surface')).toBe(true);
   });
 
-  it('offers the unit tiles and size sliders, and no forecast options', () => {
+  it('offers the unit tiles, sizes and temperature weight, and no forecast options', () => {
     const fields = JSON.stringify(
       weatherWidget.schema(
         (k) => k,
@@ -388,10 +413,16 @@ describe('weather widget element mode', () => {
         (k) => k,
       ),
     );
-    for (const name of ['"unit"', '"icon_size"', '"text_size"', 'show_background']) {
+    for (const name of [
+      '"unit"',
+      '"icon_font_size"',
+      '"temperature_font_size"',
+      '"temperature_font_weight"',
+      'show_background',
+    ]) {
       expect(fields).toContain(name);
     }
-    for (const name of ['"days"', 'show_details', 'show_hourly']) {
+    for (const name of ['"days"', 'show_details', 'show_hourly', '"icon_size"', '"text_size"']) {
       expect(fields).not.toContain(name);
     }
     expect(
@@ -408,10 +439,22 @@ describe('weather widget element mode', () => {
   it('validates and keeps only the options that apply', () => {
     const validate = (config: Record<string, unknown>) => () =>
       weatherWidget.validate!({ type: 'weather', layout: 'element', ...config });
-    expect(validate({ unit: 'none', icon_size: -50, text_size: 50 })).not.toThrow();
+    expect(
+      validate({
+        unit: 'none',
+        icon_font_size: 96,
+        temperature_font_size: '10vh',
+        temperature_font_weight: 'light',
+      }),
+    ).not.toThrow();
+    // Old size changes are no error (dropped by normalize).
+    expect(validate({ icon_size: 20, text_size: -10 })).not.toThrow();
     expect(validate({ unit: 'kelvin' })).toThrow(/weather: unit must be one of none, degree, full/);
-    expect(validate({ text_size: 60 })).toThrow(
-      /weather: text_size must be a number from -50 to 50/,
+    expect(validate({ icon_font_size: 'huge' })).toThrow(
+      /weather: icon_font_size must be a number \(px\) or a size/,
+    );
+    expect(validate({ temperature_font_weight: 900 })).toThrow(
+      /weather: temperature_font_weight must be one of/,
     );
     expect(
       weatherWidget.normalize!({
@@ -422,10 +465,20 @@ describe('weather widget element mode', () => {
         show_details: true,
         show_hourly: true,
         hours: 8,
+        icon_size: 10,
+        text_size: 10,
+        icon_font_size: 96,
       }),
-    ).toEqual({ type: 'weather', layout: 'element', unit: 'none' });
+    ).toEqual({ type: 'weather', layout: 'element', unit: 'none', icon_font_size: 96 });
     expect(
-      weatherWidget.normalize!({ type: 'weather', layout: 'panel', unit: 'none', icon_size: 10 }),
+      weatherWidget.normalize!({
+        type: 'weather',
+        layout: 'panel',
+        unit: 'none',
+        icon_font_size: 96,
+        temperature_font_size: 40,
+        temperature_font_weight: 'bold',
+      }),
     ).toEqual({ type: 'weather', layout: 'panel' });
   });
 });
@@ -494,6 +547,19 @@ describe('weather widget background', () => {
     expect(rule('.weather.surface')).toContain('padding-block');
     expect(rule('.weather.surface')).toContain('padding-inline');
     expect(css).not.toContain('line-height: 1.2');
+  });
+
+  it('keeps the element icon close to the temperature', () => {
+    const css = (
+      customElements.get('va-card-widget-weather') as unknown as { styles: unknown[] }
+    ).styles
+      .map(String)
+      .join('\n');
+    expect(css).toContain('--va-header-weather-gap: var(--va-weather-element-gap, 0.08em);');
+    const header = String(
+      (customElements.get('va-card-header-weather') as unknown as { styles: unknown }).styles,
+    );
+    expect(header).toContain('gap: var(--va-header-weather-gap, 0.3em);');
   });
 
   const weather = (el: HTMLElement) => el.shadowRoot!.querySelector('.weather') as HTMLElement;

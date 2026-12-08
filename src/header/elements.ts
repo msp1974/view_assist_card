@@ -101,24 +101,29 @@ export function weatherUnitExample(
  */
 export function weatherStyleFields(t: Translate, hass: HomeAssistant | undefined): HaFormSchema[] {
   return [
-    iconChoice(
-      'unit',
-      WEATHER_UNITS.map((value) => ({
-        value,
-        label: weatherUnitExample(value, hass) ?? t(`units.${value}`),
-        icon:
-          value === 'none'
-            ? mdiNumeric
-            : value === 'degree'
-              ? mdiCircleSmall
-              : hass?.config?.unit_system?.temperature === '°F'
-                ? mdiTemperatureFahrenheit
-                : mdiTemperatureCelsius,
-      })),
-    ),
+    weatherUnitField(t, hass),
     { name: 'icon_size', selector: sizeChangeSelector },
     { name: 'text_size', selector: sizeChangeSelector },
   ];
+}
+
+/** The `unit` tiles, each with an example in HA's temperature unit (also the weather widget's). */
+export function weatherUnitField(t: Translate, hass: HomeAssistant | undefined): HaFormSchema {
+  return iconChoice(
+    'unit',
+    WEATHER_UNITS.map((value) => ({
+      value,
+      label: weatherUnitExample(value, hass) ?? t(`units.${value}`),
+      icon:
+        value === 'none'
+          ? mdiNumeric
+          : value === 'degree'
+            ? mdiCircleSmall
+            : hass?.config?.unit_system?.temperature === '°F'
+              ? mdiTemperatureFahrenheit
+              : mdiTemperatureCelsius,
+    })),
+  );
 }
 
 /** Validates `unit`, `icon_size` and `text_size` (`where` prefixes the error). */

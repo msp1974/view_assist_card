@@ -86,7 +86,7 @@ export class HeaderWeather extends LitElement {
     .weather {
       display: flex;
       align-items: center;
-      gap: 0.3em;
+      gap: var(--va-header-weather-gap, 0.3em);
       white-space: nowrap;
     }
     .weather[role='button'] {

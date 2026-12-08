@@ -417,8 +417,9 @@ widgets:
     align: left # left | center | right: the current weather across the box (default: left in full, center in panel and element)
     # element layout only:
     unit: full # none (21) | degree (21°) | full (21 °C)
-    icon_size: 0 # -50 to 50, % smaller or larger
-    text_size: 0 # -50 to 50
+    icon_font_size: 96px # px or a CSS length (default 10cqi: a tenth of the card width)
+    temperature_font_size: 4rem # px or a CSS length (default 7cqi)
+    temperature_font_weight: bold # thin | light | regular | medium | bold | ...
 ```
 
 The widget always shows the View Assist device's weather entity (its `default.weather_entity`
@@ -433,10 +434,14 @@ Layouts:
 - `panel`: the current weather centred on top, and the days listed below it, one row each with the
   icon, chance of rain, and the high (large) with the low (smaller, muted). Rows share the height evenly up to a maximum
   (`--va-weather-row-max`). Suited to a narrow grid box; without a given height it is 3:4.
-- `element`: just the icon and temperature, drawn as the header's weather element, centred and
-  scaled to the box (`--va-weather-element-icon-size` / `--va-weather-element-font-size`), with
-  the same `unit`, `icon_size` and `text_size` options. No forecast is fetched; without a given
-  height it is 2:1.
+- `element`: just the icon and temperature, drawn as the header's weather element and centred.
+  Its sizes don't depend on the box it is in: by default they are a share of the card's width
+  (icon 10cqi, temperature 7cqi; themable with `--va-weather-element-icon-size` /
+  `--va-weather-element-font-size`), or the `icon_font_size` / `temperature_font_size` you set,
+  with `temperature_font_weight`. `--va-weather-element-gap` (default 0.08em) is the space
+  between the icon and temperature. It has the header element's `unit` option. No forecast is
+  fetched; without a given height it is 2:1. An older `icon_size` / `text_size` is ignored and
+  removed on the next edit.
 
 The clock and weather text lines are only as tall as their font, and the weather has no padding
 unless its background is shown, so an item anchored to the top, middle or bottom of its box (or

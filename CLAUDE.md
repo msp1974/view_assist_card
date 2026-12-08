@@ -248,10 +248,16 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   `layouts.<type>.placement.*`.
 - **Weather widget layouts**: `full` (tiles row, optional hourly), `panel` (current on top,
   day rows below; no hourly, so it isn't fetched) and `element` (the header's
-  `va-card-header-weather` centred in the box, sized from cqw/cqh via `--va-header-icon-size` and
-  font-size; its `unit` / `icon_size` / `text_size` come from `weatherStyleFields()` /
-  `validateWeatherStyle()` in `header/elements.ts`, shared with the header element; no forecast
-  subscription, `normalize()` drops the forecast options, and the other layouts drop these). The host carries `data-layout` for its fallback
+  `va-card-header-weather` centred in the box via `--va-header-icon-size` and font-size, with a
+  tighter icon / temperature gap via `--va-header-weather-gap` (header default 0.3em, element
+  `--va-weather-element-gap` 0.08em). In element mode the host is not a size container
+  (`container-type: normal`), so the default sizes (icon 10cqi, temperature 7cqi) are of the
+  card (ha-card), the same in any grid box. `icon_font_size` / `temperature_font_size` (CSS
+  sizes) and `temperature_font_weight` are set inline on `.weather.element`; the header's
+  `icon_size` / `text_size` scales aren't used (`normalize()` drops old keys). `unit` uses
+  `weatherUnitField()` / `validateWeatherStyle()` from `header/elements.ts`, shared with the
+  header element; no forecast subscription, `normalize()` drops the forecast options, and the
+  other layouts drop the element's). The host carries `data-layout` for its fallback
   aspect ratio. `show_background` + `transparency` draw a surface (below).
 - **Weather text boxes**: `.weather` has `line-height: 1` (and no 1.2 inside) and no padding;
   `.weather.surface` (and its panel / element variants) adds the padding only on the background.

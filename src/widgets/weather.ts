@@ -39,13 +39,22 @@ import {
 } from '../utils/surface';
 import { formSection, numberedChoice } from '../utils/form-sections';
 import {
+  cssFontWeight,
+  cssSize,
+  fontWeightSelector,
+  isCssSize,
+  isFontWeight,
+  type CssSize,
+  type FontWeight,
+} from '../utils/css';
+import {
   FLEX_ALIGN,
   horizontalAlignField,
   isHorizontalAlign,
   validateHorizontalAlign,
   type HorizontalAlign,
 } from '../utils/align';
-import { validateWeatherStyle, weatherStyleFields } from '../header/elements';
+import { validateWeatherStyle, weatherUnitField } from '../header/elements';
 import type { HeaderWeatherConfig, WeatherUnit } from '../header/types';
 import '../header/weather';
 import { VAWidget, defineWidget } from './base-widget';
@@ -83,7 +92,14 @@ export interface WeatherWidgetConfig extends WidgetConfig {
   align?: HorizontalAlign;
   /** Element mode: how the temperature is written, as the header weather element. */
   unit?: WeatherUnit;
-  /** Element mode: icon / text size change, -50 to 50 (%). */
+  /**
+   * Element mode: the icon's and temperature's sizes (px or a CSS length). Unset: a share of the
+   * card's width, the same in any box.
+   */
+  icon_font_size?: CssSize;
+  temperature_font_size?: CssSize;
+  temperature_font_weight?: FontWeight;
+  /** Old element mode size changes (-50 to 50 %), replaced by the sizes; dropped by normalize. */
   icon_size?: number;
   text_size?: number;
   /** Theme card background behind the widget. */
@@ -305,12 +321,7 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
   /** The header weather element, sized to the box (see `.element` styles). */
   private _renderElement(entityId: string) {
     const background = this.config.show_background;
-    const config: HeaderWeatherConfig = {
-      type: 'weather',
-      unit: this.config.unit,
-      icon_size: this.config.icon_size,
-      text_size: this.config.text_size,
-    };
+    const config: HeaderWeatherConfig = { type: 'weather', unit: this.config.unit };
     return html`
       <div
         class=${classMap({
@@ -324,6 +335,9 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
             ? surfaceBackground(this.config.transparency)
             : undefined,
           ...alignStyle(this.config.align),
+          '--va-header-icon-size': cssSize(this.config.icon_font_size),
+          fontSize: cssSize(this.config.temperature_font_size),
+          fontWeight: cssFontWeight(this.config.temperature_font_weight),
         })}
       >
         <va-card-header-weather
@@ -582,8 +596,14 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
         aspect-ratio: var(--va-weather-aspect-ratio, 3 / 4);
       }
       /* An element is wide and short, like the header it comes from. */
+      /*
+       * Not a size container in element mode: its sizes are cqi of the card (ha-card is the next
+       * container), so the icon and temperature are the same size in any grid box, like the
+       * header's.
+       */
       :host([data-layout='element']) {
         aspect-ratio: var(--va-weather-aspect-ratio, 2 / 1);
+        container-type: normal;
       }
       /*
        * The header weather element at the box's size: the header's icon / text ratio (0.7),
@@ -593,8 +613,15 @@ class WeatherWidget extends VAWidget<WeatherWidgetConfig> {
       .weather.element {
         align-items: var(--weather-align, center);
         justify-content: center;
-        --va-header-icon-size: var(--va-weather-element-icon-size, min(22cqw, 60cqh));
-        font-size: var(--va-weather-element-font-size, min(15.4cqw, 42cqh));
+        /* Defaults (the options set them inline): the header's icon / text ratio, 0.7. */
+        --va-header-icon-size: var(--va-weather-element-icon-size, 10cqi);
+        font-size: var(--va-weather-element-font-size, 7cqi);
+        /*
+         * The header's gap (0.3em) is sized for header text; at this size it leaves a wide hole,
+         * on top of the icon glyph's own side bearing (about 1/12 of the icon). A small gap
+         * looks like one unit, as in the header.
+         */
+        --va-header-weather-gap: var(--va-weather-element-gap, 0.08em);
       }
       .weather {
         height: var(--va-item-height, 100%);
@@ -1003,8 +1030,6 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
       show_hourly: false,
       hours: 6,
       unit: 'full',
-      icon_size: 0,
-      text_size: 0,
       show_background: false,
       transparency: 0,
     },
@@ -1015,13 +1040,30 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
         throw new Error(`weather: layout must be one of ${WEATHER_LAYOUTS.join(', ')}`);
       }
       validateTransparency('weather', config.transparency);
-      validateWeatherStyle(config, 'weather');
+      validateWeatherStyle({ unit: config.unit }, 'weather');
+      for (const field of ['icon_font_size', 'temperature_font_size'] as const) {
+        const value = config[field];
+        if (value !== undefined && value !== '' && !isCssSize(value)) {
+          throw new Error(
+            `weather: ${field} must be a number (px) or a size such as 6rem or 10cqi`,
+          );
+        }
+      }
+      const weight: unknown = config.temperature_font_weight;
+      if (weight !== undefined && weight !== '' && !isFontWeight(weight)) {
+        throw new Error(
+          'weather: temperature_font_weight must be one of thin, light, regular, medium, bold, ...',
+        );
+      }
       validateHorizontalAlign(config.align, 'weather');
     },
     normalize(config) {
       const next = { ...config };
-      // The entity option was removed (the device's weather entity is always used).
+      // The entity option was removed (the device's weather entity is always used), and the
+      // element's size changes became sizes.
       delete next.entity;
+      delete next.icon_size;
+      delete next.text_size;
       if (next.layout === 'element') {
         // Only the current weather: no forecast options.
         delete next.days;
@@ -1030,8 +1072,9 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
         delete next.hours;
       } else {
         delete next.unit;
-        delete next.icon_size;
-        delete next.text_size;
+        delete next.icon_font_size;
+        delete next.temperature_font_size;
+        delete next.temperature_font_weight;
       }
       if (next.layout === 'panel') {
         delete next.show_hourly;
@@ -1052,7 +1095,21 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>(
           'layout',
           WEATHER_LAYOUTS.map((value) => ({ value, label: t(`options.layout.${value}`) })),
         ),
-        ...(config.layout === 'element' ? weatherStyleFields(t, hass) : []),
+        ...(config.layout === 'element'
+          ? [
+              weatherUnitField(t, hass),
+              // One row per part: the icon's size, then the temperature's size and weight.
+              { name: 'icon_font_size', selector: { text: {} } },
+              {
+                name: '',
+                type: 'grid' as const,
+                schema: [
+                  { name: 'temperature_font_size', selector: { text: {} } },
+                  { name: 'temperature_font_weight', selector: fontWeightSelector(common) },
+                ],
+              },
+            ]
+          : []),
         {
           name: '',
           type: 'grid',
