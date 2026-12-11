@@ -72,6 +72,8 @@ export class VACardHeader extends LitElement {
             .hass=${this.hass}
             .config=${element}
             .deviceTimeFormat=${deviceTimeFormat}
+            .device=${this.va?.entity_id}
+            .homePath=${this.va?.config?.dashboard?.home}
             .preview=${this.preview}
           ></va-card-header-clock>
         `;

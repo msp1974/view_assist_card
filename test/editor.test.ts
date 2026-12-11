@@ -394,7 +394,7 @@ describe('header editor', () => {
     });
   });
 
-  it('edits an element with its own options, position and tap action, without defaults', async () => {
+  it('edits an element with its own options and position, without defaults', async () => {
     const { editor, header, changed } = await headerEditor({
       header: {},
     });
@@ -405,19 +405,16 @@ describe('header editor', () => {
     };
     // No time format: 12/24 hour follows the device and HA.
     expect(JSON.stringify(form.schema)).not.toContain('"time_format"');
-    // Position and tap action in their own panel.
+    // Position in its own panel; no tap action (tapping goes to the device's home view).
     const placement = shadow(sub, '#group-placement') as HTMLElement;
-    expect(placement.querySelector('.group-title')!.textContent!.trim()).toBe(
-      'Position & tap action',
-    );
-    // Position as icon tiles, then the tap action.
+    expect(placement.querySelector('.group-title')!.textContent!.trim()).toBe('Position');
     expect(
       [...placement.querySelectorAll('va-card-icon-radio, ha-form')].map((el) =>
         el.localName === 'ha-form'
           ? (el as unknown as { schema: { name: string }[] }).schema.map((f) => f.name).join()
           : `tiles:${el.getAttribute('data-name')}`,
       ),
-    ).toEqual(['tiles:position', 'tap_action']);
+    ).toEqual(['tiles:position']);
     const position = placement.querySelector('va-card-icon-radio') as HTMLElement & {
       label: string;
       value: string;
@@ -437,14 +434,9 @@ describe('header editor', () => {
       position: 'left', // default
       time_format: '24', // an old option: dropped
       show_seconds: true,
-      tap_action: { action: 'navigate', navigation_path: '/view-assist/clock' },
+      tap_action: { action: 'navigate', navigation_path: '/view-assist/clock' }, // old: dropped
     });
-    expect(changed.mock.lastCall![0].header).toEqual({
-      clock: {
-        show_seconds: true,
-        tap_action: { action: 'navigate', navigation_path: '/view-assist/clock' },
-      },
-    });
+    expect(changed.mock.lastCall![0].header).toEqual({ clock: { show_seconds: true } });
   });
 
   it('gives View Assist status icons no tap action (each icon has its own)', async () => {

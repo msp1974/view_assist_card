@@ -2,12 +2,13 @@ import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import type { HomeAssistant } from '../types/ha';
-import { activateOnKey, fireTapAction, hasAction } from '../utils/action';
+import { activateOnKey, fireTapAction } from '../utils/action';
 import { ClockController, withoutDayPeriod } from '../utils/clock';
 import { cssSize } from '../utils/css';
 import { formatTimeParts } from '../utils/datetime';
 import { safeDefine } from '../utils/define';
 import { hasConfigOrEntitiesChanged } from '../utils/has-changed';
+import { vaViewAction } from '../viewassist/status-items';
 import type { HeaderClockConfig, Resolved } from './types';
 
 /**
@@ -21,6 +22,12 @@ export class HeaderClock extends LitElement {
 
   /** View Assist device time format (`hour_12` | `hour_24`), if set. */
   @property({ attribute: false }) public deviceTimeFormat?: string | null;
+
+  /** The View Assist device's entity, the target of the navigate service. */
+  @property({ attribute: false }) public device?: string | null;
+
+  /** The device's home view (`config.dashboard.home`). */
+  @property({ attribute: false }) public homePath?: string | null;
 
   @property({ type: Boolean }) public preview = false;
 
@@ -38,7 +45,7 @@ export class HeaderClock extends LitElement {
 
   protected override render() {
     if (!this.config) return nothing;
-    const interactive = hasAction(this.config.tap_action) && !this.preview;
+    const interactive = !!this._action && !this.preview;
     const parts = formatTimeParts(this._clock.now, this.hass, {
       format: 'auto',
       seconds: this.config.show_seconds,
@@ -60,9 +67,18 @@ export class HeaderClock extends LitElement {
     `;
   }
 
+  /**
+   * The device's home view via VA's navigate (no tap action option, as the weather and timers).
+   * Off-device, or without a home path, not tappable.
+   */
+  private get _action() {
+    return vaViewAction(this.device, this.homePath);
+  }
+
   private _tap = (): void => {
-    if (this.preview) return;
-    fireTapAction(this, { tap_action: this.config.tap_action });
+    const action = this._action;
+    if (this.preview || !action) return;
+    fireTapAction(this, action);
   };
 
   static override styles = css`

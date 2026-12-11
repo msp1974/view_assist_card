@@ -68,7 +68,6 @@ describe('resolveHeader', () => {
           show: true,
           position: 'left',
           show_seconds: false,
-          tap_action: { action: 'none' },
         },
         { type: 'timers', show: true, position: 'center', show_name: false },
         { type: 'status_icons', show: true, position: 'right', show_menu: true },
@@ -575,13 +574,43 @@ describe('header clock', () => {
     ]);
   });
 
-  it('fires its tap action', async () => {
-    const tap_action = { action: 'navigate', navigation_path: '/view-assist/clock' };
-    const { card, el } = await headerClock({ tap_action });
+  it("navigates the device to its home view with View Assist's service when tapped", async () => {
+    // An old tap action is ignored (and dropped by the editor); a missing slash is added.
+    const { card, el } = await headerClock(
+      { tap_action: { action: 'navigate', navigation_path: '/elsewhere' } },
+      { entity_id: 'sensor.kitchen_va', config: { dashboard: { home: 'view-assist/clock' } } },
+    );
     const handler = vi.fn();
     card.addEventListener('hass-action', handler);
-    (el.shadowRoot!.querySelector('.clock') as HTMLElement).click();
-    expect(handler.mock.calls[0][0].detail.config).toEqual({ tap_action });
+    const box = el.shadowRoot!.querySelector('.clock') as HTMLElement;
+    expect(box.getAttribute('role')).toBe('button');
+    box.click();
+    expect(handler.mock.calls[0][0].detail).toEqual({
+      action: 'tap',
+      config: {
+        tap_action: {
+          action: 'perform-action',
+          perform_action: 'view_assist.navigate',
+          data: { device: 'sensor.kitchen_va', path: '/view-assist/clock' },
+        },
+      },
+    });
+    const { getHeaderElement } = await import('../src/header/elements');
+    const clock = getHeaderElement('clock')!;
+    expect(clock.tapAction).toBe(false);
+    expect(clock.normalize!({ type: 'clock', tap_action: { action: 'none' } } as never)).toEqual({
+      type: 'clock',
+    });
+  });
+
+  it('is not tappable without a home view or off-device', async () => {
+    const { card, el } = await headerClock({});
+    const handler = vi.fn();
+    card.addEventListener('hass-action', handler);
+    const box = el.shadowRoot!.querySelector('.clock') as HTMLElement;
+    box.click();
+    expect(handler).not.toHaveBeenCalled();
+    expect(box.hasAttribute('role')).toBe(false);
   });
 });
 

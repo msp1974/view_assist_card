@@ -175,14 +175,16 @@ const clock = define<HeaderClockConfig>({
     show: true,
     position: 'left',
     show_seconds: false,
-    tap_action: { action: 'none' },
   },
   stub: { type: 'clock' },
-  tapAction: 'none',
-  // 12/24 hour always follows the device / HA (like the clock widget): an old option is dropped.
+  // Always the View Assist home view (see HeaderClock._action): no tap action option.
+  tapAction: false,
+  // 12/24 hour always follows the device / HA (like the clock widget), and taps always go home:
+  // old time_format and tap_action options are dropped.
   normalize(config) {
     const next = { ...config };
     delete (next as { time_format?: unknown }).time_format;
+    delete (next as { tap_action?: unknown }).tap_action;
     return next;
   },
   schema: () => [

@@ -284,10 +284,11 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   while all are defaults (`setHeaderElement()` in `header/config.ts`: normalize, `stripDefaults`,
   drop `type`, delete the key when empty; `headerElements()` reads them back as a typed list
   for the editor). Every definition's `defaults` include `show` (weather false, the rest true)
-  and `position`; only the clock has a `tap_action` (weather and timers navigate to their VA
-  view, every VA status icon has its own action, the menu opens the menu). Weather and timers
-  taps use `vaViewAction(device, path)` (`status-items.ts`: `view_assist.navigate` with
-  `va.entity_id` and `config.dashboard.weather` / `.timers`, a missing leading `/` added,
+  and `position`; no element has a `tap_action` (clock, weather and timers navigate to their
+  VA view, every VA status icon has its own action, the menu opens the menu; the definitions'
+  `tapAction` option support is kept for future elements). Clock, weather and timers taps use
+  `vaViewAction(device, path)` (`status-items.ts`: `view_assist.navigate` with `va.entity_id`
+  and `config.dashboard.home` / `.weather` / `.timers`, a missing leading `/` added,
   undefined off-device or without a path, so not tappable); their definitions have `tapAction:
 false` (the editor's panel is then just "Position") and `normalize()` drops an old
   `tap_action`. The weather widget's element mode passes no device, so it isn't tappable.

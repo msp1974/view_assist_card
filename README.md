@@ -21,7 +21,6 @@ header: # header: {} is a header with every element at its defaults
     position: left # left | center | right
     show_seconds: false
     font_size: 2rem # optional, defaults to the header text size
-    tap_action: { action: none }
   weather:
     show: false # off by default
     entity: weather.home # optional, YAML only; defaults to the View Assist device weather entity
@@ -163,8 +162,9 @@ repeated or reordered. In YAML each element has its own key under `header` (`clo
 `weather`, `timers`, `status_icons`, `menu`) holding its options, and the key is left out while
 they are all defaults. Each has `show` (on by default, except the weather), a `position`
 (`left`, `center` or `right`; elements in the same zone are drawn in the fixed order; by default
-clock and weather left, timers in the middle, status icons and menu right) and (clock only) a
-`tap_action`, plus its own options.
+clock and weather left, timers in the middle, status icons and menu right), plus its own
+options. No element has a `tap_action`: each does what it does on the View Assist dashboard (an
+old `tap_action` is ignored and removed on the next edit).
 
 Older headers with an `elements` list keep working: each element moves to its key (an element
 the list left out stays as it was: the clock, status icons and menu on, the weather and timers
@@ -191,7 +191,9 @@ header's empty space lets taps through to the content underneath; its own items 
   `view_assist.navigate` service, as the timers pill does. It has no `tap_action` option (an old
   one is ignored and removed on the next edit), and isn't tappable off a View Assist device.
 - **Clock**: time only (no date), with seconds and font size options. Like the clock widget, it
-  follows the device / Home Assistant 12/24-hour setting and shows no AM/PM.
+  follows the device / Home Assistant 12/24-hour setting and shows no AM/PM. Tapping it shows the device's home
+  view (dashboard setting `home`) through View Assist's `view_assist.navigate` service; it isn't
+  tappable off a View Assist device.
 - **Timers**: a pill with one View Assist timer: the interval timer due to expire first, or, when
   none is running, the next alarm or reminder. Timers count down, while alarms and reminders show
   their time (with weekday if more than a day away). Sounding timers flash. With two or more
