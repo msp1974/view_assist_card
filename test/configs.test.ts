@@ -99,6 +99,31 @@ describe('configuration helpers', () => {
     expect(configNameError('b', ['a'])).toBeUndefined();
   });
 
+  it("orders each widget's keys: type, then the rest alphabetically (alternates too)", () => {
+    const ordered = orderConfig({
+      type: 'custom:view-assist-card',
+      widgets: [
+        { show_date: true, placement: { row: 2, column: 1 }, type: 'clock', align: 'left' },
+        { scale: 90, card: { type: 'tile', entity: 'light.a' }, type: 'card' },
+      ],
+      alternates: [{ name: 'a', widgets: [{ layout: 'panel', type: 'weather' }] }],
+    } as never);
+    expect(ordered.widgets!.map((widget) => Object.keys(widget))).toEqual([
+      ['type', 'align', 'placement', 'show_date'],
+      ['type', 'card', 'scale'],
+    ]);
+    // Nested options (and an embedded card's own config) keep their order.
+    expect(Object.keys((ordered.widgets![0] as { placement: object }).placement)).toEqual([
+      'row',
+      'column',
+    ]);
+    expect(Object.keys((ordered.widgets![1] as unknown as { card: object }).card)).toEqual([
+      'type',
+      'entity',
+    ]);
+    expect(Object.keys(ordered.alternates![0].widgets![0])).toEqual(['type', 'layout']);
+  });
+
   it('orders the keys: header, background, layout, widgets (alternates too)', () => {
     const ordered = orderConfig({
       widgets: [],

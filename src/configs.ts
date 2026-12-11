@@ -80,17 +80,40 @@ function orderKeys<T extends object>(source: T, order: readonly string[]): T {
 }
 
 /**
+ * A widget's (or card item's) keys: `type` first, the rest alphabetical. Only its own keys: an
+ * embedded card's `card` config (HA's) and nested options keep their order.
+ */
+export function orderWidget<T extends object>(widget: T): T {
+  const keys = Object.keys(widget)
+    .filter((key) => key !== 'type')
+    .sort();
+  return orderKeys(widget, ['type', ...keys]);
+}
+
+const orderWidgets = (widgets: unknown): unknown =>
+  Array.isArray(widgets)
+    ? widgets.map((widget: unknown) =>
+        widget && typeof widget === 'object' && !Array.isArray(widget)
+          ? orderWidget(widget)
+          : widget,
+      )
+    : widgets;
+
+/**
  * The config with its keys in a readable order: type, header, background, night mode, layout,
- * widgets, then the alternates (each name, devices, then the same order).
+ * widgets (each `orderWidget()`), then the alternates (each name, devices, then the same order).
  */
 export function orderConfig(config: ViewAssistCardConfig): ViewAssistCardConfig {
   const ordered = orderKeys(config, CARD_KEY_ORDER);
+  if ('widgets' in ordered)
+    ordered.widgets = orderWidgets(ordered.widgets) as typeof ordered.widgets;
   if (Array.isArray(ordered.alternates)) {
-    ordered.alternates = ordered.alternates.map((alternate) =>
-      alternate && typeof alternate === 'object'
-        ? orderKeys(alternate, ALTERNATE_KEY_ORDER)
-        : alternate,
-    );
+    ordered.alternates = ordered.alternates.map((alternate) => {
+      if (!alternate || typeof alternate !== 'object') return alternate;
+      const next = orderKeys(alternate, ALTERNATE_KEY_ORDER);
+      if ('widgets' in next) next.widgets = orderWidgets(next.widgets) as typeof next.widgets;
+      return next;
+    });
   }
   return ordered;
 }
