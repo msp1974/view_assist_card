@@ -407,7 +407,8 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       --va-todo-paper-shadow: none;
     }
     /* Widget panels and embedded cards: a step up from black, so they still read as panels. */
-    ha-card.night .body {
+    ha-card.night .body,
+    ha-card.night va-card-header {
       --va-card-base-background: var(--va-night-surface-color, #161616);
       --ha-card-background: var(--va-night-surface-color, #161616);
     }
@@ -430,6 +431,10 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       min-height: 0;
       position: relative;
       /* Theme card background, captured for embedded cards' transparency (see widgets/card.ts). */
+      --va-card-base-background: var(--ha-card-background, var(--card-background-color, #fff));
+    }
+    /* The same for the header's pills (the timers element). */
+    va-card-header {
       --va-card-base-background: var(--ha-card-background, var(--card-background-color, #fff));
     }
     /*

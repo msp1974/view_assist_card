@@ -20,7 +20,6 @@ import { validateTransparency } from '../utils/surface';
 import {
   HEADER_POSITIONS,
   MAX_SIZE_CHANGE,
-  MAX_TIMERS,
   STATUS_ATTRIBUTES,
   WEATHER_UNITS,
   type HeaderClockConfig,
@@ -159,10 +158,8 @@ const weather = define<HeaderWeatherConfig>({
   },
   stub: { type: 'weather' },
   tapAction: 'more-info',
-  schema: (t, _config, hass) => [
-    { name: 'entity', selector: { entity: { filter: { domain: 'weather' } } } },
-    formSection('style', weatherStyleFields(t, hass)),
-  ],
+  // The device's weather entity; `entity` is YAML only (not in the editor).
+  schema: (t, _config, hass) => [formSection('style', weatherStyleFields(t, hass))],
   validate: validateWeatherStyle,
   describe: (t, config) => config.entity || t('device_weather_entity'),
 });
@@ -204,26 +201,18 @@ const clock = define<HeaderClockConfig>({
 const timers = define<HeaderTimersConfig>({
   type: 'timers',
   icon: mdiTimerOutline,
-  defaults: { position: 'center', count: 2, show_name: false },
+  defaults: { position: 'center', show_name: false },
   stub: { type: 'timers' },
-  // Unset = the View Assist timers view (see HeaderTimers._action).
-  tapAction: 'navigate',
-  schema: () => [
-    {
-      name: '',
-      type: 'grid',
-      schema: [
-        { name: 'count', selector: { number: { min: 1, max: MAX_TIMERS, step: 1, mode: 'box' } } },
-        { name: 'show_name', selector: { boolean: {} } },
-      ],
-    },
-  ],
-  validate(config, where) {
-    const count = config.count;
-    if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > MAX_TIMERS)) {
-      throw new Error(`${where}: count must be between 1 and ${MAX_TIMERS}`);
-    }
+  // Always the View Assist timers view (see HeaderTimers._action): no tap action option. It
+  // always shows one timer (with a badge for more), so an old tap_action or count is dropped.
+  tapAction: false,
+  normalize(config) {
+    const next = { ...config };
+    delete (next as { tap_action?: unknown }).tap_action;
+    delete (next as { count?: unknown }).count;
+    return next;
   },
+  schema: () => [{ name: 'show_name', selector: { boolean: {} } }],
 });
 
 const statusIcon = define<HeaderStatusIconConfig>({
@@ -281,7 +270,8 @@ const viewAssistIcons = define<HeaderViewAssistIconsConfig>({
   defaults: { position: 'right', show_menu: true },
   stub: { type: 'view_assist_icons' },
   tapAction: false,
-  schema: () => [{ name: 'show_menu', selector: { boolean: {} } }],
+  // No options in the editor (only position); show_menu is YAML only.
+  schema: () => [],
 });
 
 const menu = define<HeaderMenuConfig>({

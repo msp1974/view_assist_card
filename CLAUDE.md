@@ -50,7 +50,7 @@ src/
     types.ts                  window.viewassist shapes (VAStatus, VATimer), getStatusValue()
     store.ts                  Shared watcher for window.viewassist.config
     controller.ts             ViewAssistController (Lit reactive controller)
-    timers.ts                 Upcoming timer selection + countdown formatting
+    timers.ts                 Timer selection (pill / list) + countdown formatting
     status-items.ts           VA status bar items (status_icons/menu) -> icons + actions
     placeholders.ts           {va:path} placeholders in embedded card configs
     devices.ts                loadViewAssistDeviceNames(): VA device names (getAllInstances), editor
@@ -107,7 +107,6 @@ header: # omit (or show: false) for no header
     - type: weather # entity defaults to the VA device weather entity
       position: left
     - type: timers
-      count: 2
     - type: status_icon
       icon: mdi:microphone-off
       attribute: muted # dot path into window.viewassist.config
@@ -287,15 +286,22 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   timers, status_icon, view_assist_icons, menu), each with `position` (`left` | `center` | `right`) and,
   except view_assist_icons (every VA icon has its own action) and menu (it opens the menu),
   `tap_action`. Elements render in
-  their zone in list order. The grid is `1fr auto 1fr` so the center zone stays centred.
+  their zone in list order. The grid is `minmax(0, 1fr) auto minmax(0, 1fr)` so the center zone stays centred (crowded
+  items overlap rather than push it), and `va-card-header-timers` is `z-index: 1`, over anything
+  that runs into it.
   `header.height` (`small` | `default` | `large` | `x_large`) picks a `size-*` class with responsive
   `--va-header-icon-size` / `--header-font-size` clamps (about 0.7× / 1× / 1.35× / 1.8×; medium
-  is `default`, 7cqi icons).
+  is `default`, 7cqi icons). `.header` is a fixed `height: var(--va-header-height,
+--va-header-icon-size)` (content box, one 100% row), never sized by its items, so the body
+  doesn't resize as status icons come and go; taller items overflow it, centred.
+  Status icons are flex boxes (not inline, whose text line made them taller than the header)
+  sized `min(--va-header-icon-size, --va-header-height)`.
   `header.overlay` absolutely positions `va-card-header` over `.body` (z-index 1,
   `pointer-events: none` with items re-enabled), so the body fills the card from the top.
   `resolveHeader()` validates and applies defaults in `setConfig`; `migrateHeader()` (also run by
   `migrateConfig`) turns the old fixed-key header (`weather`/`clock`/`timers`/`status_icons`/
-  `view_assist_icons` with `show`) into elements in the old zone order. The header weather element has `unit` (`none` / `degree` / `full`: `formatTemperature()`
+  `view_assist_icons` with `show`) into elements (the editor calls `view_assist_icons` "Status
+  icons", with no options: `show_menu` is YAML only; `timers` is "Timers") in the old zone order. The header weather element has `unit` (`none` / `degree` / `full`: `formatTemperature()`
   trims HA's formatted value, so the number keeps HA's number format) and `icon_size` /
   `text_size` (-50 to 50 %, step 10, `sizeScale()` -> `--va-header-weather-icon-scale` /
   `--va-header-weather-text-scale`). Element definitions may group fields with `formSection()`
@@ -453,9 +459,16 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   `va` is `undefined` off-device (desktop, editor), so everything must render sensibly without it.
 - Timers: datetimes are ISO strings. Apply `server_time_delta` (`getServerTimeDelta()`) to
   countdowns. Statuses `running` / `snoozed` / `sounding` count as active.
-- Header timers pill: with no `tap_action` it navigates to the device's timers view
-  (`config.dashboard.timers`, a full path; add a missing leading `/` as VA does). Off-device
-  it isn't tappable.
+- Header timers pill: one timer, `pillTimer()` (`viewassist/timers.ts`: the interval timer due
+  first, a sounding one included, else the alarm/reminder due first), plus a `.badge` (inside the pill at its end, never above the header) with
+  `activeTimers().length` when 2 or more (also the pill's `aria-label`, `card.timers.active`).
+  No `count` option (`normalize()` drops an old one; it no longer validates).
+  No `tap_action` (definition `tapAction: false`, `normalize()` drops an old
+  one); tapping performs `view_assist.navigate` (`vaNavigateAction()` in `status-items.ts`,
+  `device`: the VA entity `va.entity_id`, `path`: `config.dashboard.timers`, a missing leading
+  `/` added as VA does). Off-device (no entity or path) it isn't tappable.
+  The pill is 0.85em (`--va-header-pill-font-size`) on `--va-card-base-background` at 75% (25% transparent; the card
+  also sets it on `va-card-header`, night included) with the `--va-theme-*` text colours.
 - Time format `auto` precedence: VA device `display_settings.time_format` (`hour_12`/`hour_24`) →
   HA profile → language (`resolveHourCycle(..., deviceFormat)`). The header clock has no
   `time_format` option (always `auto`; its `normalize()` drops an old key) and renders 12-hour

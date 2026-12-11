@@ -38,8 +38,11 @@ const perform = (service: string, data: Record<string, unknown> = {}): StatusIte
   tap_action: { action: 'perform-action', perform_action: service, data },
 });
 
-const navigate = (ctx: Context, path: string) =>
-  perform('view_assist.navigate', { device: ctx.entityId, path });
+/** Navigate the View Assist device (by its entity) with VA's own service, as its dashboard does. */
+export const vaNavigateAction = (device: string, path: string): StatusItem['action'] =>
+  perform('view_assist.navigate', { device, path });
+
+const navigate = (ctx: Context, path: string) => vaNavigateAction(ctx.entityId, path);
 
 const sensorAttr = (ctx: Context, name: string): unknown =>
   ctx.hass?.states[ctx.entityId]?.attributes[name];

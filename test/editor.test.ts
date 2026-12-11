@@ -466,11 +466,8 @@ describe('header editor', () => {
       new CustomEvent('item-edit', { detail: { index: 0 } }),
     );
     const sub = await elementEditor(editor);
-    const names = (selector: string) =>
-      (shadow(sub, `${selector} ha-form`) as unknown as { schema: { name: string }[] }).schema.map(
-        (f) => f.name,
-      );
-    expect(names('#group-options')).toEqual(['show_menu']);
+    // No options panel (show_menu is YAML only).
+    expect(sub.shadowRoot!.querySelector('#group-options')).toBeNull();
     // Only the position tiles: no tap action form.
     expect(sub.shadowRoot!.querySelector('#group-placement ha-form')).toBeNull();
     expect(
@@ -498,7 +495,6 @@ describe('header editor', () => {
       ),
     ]);
     expect(panels).toEqual([
-      ['Options', ['entity']],
       ['Style', ['tiles:unit', 'icon_size,text_size']],
       ['Position & tap action', ['tiles:position', 'tap_action']],
     ]);
@@ -548,11 +544,11 @@ describe('header editor', () => {
 
   it('hiding keeps the elements, or removes an empty header', async () => {
     let { header, changed } = await headerEditor({
-      header: { elements: [{ type: 'timers', count: 1 }] },
+      header: { elements: [{ type: 'timers', show_name: true }] },
     });
     formChange(shadow(header, 'ha-form'), { show: false });
     expect(changed.mock.lastCall![0].header).toEqual({
-      elements: [{ type: 'timers', count: 1 }],
+      elements: [{ type: 'timers', show_name: true }],
       show: false,
     });
 
@@ -621,11 +617,7 @@ describe('header editor', () => {
     const list = shadow(header, 'va-card-item-list') as HTMLElement & {
       items: { name: string }[];
     };
-    expect(list.items.map((i) => i.name)).toEqual([
-      'Weather',
-      'Clock',
-      'Timers, alarms & reminders',
-    ]);
+    expect(list.items.map((i) => i.name)).toEqual(['Weather', 'Clock', 'Timers']);
   });
 });
 

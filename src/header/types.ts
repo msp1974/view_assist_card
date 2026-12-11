@@ -37,14 +37,13 @@ export interface HeaderClockConfig extends HeaderElementBase {
   font_size?: CssSize;
 }
 
-/** Pill with the next expiring timers / alarms / reminders. */
+/**
+ * Pill with the interval timer due first (else the next alarm / reminder), and a badge with the
+ * number of active timers when there are two or more.
+ */
 export interface HeaderTimersConfig extends HeaderElementBase {
   type: 'timers';
-  /** How many of the next expiring timers/alarms/reminders to show (1-2). */
-  count?: number;
   show_name?: boolean;
-  /** Unset: open the View Assist device's timers view (`config.dashboard.timers`). */
-  tap_action?: ActionConfig;
 }
 
 /**
@@ -120,8 +119,6 @@ export interface ResolvedHeaderConfig {
   height: HeaderHeight;
   overlay: boolean;
 }
-
-export const MAX_TIMERS = 2;
 
 /** Common View Assist status paths, offered as suggestions in the editor. */
 export const STATUS_ATTRIBUTES = [

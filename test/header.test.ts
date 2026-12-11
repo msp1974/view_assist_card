@@ -74,7 +74,7 @@ describe('resolveHeader', () => {
       }),
     ).toEqual({
       elements: [
-        { type: 'timers', position: 'center', count: 2, show_name: false },
+        { type: 'timers', position: 'center', show_name: false },
         {
           type: 'clock',
           position: 'center',
@@ -112,7 +112,8 @@ describe('resolveHeader', () => {
     expect(resolve({ type: 'weather', position: 'top' })).toThrow(
       /header.elements\[0\] \(weather\): position must be one of left, center, right/,
     );
-    expect(resolve({ type: 'timers', count: 3 })).toThrow(/count/);
+    // An old count is ignored (the pill shows one timer).
+    expect(resolve({ type: 'timers', count: 3 })).not.toThrow();
     // An old time_format is ignored.
     expect(resolve({ type: 'clock', time_format: '36' })).not.toThrow();
     expect(resolve({ type: 'clock', font_size: 'huge' })).toThrow(/font_size/);
@@ -145,6 +146,36 @@ describe('header size and overlay', () => {
     const { header } = await createCard({ height, elements: [{ type: 'clock' }] });
     const bar = header.shadowRoot!.querySelector('.header')!;
     expect(bar.classList.contains(`size-${height}`)).toBe(true);
+  });
+
+  it('is a fixed height for its size, whatever it shows', () => {
+    const css = String(
+      (customElements.get('va-card-header') as unknown as { styles: unknown }).styles,
+    );
+    const rule = css.match(/\n\s*\.header \{([^}]*)\}/)![1];
+    expect(rule).toContain('height: var(--va-header-height, var(--va-header-icon-size));');
+    expect(rule).toContain('box-sizing: content-box;');
+    expect(rule).not.toContain('min-height');
+  });
+
+  it('draws the timers pill over other items that run into it', () => {
+    const css = String(
+      (customElements.get('va-card-header') as unknown as { styles: unknown }).styles,
+    );
+    const rule = css.match(/\n\s*va-card-header-timers \{([^}]*)\}/)![1];
+    expect(rule).toContain('position: relative;');
+    expect(rule).toContain('z-index: 1;');
+    expect(css).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);');
+  });
+
+  it('keeps status icons within the header height (no text line around them)', () => {
+    const css = String(
+      (customElements.get('va-card-header') as unknown as { styles: unknown }).styles,
+    );
+    const rule = css.match(/\n\s*\.status-icon \{([^}]*)\}/)![1];
+    expect(rule).toMatch(/--mdc-icon-size:\s*min\(\s*var\(--va-header-icon-size\),/);
+    expect(rule).toContain('display: flex;');
+    expect(rule).toContain('max-height: 100%;');
   });
 
   it('sits in the flow by default, so the content starts below it', async () => {
@@ -322,7 +353,11 @@ describe('timers pill', () => {
     const running = [timer({ expires: '2026-12-02T14:05:00Z' })];
     const { card, header } = await createCard(
       { elements: [{ type: 'timers', ...config }] },
-      { timers: running, config: { dashboard: { timers: timersPath } } },
+      {
+        entity_id: 'sensor.kitchen_va',
+        timers: running,
+        config: { dashboard: { timers: timersPath } },
+      },
     );
     const el = zone(header, 'center').querySelector('va-card-header-timers') as HTMLElement & {
       updateComplete: Promise<boolean>;
@@ -335,31 +370,48 @@ describe('timers pill', () => {
     return { pillEl, handler };
   }
 
-  it("opens the View Assist device's timers view when tapped", async () => {
+  it('draws the timers pill smaller, on the theme card background with theme text', () => {
+    const css = String(
+      (customElements.get('va-card-header-timers') as unknown as { styles: unknown }).styles,
+    );
+    const rule = css.match(/\n\s*\.pill \{([^}]*)\}/)![1];
+    expect(rule).toContain('font-size: var(--va-header-pill-font-size, 0.85em);');
+    expect(rule).toMatch(
+      /background: var\(\s*--va-header-pill-background,\s*color-mix\(\s*in srgb,\s*var\(\s*--va-card-base-background[\s\S]*75%,\s*transparent/,
+    );
+    expect(rule).toContain('color: var(--va-theme-primary-text-color, var(--primary-text-color));');
+  });
+
+  it("navigates the device to its timers view with View Assist's service when tapped", async () => {
     const { pillEl, handler } = await tapPill({}, '/view-assist/alarm');
     expect(pillEl.getAttribute('role')).toBe('button');
     expect(handler.mock.calls[0][0].detail).toEqual({
       action: 'tap',
-      config: { tap_action: { action: 'navigate', navigation_path: '/view-assist/alarm' } },
+      config: {
+        tap_action: {
+          action: 'perform-action',
+          perform_action: 'view_assist.navigate',
+          data: { device: 'sensor.kitchen_va', path: '/view-assist/alarm' },
+        },
+      },
     });
   });
 
   it('adds the leading slash View Assist allows to be left out', async () => {
     const { handler } = await tapPill({}, 'view-assist/alarm');
-    expect(handler.mock.calls[0][0].detail.config.tap_action.navigation_path).toBe(
-      '/view-assist/alarm',
-    );
+    expect(handler.mock.calls[0][0].detail.config.tap_action.data.path).toBe('/view-assist/alarm');
   });
 
-  it('uses a configured tap action instead, and none turns tapping off', async () => {
+  it('ignores an old tap action, which the editor drops', async () => {
     const tap_action = { action: 'navigate', navigation_path: '/lovelace/timers' };
-    expect(
-      (await tapPill({ tap_action }, '/view-assist/alarm')).handler.mock.calls[0][0].detail,
-    ).toEqual({ action: 'tap', config: { tap_action } });
-    document.body.innerHTML = '';
-    const none = await tapPill({ tap_action: { action: 'none' } }, '/view-assist/alarm');
-    expect(none.handler).not.toHaveBeenCalled();
-    expect(none.pillEl.hasAttribute('role')).toBe(false);
+    const { handler } = await tapPill({ tap_action }, '/view-assist/alarm');
+    expect(handler.mock.calls[0][0].detail.config.tap_action.perform_action).toBe(
+      'view_assist.navigate',
+    );
+    const { getHeaderElement } = await import('../src/header/elements');
+    const timers = getHeaderElement('timers')!;
+    expect(timers.tapAction).toBe(false);
+    expect(timers.normalize!({ type: 'timers', tap_action } as never)).toEqual({ type: 'timers' });
   });
 
   it('is not tappable without a timers view', async () => {
@@ -373,32 +425,76 @@ describe('timers pill', () => {
     expect(el.shadowRoot!.querySelector('.pill')).toBeNull();
   });
 
-  it('shows the next two, soonest first, sounding first', async () => {
+  const badge = (el: HTMLElement) => el.shadowRoot!.querySelector('.badge');
+
+  it('shows only the interval timer due first, before any alarm or reminder', async () => {
     const el = await pill([
+      timer({ expires: '2026-12-02T14:01:00Z', timer_class: 'alarm' }),
       timer({ expires: '2026-12-02T15:00:00Z' }),
       timer({ expires: '2026-12-02T14:04:30Z' }),
-      timer({ expires: '2026-12-02T14:10:00Z' }),
+      timer({ expires: '2026-12-02T14:10:00Z', timer_class: 'reminder' }),
+    ]);
+    expect(values(el)).toEqual(['4:30']);
+    expect(el.shadowRoot!.querySelectorAll('.timer')).toHaveLength(1);
+  });
+
+  it('shows a sounding interval timer, since it expired first', async () => {
+    const el = await pill([
+      timer({ expires: '2026-12-02T14:04:30Z' }),
       timer({ expires: '2026-12-02T13:59:00Z', status: 'sounding' }),
     ]);
-    expect(values(el)).toEqual(['0:00', '4:30']);
+    expect(values(el)).toEqual(['0:00']);
     expect(el.shadowRoot!.querySelector('.sounding')).not.toBeNull();
   });
 
-  it('respects count and show_name', async () => {
+  it('badges the number of active timers when two or more are running', async () => {
+    const el = await pill([
+      timer({ expires: '2026-12-02T14:04:30Z' }),
+      timer({ expires: '2026-12-02T15:00:00Z' }),
+      timer({ expires: '2026-12-02T18:30:00Z', timer_class: 'alarm' }),
+      timer({ expires: '2026-12-02T13:00:00Z', status: 'expired' }),
+    ]);
+    expect(badge(el)?.textContent).toBe('3');
+    expect(el.shadowRoot!.querySelector('.pill')!.getAttribute('aria-label')).toBe(
+      '3 timers running',
+    );
+  });
+
+  it('has no badge for a single timer', async () => {
+    const el = await pill([timer({ expires: '2026-12-02T14:04:30Z' })]);
+    expect(badge(el)).toBeNull();
+    expect(el.shadowRoot!.querySelector('.pill')!.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('shows the name when set', async () => {
     const el = await pill([timer({ expires: '2026-12-02T15:01:05Z', name: 'Pasta' })], {
-      count: 1,
       show_name: true,
     });
     expect(values(el)).toEqual(['1:01:05']);
     expect(el.shadowRoot!.querySelector('.name')?.textContent).toBe('Pasta');
   });
 
-  it('shows alarm time of day, with weekday when not within a day', async () => {
-    const el = await pill([
-      timer({ expires: '2026-12-02T18:30:00Z', timer_class: 'alarm' }),
+  it('ignores an old count, which the editor drops', async () => {
+    const el = await pill(
+      [timer({ expires: '2026-12-02T14:04:30Z' }), timer({ expires: '2026-12-02T15:00:00Z' })],
+      { count: 2 },
+    );
+    expect(values(el)).toEqual(['4:30']);
+    const { getHeaderElement } = await import('../src/header/elements');
+    expect(getHeaderElement('timers')!.normalize!({ type: 'timers', count: 2 } as never)).toEqual({
+      type: 'timers',
+    });
+  });
+
+  it('shows the next alarm when no interval timer runs: time of day, or weekday', async () => {
+    let el = await pill([
       timer({ expires: '2026-12-04T07:00:00Z', timer_class: 'reminder' }),
+      timer({ expires: '2026-12-02T18:30:00Z', timer_class: 'alarm' }),
     ]);
-    expect(values(el)).toEqual(['18:30', 'Fri 07:00']);
+    expect(values(el)).toEqual(['18:30']);
+    document.body.innerHTML = '';
+    el = await pill([timer({ expires: '2026-12-04T07:00:00Z', timer_class: 'reminder' })]);
+    expect(values(el)).toEqual(['Fri 07:00']);
   });
 
   it('counts down each second using the server time delta', async () => {

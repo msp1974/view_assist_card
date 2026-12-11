@@ -17,7 +17,7 @@ header:
   overlay: false # true: draw the header over the content, which starts at the top
   elements: # drawn in their position's zone, in list order
     - type: weather
-      entity: weather.home # optional, defaults to the View Assist device weather entity
+      entity: weather.home # optional, YAML only; defaults to the View Assist device weather entity
       position: left # left | center | right
       unit: full # none (21) | degree (21°) | full (21 °C, default)
       icon_size: 0 # -50 to 50: % smaller / larger than the header's icons
@@ -30,9 +30,7 @@ header:
       tap_action: { action: none }
     - type: timers
       position: center
-      count: 2 # next 1-2 expiring timers / alarms / reminders
       show_name: false
-      # tap_action: defaults to the device's View Assist timers view; set one to override
     - type: status_icon
       icon: mdi:microphone-off
       attribute: muted # value in the View Assist device status (dot paths allowed)
@@ -48,7 +46,7 @@ header:
       color: amber
     - type: view_assist_icons # the device's own View Assist status icons
       position: right
-      show_menu: true # include the menu button / open-menu items
+      show_menu: true # include the menu button / open-menu items (YAML only)
 layout:
   type: grid # layout: grid  (shorthand also accepted); the default
   columns: 1
@@ -173,8 +171,14 @@ icons).
 
 `height` sets the size of the header's icons and text, and so its height: `small` (about 0.7×),
 `default` (medium), `large` (about 1.35×) or `x_large` (about 1.8×). Every size scales with the card width between a minimum and a
-maximum, so it suits phones and large wall displays alike. Themes can still override the text size
-with `--va-header-font-size`.
+maximum, so it suits phones and large wall displays alike. The height is fixed by the size (the
+icon size plus padding), not by what the header shows, so the layout below doesn't move when
+status icons appear or disappear; anything taller overflows it, centred. Themes can still
+override the text size with `--va-header-font-size` and the height with `--va-header-height`.
+
+The timers pill sits on the theme's card background (the night palette in night mode) with the
+theme's text colour, 25% see-through, drawn over any other header item that runs into it, at 0.85× the header text. Themes can override these with
+`--va-header-pill-background` and `--va-header-pill-font-size`.
 
 `overlay: true` draws the header over the content instead of above it, so the layout (e.g. a grid
 or a full-page widget) starts at the very top of the screen and uses the whole height. The
@@ -183,12 +187,16 @@ header's empty space lets taps through to the content underneath; its own items 
 - **Weather**: condition icon and current temperature.
 - **Clock**: time only (no date), with seconds and font size options. Like the clock widget, it
   follows the device / Home Assistant 12/24-hour setting and shows no AM/PM.
-- **Timers**: a pill with the next expiring View Assist timers, alarms and reminders. Timers count
-  down, while alarms and reminders show their time (with weekday if more than a day away). Sounding
-  timers flash. Tapping it opens the device's timers view, as set in its View Assist dashboard
-  settings (`timers`, by default `/view-assist/alarm`), unless you set a `tap_action`
-  (`action: none` turns tapping off).
-- **View Assist status icons**: the device's own status bar, exactly as on the stock View Assist
+- **Timers**: a pill with one View Assist timer: the interval timer due to expire first, or, when
+  none is running, the next alarm or reminder. Timers count down, while alarms and reminders show
+  their time (with weekday if more than a day away). Sounding timers flash. With two or more
+  timers, alarms and reminders active, a badge at the end of the pill shows how many (themable with
+  `--va-header-pill-badge-color` / `--va-header-pill-badge-text-color`). An old `count` option is
+  ignored and removed on the next edit. Tapping it shows the device's timers view, as set in its View Assist dashboard
+  settings (`timers`, by default `/view-assist/alarm`), through View Assist's
+  `view_assist.navigate` service. It has no `tap_action` option (an old one is ignored and
+  removed on the next edit), and isn't tappable off a View Assist device.
+- **Status icons** (`view_assist_icons`): the device's own status bar, exactly as on the stock View Assist
   dashboard: mic muted, do not disturb, hold, `view:`/`entity:`/`service:` items added with
   `view_assist.add_status_item`, and the menu. Tapping does the same as on the dashboard, so this
   element has no `tap_action` of its own.

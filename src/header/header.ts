@@ -83,6 +83,7 @@ export class VACardHeader extends LitElement {
             .config=${element}
             .timers=${this.va?.timers}
             .timersPath=${this.va?.config?.dashboard?.timers}
+            .device=${this.va?.entity_id}
             .deviceTimeFormat=${deviceTimeFormat}
             .preview=${this.preview}
           ></va-card-header-timers>
@@ -172,8 +173,9 @@ export class VACardHeader extends LitElement {
     /*
      * Sizes scale with the card width (cqi) between a minimum and maximum, so the header suits a
      * phone and a large wall display alike. Relative to small: medium (the default) about 1.4x,
-     * large about 1.9x, extra large about 2.5x. The header's height follows from its icons plus
-     * padding.
+     * large about 1.9x, extra large about 2.5x. The header's height is fixed by its size (the icon
+     * size plus padding), never by what it shows, so the layout below doesn't move when status
+     * icons come and go.
      */
     .size-small {
       --va-header-icon-size: clamp(20px, 5cqi, 56px);
@@ -193,11 +195,20 @@ export class VACardHeader extends LitElement {
     }
     .header {
       display: grid;
-      /* Equal side columns keep the center zone truly centred. */
-      grid-template-columns: 1fr auto 1fr;
+      /*
+       * Equal side columns keep the center zone truly centred. They may shrink below their
+       * content (minmax 0), so a crowded header overlaps instead of pushing the center off.
+       */
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       align-items: center;
       gap: 8px;
-      min-height: var(--va-header-icon-size);
+      /*
+       * Fixed: taller items (a larger weather icon, an icon's text line) overflow it, centred,
+       * instead of growing it. Content box, so the padding is added.
+       */
+      box-sizing: content-box;
+      height: var(--va-header-height, var(--va-header-icon-size));
+      grid-template-rows: 100%;
       padding: var(--va-header-padding, 8px 16px 0);
       font-size: var(--va-header-font-size, var(--header-font-size));
       color: var(--va-header-color, var(--primary-text-color));
@@ -205,6 +216,11 @@ export class VACardHeader extends LitElement {
     /* Overlaid on the content the header ignores taps (see the card); its items still take them. */
     .zone > * {
       pointer-events: auto;
+    }
+    /* The timers pill sits over any other header item that runs into it, in any zone. */
+    va-card-header-timers {
+      position: relative;
+      z-index: 1;
     }
     .zone {
       display: flex;
@@ -221,8 +237,23 @@ export class VACardHeader extends LitElement {
     .right {
       justify-content: flex-end;
     }
+    /*
+     * ha-icon is inline by default, so its icon sits on a text line of the header's (larger) font,
+     * whose line height made the box taller than the header. As a flex box it is exactly the icon,
+     * which is never taller than the header (a themed --va-header-height smaller than the icon
+     * size shrinks it).
+     */
     .status-icon {
-      --mdc-icon-size: var(--va-header-icon-size);
+      --mdc-icon-size: min(
+        var(--va-header-icon-size),
+        var(--va-header-height, var(--va-header-icon-size))
+      );
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      max-height: 100%;
+      line-height: 0;
     }
     .status-icon[role='button'] {
       cursor: pointer;

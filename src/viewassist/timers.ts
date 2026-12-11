@@ -30,11 +30,26 @@ function sortTimers(timers: VATimer[]): VATimer[] {
   );
 }
 
-/** The next `count` active timers: sounding first, then soonest to expire. */
-export function upcomingTimers(timers: readonly VATimer[] | null | undefined, count: number) {
-  return sortTimers(
-    (timers ?? []).filter((timer) => ACTIVE.has(timer.status) && timerExpiry(timer) !== Infinity),
-  ).slice(0, count);
+/** Every active timer (running, snoozed or sounding) with an expiry, in no particular order. */
+export function activeTimers(timers: readonly VATimer[] | null | undefined): VATimer[] {
+  return (timers ?? []).filter(
+    (timer) => ACTIVE.has(timer.status) && timerExpiry(timer) !== Infinity,
+  );
+}
+
+/**
+ * The one timer the header pill shows: the interval timer due to expire first (a sounding one
+ * has already expired, so it comes first), else the alarm or reminder due first.
+ */
+export function pillTimer(timers: readonly VATimer[] | null | undefined): VATimer | undefined {
+  const active = activeTimers(timers);
+  const interval = active.filter(isIntervalTimer);
+  const soonest = (list: VATimer[]) =>
+    list.reduce<VATimer | undefined>(
+      (best, timer) => (!best || timerExpiry(timer) < timerExpiry(best) ? timer : best),
+      undefined,
+    );
+  return soonest(interval) ?? soonest(active);
 }
 
 /** Every timer worth showing in a full list (including expired ones still to be dismissed). */
