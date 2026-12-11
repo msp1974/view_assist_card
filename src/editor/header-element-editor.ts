@@ -28,8 +28,7 @@ export class HeaderElementEditor extends LitElement {
     if (!this.hass || !definition) return nothing;
     const t = scopedLocalize(this.hass, 'editor.header');
     const data = { ...definition.defaults, ...this.config } as HeaderElementConfig;
-    const icon =
-      this.config.type === 'status_icon' ? { name: this.config.icon } : { path: definition.icon };
+    const icon = { path: definition.icon };
     // The element's own options (split into panels by formSection(): loose fields in Options,
     // then e.g. Style), then where it sits and what a tap does.
     const all = headerElementSchema(definition, t, data, this.hass);

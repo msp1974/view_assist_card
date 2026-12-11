@@ -20,14 +20,12 @@ import { validateTransparency } from '../utils/surface';
 import {
   HEADER_POSITIONS,
   MAX_SIZE_CHANGE,
-  STATUS_ATTRIBUTES,
   WEATHER_UNITS,
   type HeaderClockConfig,
   type HeaderElementConfig,
   type HeaderElementType,
   type HeaderMenuConfig,
   type HeaderPosition,
-  type HeaderStatusIconConfig,
   type HeaderTimersConfig,
   type HeaderViewAssistIconsConfig,
   type HeaderWeatherConfig,
@@ -40,11 +38,11 @@ import {
  */
 export interface HeaderElementDefinition<C extends HeaderElementConfig = HeaderElementConfig> {
   type: C['type'];
-  /** MDI path for the editor list; status icons show their own icon instead. */
+  /** MDI path for the editor list. */
   icon: string;
-  /** Option values used when not set (always including `position`). */
+  /** Option values used when not set (always including `show` and `position`). */
   defaults: Partial<C>;
-  /** Inserted by "Add element". */
+  /** The element with no options set. */
   stub: C;
   /**
    * The element's own options, before the shared position (and tap action) fields. `t` is scoped
@@ -56,7 +54,7 @@ export interface HeaderElementDefinition<C extends HeaderElementConfig = HeaderE
   tapAction: string | false;
   /** Drop options that no longer apply; the editor calls it before stripping defaults. */
   normalize?(config: C): C;
-  /** Throw for invalid config; `where` is e.g. `header.elements[0] (clock)`. */
+  /** Throw for invalid config; `where` is e.g. `header.clock`. */
   validate?(config: C, where: string): void;
   /** Summary line for the editor list (before the position). */
   describe?(t: Translate, config: C): string | undefined;
@@ -150,25 +148,32 @@ const weather = define<HeaderWeatherConfig>({
   type: 'weather',
   icon: mdiWeatherPartlyCloudy,
   defaults: {
+    show: false,
     position: 'left',
-    tap_action: { action: 'more-info' },
     unit: 'full',
     icon_size: 0,
     text_size: 0,
   },
   stub: { type: 'weather' },
-  tapAction: 'more-info',
+  // Always the View Assist weather view (see HeaderWeather._action): no tap action option, and
+  // an old one is dropped.
+  tapAction: false,
+  normalize(config) {
+    const next = { ...config };
+    delete (next as { tap_action?: unknown }).tap_action;
+    return next;
+  },
   // The device's weather entity; `entity` is YAML only (not in the editor).
   schema: (t, _config, hass) => [formSection('style', weatherStyleFields(t, hass))],
   validate: validateWeatherStyle,
-  describe: (t, config) => config.entity || t('device_weather_entity'),
 });
 
 const clock = define<HeaderClockConfig>({
   type: 'clock',
   icon: mdiClockOutline,
   defaults: {
-    position: 'center',
+    show: true,
+    position: 'left',
     show_seconds: false,
     tap_action: { action: 'none' },
   },
@@ -201,7 +206,7 @@ const clock = define<HeaderClockConfig>({
 const timers = define<HeaderTimersConfig>({
   type: 'timers',
   icon: mdiTimerOutline,
-  defaults: { position: 'center', show_name: false },
+  defaults: { show: true, position: 'center', show_name: false },
   stub: { type: 'timers' },
   // Always the View Assist timers view (see HeaderTimers._action): no tap action option. It
   // always shows one timer (with a badge for more), so an old tap_action or count is dropped.
@@ -215,60 +220,11 @@ const timers = define<HeaderTimersConfig>({
   schema: () => [{ name: 'show_name', selector: { boolean: {} } }],
 });
 
-const statusIcon = define<HeaderStatusIconConfig>({
-  type: 'status_icon',
-  icon: '',
-  defaults: { position: 'right', tap_action: { action: 'none' } },
-  // A working example: shown while the microphone is muted.
-  stub: { type: 'status_icon', icon: 'mdi:microphone-off', attribute: 'muted' },
-  tapAction: 'none',
-  schema: () => [
-    {
-      name: '',
-      type: 'grid',
-      schema: [
-        { name: 'icon', required: true, selector: { icon: {} } },
-        { name: 'name', selector: { text: {} } },
-      ],
-    },
-    {
-      name: 'attribute',
-      required: true,
-      selector: {
-        select: { mode: 'dropdown', custom_value: true, options: [...STATUS_ATTRIBUTES] },
-      },
-    },
-    {
-      name: '',
-      type: 'grid',
-      schema: [
-        { name: 'state', selector: { text: {} } },
-        { name: 'state_not', selector: { text: {} } },
-      ],
-    },
-    { name: 'color', selector: { ui_color: {} } },
-  ],
-  validate(config, where) {
-    if (typeof config.icon !== 'string' || typeof config.attribute !== 'string') {
-      throw new Error(`${where}: icon and attribute are required`);
-    }
-  },
-  describe(_t, config) {
-    const condition =
-      config.state !== undefined
-        ? `= ${String(config.state)}`
-        : config.state_not !== undefined
-          ? `≠ ${String(config.state_not)}`
-          : '';
-    return [config.name, `${config.attribute} ${condition}`.trim()].filter(Boolean).join(' · ');
-  },
-});
-
 const viewAssistIcons = define<HeaderViewAssistIconsConfig>({
-  type: 'view_assist_icons',
+  type: 'status_icons',
   icon: mdiDotsHorizontalCircleOutline,
-  defaults: { position: 'right', show_menu: true },
-  stub: { type: 'view_assist_icons' },
+  defaults: { show: true, position: 'right', show_menu: true },
+  stub: { type: 'status_icons' },
   tapAction: false,
   // No options in the editor (only position); show_menu is YAML only.
   schema: () => [],
@@ -277,7 +233,7 @@ const viewAssistIcons = define<HeaderViewAssistIconsConfig>({
 const menu = define<HeaderMenuConfig>({
   type: 'menu',
   icon: mdiMenu,
-  defaults: { position: 'right', transparency: 0 },
+  defaults: { show: true, position: 'right', transparency: 0 },
   stub: { type: 'menu' },
   tapAction: false,
   // The panel sizes itself to its items: an old width option is dropped.
@@ -297,12 +253,11 @@ const menu = define<HeaderMenuConfig>({
   describe: (_t, config) => config.name || undefined,
 });
 
-/** In "Add element" order. */
+/** In the fixed `HEADER_ELEMENT_TYPES` order. */
 const HEADER_ELEMENT_LIST: HeaderElementDefinition[] = [
-  weather,
   clock,
+  weather,
   timers,
-  statusIcon,
   viewAssistIcons,
   menu,
 ];

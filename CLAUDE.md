@@ -45,7 +45,6 @@ src/
     header.ts                 <va-card-header>: renders each element in its left/center/right zone
     weather.ts, clock.ts,     Header items with their own update logic
     timers.ts
-    status-icons.ts           Status icon conditions + HA colour names
   viewassist/
     types.ts                  window.viewassist shapes (VAStatus, VATimer), getStatusValue()
     store.ts                  Shared watcher for window.viewassist.config
@@ -75,7 +74,7 @@ src/
     add-picker.ts             <va-card-add-picker>: "+ Add ..." pill that lists the types to add
     background-editor.ts      Background options (Background page)
     night-mode-editor.ts      Night mode options (Night mode page)
-    header-editor.ts          Header page: show toggle + element list (add / reorder / remove / open)
+    header-editor.ts          Header page: show toggle + fixed element list (show switch / open)
     header-element-editor.ts  One header element's options (sub-editor)
     widget-list.ts            Add / reorder / remove / open widgets
     widget-editor.ts          One widget's options (sub-editor)
@@ -102,16 +101,13 @@ scripts/deploy.mjs            Copy bundle into View Assist
 
 ```yaml
 type: custom:view-assist-card
-header: # omit (or show: false) for no header
-  elements:
-    - type: weather # entity defaults to the VA device weather entity
-      position: left
-    - type: timers
-    - type: status_icon
-      icon: mdi:microphone-off
-      attribute: muted # dot path into window.viewassist.config
-      position: right
-      tap_action: { action: perform-action, perform_action: ... }
+header: # omit (or show: false) for no header; {} = every element at its defaults
+  # A key per element type, only with options that differ from its defaults.
+  weather: # entity defaults to the VA device weather entity
+    show: true # weather is off by default; the rest on
+  status_icons:
+    position: left
+  menu: { show: false }
 layout: # or shorthand `layout: grid`
   type: grid
   columns: 1
@@ -282,13 +278,30 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   `VAWidget.shouldUpdate` skips `hass` updates unless an entity from the widget's `entities` getter
   changed (or locale/theme/connection did). The card re-renders on every `hass`, which is cheap
   because it only re-binds properties.
-- **Header** (`src/header/`) is card chrome, not a layout: a list of `elements` (weather, clock,
-  timers, status_icon, view_assist_icons, menu), each with `position` (`left` | `center` | `right`) and,
-  except view_assist_icons (every VA icon has its own action) and menu (it opens the menu),
-  `tap_action`. Elements render in
-  their zone in list order. The grid is `minmax(0, 1fr) auto minmax(0, 1fr)` so the center zone stays centred (crowded
-  items overlap rather than push it), and `va-card-header-timers` is `z-index: 1`, over anything
-  that runs into it.
+- **Header** (`src/header/`) is card chrome, not a layout. Its YAML has a key per element type
+  (`HEADER_ELEMENT_TYPES`, also the fixed order in the editor and within a zone: clock,
+  weather, timers, status_icons, menu) holding that element's options without `type`, left out
+  while all are defaults (`setHeaderElement()` in `header/config.ts`: normalize, `stripDefaults`,
+  drop `type`, delete the key when empty; `headerElements()` reads them back as a typed list
+  for the editor). Every definition's `defaults` include `show` (weather false, the rest true)
+  and `position`; only the clock has a `tap_action` (weather and timers navigate to their VA
+  view, every VA status icon has its own action, the menu opens the menu). Weather and timers
+  taps use `vaViewAction(device, path)` (`status-items.ts`: `view_assist.navigate` with
+  `va.entity_id` and `config.dashboard.weather` / `.timers`, a missing leading `/` added,
+  undefined off-device or without a path, so not tappable); their definitions have `tapAction:
+false` (the editor's panel is then just "Position") and `normalize()` drops an old
+  `tap_action`. The weather widget's element mode passes no device, so it isn't tappable.
+  `migrateHeader()` (run by `migrateConfig` in `setConfig` and the editor) turns an older
+  `elements` list into keys (first entry per type, `show` set from the list: unlisted clock,
+  status icons and menu were on (`ON_WHEN_UNLISTED`), weather and timers off; repeats and the
+  removed custom `status_icon` (`REMOVED_TYPES`) dropped; `view_assist_icons` renamed
+  `status_icons` (`RENAMED_TYPES`)), a pre-list `view_assist_icons` key into `status_icons`
+  (off unless `show: true`), and drops a `status_icons` array (old custom icons); untouched
+  headers are returned as-is. `resolveHeader()` checks an `elements` list as written (unknown
+  types throw), then validates each key (`header.<type>: ...` errors) and keeps only shown
+  elements, in the fixed order. The grid is `minmax(0, 1fr) auto minmax(0, 1fr)` so the center
+  zone stays centred (crowded items overlap rather than push it), and `va-card-header-timers` is
+  `z-index: 1`, over anything that runs into it.
   `header.height` (`small` | `default` | `large` | `x_large`) picks a `size-*` class with responsive
   `--va-header-icon-size` / `--header-font-size` clamps (about 0.7× / 1× / 1.35× / 1.8×; medium
   is `default`, 7cqi icons). `.header` is a fixed `height: var(--va-header-height,
@@ -298,22 +311,24 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   sized `min(--va-header-icon-size, --va-header-height)`.
   `header.overlay` absolutely positions `va-card-header` over `.body` (z-index 1,
   `pointer-events: none` with items re-enabled), so the body fills the card from the top.
-  `resolveHeader()` validates and applies defaults in `setConfig`; `migrateHeader()` (also run by
-  `migrateConfig`) turns the old fixed-key header (`weather`/`clock`/`timers`/`status_icons`/
-  `view_assist_icons` with `show`) into elements (the editor calls `view_assist_icons` "Status
-  icons", with no options: `show_menu` is YAML only; `timers` is "Timers") in the old zone order. The header weather element has `unit` (`none` / `degree` / `full`: `formatTemperature()`
+  The editor calls `status_icons` "Status icons", with no options (`show_menu` is YAML only).
+  The header weather element has `unit` (`none` / `degree` / `full`: `formatTemperature()`
   trims HA's formatted value, so the number keeps HA's number format) and `icon_size` /
   `text_size` (-50 to 50 %, step 10, `sizeScale()` -> `--va-header-weather-icon-scale` /
   `--va-header-weather-text-scale`). Element definitions may group fields with `formSection()`
   (the element editor makes each a panel, e.g. Style, after Options; `iconChoice()` fields render
   as tiles anywhere) and take `hass` in `schema()` (the weather unit tiles show an example in
-  HA's temperature unit, `weatherUnitExample()`). New element types follow
-  the widget pattern: config type in `types.ts`, a definition in `elements.ts` (`defaults` incl.
-  `position`, `stub`, own `schema`, `tapAction` default or false, `normalize`, `validate`,
-  `describe`), a
-  render case in `header.ts`, and `editor.header.element_types.*` / `fields.*` strings. The editor
-  has no per-element code: `header-editor.ts` lists and adds elements, `header-element-editor.ts`
-  renders the definition schema plus position and tap action (`headerElementSchema`).
+  HA's temperature unit, `weatherUnitExample()`). A new element type needs: config type in
+  `types.ts` and an entry in `HEADER_ELEMENT_TYPES`, a definition in `elements.ts` (`defaults`
+  incl. `show` and `position`, `stub`, own `schema`, `tapAction` default or false, `normalize`, `validate`,
+  `describe`), a render case in `header.ts`, and `editor.header.element_types.*` / `fields.*`
+  strings. The editor has no per-element code: `header-editor.ts` lists every element
+  (`va-card-item-list` with `fixed`: no add / move / remove; each item's `shown` renders an
+  `ha-switch` firing `item-toggled`, and off rows are muted), `header-element-editor.ts` renders
+  the definition schema plus position and tap action (`headerElementSchema`); the main editor
+  stores its result with `setHeaderElement()`. Toggles write `show` only where it differs from
+  the default. Turning the header on with no config writes `header: {}`; hiding it drops the
+  header when no element is on.
 - Logic shared with a widget (e.g. the header clock and clock widget both use `ClockController` +
   `formatTimeParts`) lives in `utils/`, never duplicated. The header clock is time-only by design;
   the date belongs to the clock widget.
@@ -348,7 +363,9 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
 - **Card menu**: a `menu` header element (`HeaderMenuConfig`: `position`, default right,
   `name`, text beside the icon, and the panel's `transparency` 0-100; no `tap_action`; an old
   `width` is dropped by `normalize()`; its editor schema is empty, so name and transparency are
-  YAML only) renders a `.menu-button`
+  YAML only) renders a `.menu-button` only while `isMenuButtonVisible(va)` (`status-items.ts`:
+  `display_settings.menu_config === 'menu_enabled_button_visible'`, shared with the status
+  bar's menu item; also in `preview` off-device)
   that fires `va-card-menu-open` (`{ trigger, panel: { transparency } }`). The card renders `<va-card-menu>` (`src/menu/menu.ts`) last
   in `ha-card` only while the header has a menu element, and its `_openMenu` calls `show(trigger, panel)`. The panel is `max-content` wide (capped at 100%), then
   `_fitWidth()` (in `updated` while open, before paint) measures it and sets that × `MENU_WIDTH_FACTOR`
@@ -464,9 +481,7 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   `activeTimers().length` when 2 or more (also the pill's `aria-label`, `card.timers.active`).
   No `count` option (`normalize()` drops an old one; it no longer validates).
   No `tap_action` (definition `tapAction: false`, `normalize()` drops an old
-  one); tapping performs `view_assist.navigate` (`vaNavigateAction()` in `status-items.ts`,
-  `device`: the VA entity `va.entity_id`, `path`: `config.dashboard.timers`, a missing leading
-  `/` added as VA does). Off-device (no entity or path) it isn't tappable.
+  one); tapping performs `view_assist.navigate` (`vaViewAction()`, see Header above).
   The pill is 0.85em (`--va-header-pill-font-size`) on `--va-card-base-background` at 75% (25% transparent; the card
   also sets it on `va-card-header`, night included) with the `--va-theme-*` text colours.
 - Time format `auto` precedence: VA device `display_settings.time_format` (`hour_12`/`hour_24`) →
@@ -484,9 +499,8 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   editor tiles: 12/24 hour, then the time styles for it (all four for `auto`, two for `24`),
   labelled with 9:05 written in each (`timeStyleExample()`); the unset tile shows as selected
   through the schema field's `default` (the widget editor's icon tiles fall back to it).
-- **Two kinds of header status icons.** `status_icon` elements are user-defined icons with
-  conditions on VA values. A `view_assist_icons` element shows the device's own status bar (`status_icons` +
-  `menu_items` from VA). `status-items.ts` must stay behaviour-compatible with the stock VA
+- **Header status icons.** The `status_icons` element shows the device's own status bar
+  (`status_icons` + `menu_items` from VA); custom `status_icon` elements were removed. `status-items.ts` must stay behaviour-compatible with the stock VA
   dashboard (`status_icons_content` + item templates in VA's dashboard.yaml): same system item
   names, icons and services, the `view:`/`entity:`/`service:` formats, current-view hiding, and menu
   order. When VA adds items there, add them here too.

@@ -38,9 +38,27 @@ const perform = (service: string, data: Record<string, unknown> = {}): StatusIte
   tap_action: { action: 'perform-action', perform_action: service, data },
 });
 
+/** The device's menu is on with its button shown (VA dashboard `menu_config`). */
+export const isMenuButtonVisible = (status: VAStatus | undefined): boolean =>
+  status?.config?.dashboard?.display_settings?.menu_config === 'menu_enabled_button_visible';
+
 /** Navigate the View Assist device (by its entity) with VA's own service, as its dashboard does. */
 export const vaNavigateAction = (device: string, path: string): StatusItem['action'] =>
   perform('view_assist.navigate', { device, path });
+
+/**
+ * Show one of the device's views (e.g. its `config.dashboard.timers` or `weather` path) with
+ * `view_assist.navigate`, so VA knows the device moved there. VA adds a missing leading slash, so
+ * do the same. Undefined off-device or without a path (nothing to tap).
+ */
+export function vaViewAction(
+  device: string | null | undefined,
+  path: string | null | undefined,
+): StatusItem['action'] | undefined {
+  const trimmed = path?.trim();
+  if (!device || !trimmed) return undefined;
+  return vaNavigateAction(device, trimmed.startsWith('/') ? trimmed : `/${trimmed}`);
+}
 
 const navigate = (ctx: Context, path: string) => vaNavigateAction(ctx.entityId, path);
 
@@ -213,10 +231,7 @@ export function resolveStatusItems(
     seen.add(name);
     items.push(item);
   }
-  if (
-    showMenu &&
-    status.config?.dashboard?.display_settings?.menu_config === 'menu_enabled_button_visible'
-  ) {
+  if (showMenu && isMenuButtonVisible(status)) {
     items.push(resolveItem('menu', ctx)!);
   }
   return items;

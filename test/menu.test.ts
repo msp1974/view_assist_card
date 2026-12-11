@@ -7,7 +7,13 @@ import { mockEntity, mockHass } from './helpers';
 
 type Updatable = HTMLElement & { updateComplete: Promise<boolean>; requestUpdate(): void };
 
+/** The device's menu on, with its button shown: the only time the menu element shows. */
+const MENU_ON: VAStatus = {
+  config: { dashboard: { display_settings: { menu_config: 'menu_enabled_button_visible' } } },
+};
+
 const STATUS: VAStatus = {
+  ...MENU_ON,
   entity_id: 'sensor.kitchen_va',
   // As View Assist loads them from dashboard/menu.yaml: the action name with its options beside it.
   card_menu_items: [
@@ -61,9 +67,11 @@ describe('header menu element', () => {
     // No options panel in the editor: name and transparency are YAML only.
     expect(menu.schema((k) => k, { type: 'menu' })).toEqual([]);
     expect(menu.describe!((k) => k, { type: 'menu', name: 'More' })).toBe('More');
-    expect(resolveHeader({ elements: [{ type: 'menu', name: 'More' }] })!.elements).toEqual([
-      { type: 'menu', name: 'More', position: 'right', transparency: 0 },
-    ]);
+    expect(
+      resolveHeader({ elements: [{ type: 'menu', name: 'More' }] })!.elements.find(
+        (element) => element.type === 'menu',
+      ),
+    ).toEqual({ type: 'menu', show: true, name: 'More', position: 'right', transparency: 0 });
     // The panel sizes itself now: an old width is dropped by the editor.
     expect(menu.normalize!({ type: 'menu', width: 50 } as never)).toEqual({ type: 'menu' });
     expect(() =>
@@ -153,21 +161,36 @@ async function openMenu(card: ViewAssistCard, menu: Updatable) {
 }
 
 describe('card menu', () => {
-  it('renders no menu without a menu element in the header', async () => {
-    const { menu } = await createCard({ header: { elements: [{ type: 'weather' }] } });
+  it("shows the button only while the device's menu is on with its button visible", async () => {
+    for (const menu_config of ['menu_disabled', 'menu_enabled_button_hidden', null]) {
+      const { card } = await createCard(menuHeader(), {
+        config: { dashboard: { display_settings: { menu_config } } },
+      });
+      expect(menuButton(card)).toBeNull();
+      document.body.innerHTML = '';
+    }
+    const { card } = await createCard(menuHeader(), MENU_ON);
+    expect(menuButton(card)).not.toBeNull();
+  });
+
+  it('renders no menu while the menu element is off', async () => {
+    const { menu } = await createCard({
+      header: { elements: [{ type: 'weather' }, { type: 'menu', show: false }] },
+    });
     expect(menu).toBeNull();
   });
 
   it('shows the button in its zone, with the name beside the icon', async () => {
-    const { card } = await createCard({
-      header: { elements: [{ type: 'menu', position: 'left', name: 'More' }] },
-    });
+    const { card } = await createCard(
+      { header: { elements: [{ type: 'menu', position: 'left', name: 'More' }] } },
+      MENU_ON,
+    );
     const button = menuButton(card)!;
     expect(button.closest('.zone')!.classList.contains('left')).toBe(true);
     expect(button.querySelector('.menu-name')!.textContent).toBe('More');
     expect(button.getAttribute('aria-label')).toBe('More');
     document.body.innerHTML = '';
-    const plain = await createCard(menuHeader());
+    const plain = await createCard(menuHeader(), MENU_ON);
     expect(menuButton(plain.card)!.querySelector('.menu-name')).toBeNull();
     expect(menuButton(plain.card)!.getAttribute('aria-label')).toBe('Open menu');
     expect(menuButton(plain.card)!.closest('.zone')!.classList.contains('right')).toBe(true);
@@ -284,6 +307,11 @@ describe('card menu', () => {
 
     document.body.innerHTML = '';
     const offDevice = await createCard(menuHeader());
+    // Off-device the button shows only in the editor preview.
+    expect(menuButton(offDevice.card)).toBeNull();
+    offDevice.card.preview = true;
+    await offDevice.card.updateComplete;
+    await (offDevice.card.shadowRoot!.querySelector('va-card-header') as Updatable).updateComplete;
     await openMenu(offDevice.card, offDevice.menu!);
     expect(offDevice.menu!.shadowRoot!.querySelector('.empty')!.textContent).toContain('menu.yaml');
   });

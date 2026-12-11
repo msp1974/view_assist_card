@@ -1,21 +1,18 @@
 import { mdiMenu } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
-import { styleMap } from 'lit/directives/style-map.js';
 import { localize } from '../localize/localize';
 import type { HomeAssistant } from '../types/ha';
-import { activateOnKey, fireTapAction, hasAction } from '../utils/action';
+import { activateOnKey, fireTapAction } from '../utils/action';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
-import { resolveStatusItems } from '../viewassist/status-items';
+import { isMenuButtonVisible, resolveStatusItems } from '../viewassist/status-items';
 import { getStatusValue, type VAStatus } from '../viewassist/types';
-import { computeCssColor, isStatusIconVisible } from './status-icons';
 import {
   HEADER_POSITIONS,
   type HeaderElementConfig,
   type HeaderMenuConfig,
   type HeaderPosition,
-  type HeaderStatusIconConfig,
   type HeaderViewAssistIconsConfig,
   type Resolved,
   type ResolvedHeaderConfig,
@@ -42,9 +39,9 @@ export class VACardHeader extends LitElement {
   protected override render() {
     if (!this.config) return nothing;
     const zones: Zones = { left: [], center: [], right: [] };
-    this.config.elements.forEach((element, index) => {
-      zones[element.position].push(this._renderElement(element, index));
-    });
+    for (const element of this.config.elements) {
+      zones[element.position].push(this._renderElement(element));
+    }
     return html`
       <div class="header size-${this.config.height ?? 'default'}">
         ${HEADER_POSITIONS.map((pos) => html`<div class="zone ${pos}">${zones[pos]}</div>`)}
@@ -52,7 +49,7 @@ export class VACardHeader extends LitElement {
     `;
   }
 
-  private _renderElement(element: Resolved<HeaderElementConfig>, index: number) {
+  private _renderElement(element: Resolved<HeaderElementConfig>) {
     const deviceTimeFormat = this.va?.config?.dashboard?.display_settings?.time_format;
     switch (element.type) {
       case 'weather': {
@@ -63,6 +60,8 @@ export class VACardHeader extends LitElement {
             .hass=${this.hass}
             .config=${element}
             .entity=${entity || undefined}
+            .device=${this.va?.entity_id}
+            .weatherPath=${this.va?.config?.dashboard?.weather}
             .preview=${this.preview}
           ></va-card-header-weather>
         `;
@@ -88,9 +87,7 @@ export class VACardHeader extends LitElement {
             .preview=${this.preview}
           ></va-card-header-timers>
         `;
-      case 'status_icon':
-        return this._renderStatusIcon(element, index);
-      case 'view_assist_icons':
+      case 'status_icons':
         return this._renderViewAssistIcons(element);
       case 'menu':
         return this._renderMenu(element);
@@ -99,32 +96,11 @@ export class VACardHeader extends LitElement {
     }
   }
 
-  private _renderStatusIcon(icon: Resolved<HeaderStatusIconConfig>, index: number) {
-    // In the editor preview on a non-View Assist browser, show every icon so it can be styled.
-    const showAll = this.preview && !this.va;
-    if (!showAll && !isStatusIconVisible(icon, this.va)) return nothing;
-    const interactive = hasAction(icon.tap_action) && !this.preview;
-    const tap = () => {
-      if (!this.preview) fireTapAction(this, { tap_action: icon.tap_action });
-    };
-    return html`
-      <ha-icon
-        class="status-icon"
-        data-index=${index}
-        .icon=${icon.icon}
-        title=${icon.name ?? nothing}
-        aria-label=${icon.name ?? nothing}
-        role=${interactive ? 'button' : nothing}
-        tabindex=${interactive ? '0' : nothing}
-        style=${styleMap({ color: computeCssColor(icon.color) ?? null })}
-        @click=${tap}
-        @keydown=${activateOnKey(tap)}
-      ></ha-icon>
-    `;
-  }
-
   /** Opens the card menu: the card owns the panel, since it covers the whole card. */
   private _renderMenu(config: Resolved<HeaderMenuConfig>) {
+    // Only while the device's menu is on with its button shown, as on VA's own dashboard. The
+    // editor preview off-device shows it, so it can be placed.
+    if (!isMenuButtonVisible(this.va) && !(this.preview && !this.va)) return nothing;
     const label = config.name || localize(this.hass, 'card.menu.open');
     return html`
       <button

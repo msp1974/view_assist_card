@@ -2,9 +2,10 @@ import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import type { HomeAssistant } from '../types/ha';
-import { activateOnKey, fireTapAction, hasAction } from '../utils/action';
+import { activateOnKey, fireTapAction } from '../utils/action';
 import { safeDefine } from '../utils/define';
 import { hasConfigOrEntitiesChanged } from '../utils/has-changed';
+import { vaViewAction } from '../viewassist/status-items';
 import { MAX_SIZE_CHANGE, type HeaderWeatherConfig, type WeatherUnit } from './types';
 
 /** The number alone from HA's formatted temperature (`21 °C` -> `21`), in its number format. */
@@ -35,6 +36,12 @@ export class HeaderWeather extends LitElement {
   /** Resolved entity id (config, else the View Assist device's weather entity). */
   @property({ attribute: false }) public entity?: string;
 
+  /** The View Assist device's entity, the target of the navigate service. */
+  @property({ attribute: false }) public device?: string | null;
+
+  /** The device's weather view (`config.dashboard.weather`), e.g. `/view-assist/weather`. */
+  @property({ attribute: false }) public weatherPath?: string | null;
+
   @property({ type: Boolean }) public preview = false;
 
   protected override shouldUpdate(changedProps: PropertyValues): boolean {
@@ -46,7 +53,7 @@ export class HeaderWeather extends LitElement {
     if (!this.hass || !stateObj) return nothing;
 
     const temperature = stateObj.attributes.temperature;
-    const interactive = hasAction(this.config.tap_action) && !this.preview;
+    const interactive = !!this._action && !this.preview;
     return html`
       <div
         class="weather"
@@ -74,9 +81,18 @@ export class HeaderWeather extends LitElement {
     `;
   }
 
+  /**
+   * The device's weather view via VA's navigate (no tap action option, as the timers pill).
+   * Off-device, or in the weather widget's element mode (no device given), not tappable.
+   */
+  private get _action() {
+    return vaViewAction(this.device, this.weatherPath);
+  }
+
   private _tap = (): void => {
-    if (this.preview) return;
-    fireTapAction(this, { entity: this.entity, tap_action: this.config.tap_action });
+    const action = this._action;
+    if (this.preview || !action) return;
+    fireTapAction(this, action);
   };
 
   static override styles = css`

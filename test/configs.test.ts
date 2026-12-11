@@ -25,7 +25,7 @@ type Updatable = HTMLElement & { updateComplete: Promise<boolean> };
 
 const CONFIG: ViewAssistCardConfig = {
   type: 'custom:view-assist-card',
-  header: { elements: [{ type: 'clock' }] },
+  header: { clock: { show_seconds: true } },
   layout: 'grid',
   widgets: [{ type: 'clock' }],
   alternates: [
@@ -107,7 +107,7 @@ describe('configuration helpers', () => {
       layout: 'grid',
       night_mode: { brightness: 5 },
       background: 'none',
-      header: { elements: [] },
+      header: {},
       type: 'custom:view-assist-card',
     } as ViewAssistCardConfig);
     expect(Object.keys(ordered)).toEqual([
@@ -302,7 +302,7 @@ describe('editor configurations', () => {
     await openPage(editor, 'header');
     editor.shadowRoot!.querySelector('va-card-header-editor')!.dispatchEvent(
       new CustomEvent('header-changed', {
-        detail: { header: { elements: [{ type: 'clock' }] } },
+        detail: { header: { clock: { show_seconds: true } } },
       }),
     );
     expect(Object.keys(last())).toEqual(['type', 'header', 'layout', 'widgets']);

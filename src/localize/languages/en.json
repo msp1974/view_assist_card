@@ -61,23 +61,21 @@
     "no_widgets": "No widgets or cards yet. Add one below.",
     "edit": "Edit",
     "remove": "Remove",
+    "show": "Show",
     "move_up": "Move up",
     "move_down": "Move down",
     "back": "Back",
     "slot": "Position",
     "header": {
       "elements": "Elements",
-      "no_elements": "No header elements.",
-      "add_element": "Add element",
+      "no_elements": "Nothing shown",
       "element_types": {
         "weather": "Weather",
         "clock": "Clock",
         "timers": "Timers",
-        "status_icon": "Status icon",
-        "view_assist_icons": "Status icons",
+        "status_icons": "Status icons",
         "menu": "Menu"
       },
-      "device_weather_entity": "View Assist weather entity",
       "units": {
         "none": "None",
         "degree": "Degree symbol",
@@ -93,12 +91,6 @@
         "position": "Position",
         "tap_action": "Tap action",
         "show_name": "Show names",
-        "icon": "Icon",
-        "name": "Name",
-        "attribute": "View Assist value",
-        "state": "Show when equal to",
-        "state_not": "Show when not equal to",
-        "color": "Colour",
         "show_seconds": "Show seconds",
         "font_size": "Font size",
         "height": "Header size",
@@ -108,8 +100,6 @@
         "text_size": "Text size"
       },
       "helpers": {
-        "attribute": "Pick a value or type a path into the View Assist device status, e.g. config.default.mode.",
-        "state": "Leave both conditions empty to show when the value is on, or the list is not empty. Lists match when they contain the value.",
         "font_size": "e.g. 24px, 2rem or 6cqi. Leave empty to match the header.",
         "height": "Icons and text, and so the header height. All sizes scale with the screen width.",
         "overlay": "Draws the header over the content, which then starts at the top of the screen.",
@@ -126,9 +116,9 @@
         "position": "Position",
         "position_action": "Position & tap action",
         "header": "Header",
-        "header_help": "A bar along the top of the card with the weather, clock, timers and status icons you choose.",
+        "header_help": "A bar along the top of the card with the weather, clock, timers, status icons and menu.",
         "appearance": "Appearance",
-        "elements_help": "What the header shows, in order. Select one to change it."
+        "elements_help": "Everything the header can show. Turn each on or off, or select it to change its position and options."
       }
     },
     "background": {

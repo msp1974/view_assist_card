@@ -11,42 +11,35 @@ background:
   image: /local/backgrounds/kitchen.jpg # when source is image
   fit: cover # cover | contain
   dim: 20 # darken 0-90 %
-header:
-  # show: false hides the header but keeps its elements
+header: # header: {} is a header with every element at its defaults
+  # show: false hides the header but keeps its options
   height: default # small | default | large | x_large
   overlay: false # true: draw the header over the content, which starts at the top
-  elements: # drawn in their position's zone, in list order
-    - type: weather
-      entity: weather.home # optional, YAML only; defaults to the View Assist device weather entity
-      position: left # left | center | right
-      unit: full # none (21) | degree (21°) | full (21 °C, default)
-      icon_size: 0 # -50 to 50: % smaller / larger than the header's icons
-      text_size: 0 # -50 to 50: % smaller / larger than the header's text
-      tap_action: { action: more-info }
-    - type: clock # time only - use the clock widget for a date
-      position: center
-      show_seconds: false
-      font_size: 2rem # optional, defaults to the header text size
-      tap_action: { action: none }
-    - type: timers
-      position: center
-      show_name: false
-    - type: status_icon
-      icon: mdi:microphone-off
-      attribute: muted # value in the View Assist device status (dot paths allowed)
-      position: right
-      tap_action:
-        action: perform-action
-        perform_action: switch.turn_on
-        target: { entity_id: switch.kitchen_mic }
-    - type: status_icon
-      icon: mdi:hand-back-left
-      attribute: mode
-      state: hold # or a list; also state_not
-      color: amber
-    - type: view_assist_icons # the device's own View Assist status icons
-      position: right
-      show_menu: true # include the menu button / open-menu items (YAML only)
+  # One key per element, only needed for options that differ from the defaults shown here.
+  clock: # time only - use the clock widget for a date
+    show: true # on by default
+    position: left # left | center | right
+    show_seconds: false
+    font_size: 2rem # optional, defaults to the header text size
+    tap_action: { action: none }
+  weather:
+    show: false # off by default
+    entity: weather.home # optional, YAML only; defaults to the View Assist device weather entity
+    position: left
+    unit: full # none (21) | degree (21°) | full (21 °C, default)
+    icon_size: 0 # -50 to 50: % smaller / larger than the header's icons
+    text_size: 0 # -50 to 50: % smaller / larger than the header's text
+  timers:
+    show: true
+    position: center
+    show_name: false
+  status_icons: # the device's own View Assist status icons
+    show: true
+    position: right
+    show_menu: true # include the menu button / open-menu items (YAML only)
+  menu:
+    show: true
+    position: right
 layout:
   type: grid # layout: grid  (shorthand also accepted); the default
   columns: 1
@@ -143,8 +136,7 @@ alternates:
       - Kitchen
       - Lounge
     header:
-      elements:
-        - type: clock
+      timers: { show: false } # everything else at its defaults
     layout: { type: grid, columns: 2 }
     widgets:
       - type: card
@@ -164,10 +156,20 @@ marked, since the first one wins.
 
 ### Header
 
-The header is a list of elements, added on the editor's **Header** page (under **Card settings**) like widgets. Each has a
-`position` (`left`, `center` or `right`; elements in the same zone keep their list order) and a
-`tap_action`, plus its own options. The same element can be added more than once (e.g. two status
-icons).
+The header always has the same five elements: clock, weather, timers, status icons and menu. The
+editor's **Header** page (under **Card settings**) lists them all, in that fixed order, each with
+a switch to turn it on or off; select one to change it. Elements can't be added, removed,
+repeated or reordered. In YAML each element has its own key under `header` (`clock`,
+`weather`, `timers`, `status_icons`, `menu`) holding its options, and the key is left out while
+they are all defaults. Each has `show` (on by default, except the weather), a `position`
+(`left`, `center` or `right`; elements in the same zone are drawn in the fixed order; by default
+clock and weather left, timers in the middle, status icons and menu right) and (clock only) a
+`tap_action`, plus its own options.
+
+Older headers with an `elements` list keep working: each element moves to its key (an element
+the list left out stays as it was: the clock, status icons and menu on, the weather and timers
+off), and the editor saves the new form on the next change. The old `view_assist_icons` element
+is now `status_icons`.
 
 `height` sets the size of the header's icons and text, and so its height: `small` (about 0.7×),
 `default` (medium), `large` (about 1.35×) or `x_large` (about 1.8×). Every size scales with the card width between a minimum and a
@@ -184,7 +186,10 @@ theme's text colour, 25% see-through, drawn over any other header item that runs
 or a full-page widget) starts at the very top of the screen and uses the whole height. The
 header's empty space lets taps through to the content underneath; its own items stay tappable.
 
-- **Weather**: condition icon and current temperature.
+- **Weather**: condition icon and current temperature. Tapping it shows the device's weather
+  view, as set in its View Assist dashboard settings (`weather`), through View Assist's
+  `view_assist.navigate` service, as the timers pill does. It has no `tap_action` option (an old
+  one is ignored and removed on the next edit), and isn't tappable off a View Assist device.
 - **Clock**: time only (no date), with seconds and font size options. Like the clock widget, it
   follows the device / Home Assistant 12/24-hour setting and shows no AM/PM.
 - **Timers**: a pill with one View Assist timer: the interval timer due to expire first, or, when
@@ -196,22 +201,27 @@ header's empty space lets taps through to the content underneath; its own items 
   settings (`timers`, by default `/view-assist/alarm`), through View Assist's
   `view_assist.navigate` service. It has no `tap_action` option (an old one is ignored and
   removed on the next edit), and isn't tappable off a View Assist device.
-- **Status icons** (`view_assist_icons`): the device's own status bar, exactly as on the stock View Assist
+- **Status icons** (`status_icons`): the device's own status bar, exactly as on the stock View Assist
   dashboard: mic muted, do not disturb, hold, `view:`/`entity:`/`service:` items added with
   `view_assist.add_status_item`, and the menu. Tapping does the same as on the dashboard, so this
   element has no `tap_action` of its own.
-- **Status icon**: shown while a View Assist device value matches. They use the same rules as
-  HA's conditional card: `state`, `state_not`, or neither (shown when on/true or a non-empty
-  list). Lists such as `status_icons` match when they contain the state.
+- **Menu**: opens the card menu (below). Even when on, it only shows while the View Assist
+  device's menu is enabled with its button visible (dashboard display setting `menu_config:
+menu_enabled_button_visible`), as on the stock dashboard. In the editor preview on a browser
+  that isn't a View Assist device it always shows, so it can be placed.
+
+Custom status icons (`type: status_icon`, shown while a View Assist value matched) were removed:
+old ones are ignored, and the editor drops them on the next change.
 
 Timers, status icons and the default weather entity come from the live View Assist device data
 (`window.viewassist`). In a browser that isn't a View Assist device, set the weather element's
-`entity` explicitly; timers and status icons stay hidden. In the card editor preview, all status
-icons are shown so you can style them.
+`entity` explicitly; timers and status icons stay hidden.
 
-Headers written before elements existed (`header: { weather: ..., clock: ..., status_icons: [...] }`)
-keep working: they are read as the equivalent elements, and the editor saves them in the new form
-on the next change.
+Headers written before the `elements` list (`header: { weather: ..., view_assist_icons: ...,
+status_icons: [...] }`) are read with the current meaning of each key: `view_assist_icons`
+becomes `status_icons` (off unless it had `show: true`), and the old custom `status_icons` list
+is dropped. Their `weather` now follows the weather's current default (off): add `show: true`
+to keep it.
 
 #### Menu element
 
@@ -246,11 +256,10 @@ In the editor the menu element has only its position; `name` and `transparency` 
 
 ```yaml
 header:
-  elements:
-    - type: menu
-      position: right # left | center | right (default right)
-      name: Menu # optional text beside the icon
-      transparency: 0 # 0-100 %: how much of the card shows through the panel (default 0)
+  menu:
+    position: right # left | center | right (default right)
+    name: Menu # optional text beside the icon
+    transparency: 0 # 0-100 %: how much of the card shows through the panel (default 0)
 ```
 
 The panel is as wide as its widest item plus 30% (at most the card's width). Up to 50%
@@ -287,7 +296,7 @@ so, instead of Home Assistant's configuration error. It shows the card as soon a
 
 Any option of an embedded card (at any depth, including cards inside stacks) can use a View Assist
 device value with a `{va:<path>}` placeholder. The path is a dot path into the device's View Assist
-status, as for header status icons:
+status (`window.viewassist.config`), e.g. `config.default.weather_entity`:
 
 ```yaml
 - type: card

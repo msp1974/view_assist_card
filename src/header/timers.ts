@@ -6,7 +6,7 @@ import { resolveHourCycle, resolveLanguage, resolveTimeZone } from '../utils/dat
 import { localize } from '../localize/localize';
 import { safeDefine } from '../utils/define';
 import { hasConfigOrEntitiesChanged } from '../utils/has-changed';
-import { vaNavigateAction } from '../viewassist/status-items';
+import { vaViewAction } from '../viewassist/status-items';
 import { getServerTimeDelta } from '../viewassist/store';
 import {
   activeTimers,
@@ -116,15 +116,9 @@ export class HeaderTimers extends LitElement {
     return new Intl.DateTimeFormat(locale, options).format(expiry);
   }
 
-  /**
-   * Show the device's timers view (the same view VA opens when a timer goes off) with VA's
-   * `view_assist.navigate` service, so VA knows the device moved there. VA adds a missing
-   * leading slash, so do the same. Off-device (no entity or path) it does nothing.
-   */
+  /** The device's timers view (the one VA opens when a timer goes off), via VA's navigate. */
   private get _action() {
-    const path = this.timersPath?.trim();
-    if (!path || !this.device) return undefined;
-    return vaNavigateAction(this.device, path.startsWith('/') ? path : `/${path}`);
+    return vaViewAction(this.device, this.timersPath);
   }
 
   private _tap = (): void => {

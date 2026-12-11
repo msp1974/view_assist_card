@@ -1,7 +1,8 @@
-import { mdiCircleOutline, mdiSizeL, mdiSizeM, mdiSizeS, mdiSizeXl } from '@mdi/js';
+import { mdiSizeL, mdiSizeM, mdiSizeS, mdiSizeXl } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
-import { getHeaderElement, headerElementList } from '../header/elements';
+import { headerElements, setHeaderElement } from '../header/config';
+import { getHeaderElement } from '../header/elements';
 import {
   HEADER_HEIGHTS,
   type HeaderConfig,
@@ -12,9 +13,8 @@ import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
-import './add-picker';
 import './events';
-import { moveItem, type ListItem } from './item-list';
+import type { ListItem } from './item-list';
 import { groupStyles } from './groups';
 import './icon-radio';
 import { editorStyles } from './styles';
@@ -26,12 +26,9 @@ const HEIGHT_ICONS: Record<HeaderHeight, string> = {
   x_large: mdiSizeXl,
 };
 
-/** What turning the header on adds: the weather and timers it always used to show. */
-const DEFAULT_ELEMENTS = ['weather', 'timers'] as const;
-
 /**
- * Header tab of the card editor: show toggle, then the header's elements (weather, clock, timers,
- * status icons, ...) as a list to reorder, remove, open and add to, like the widget list.
+ * Header tab of the card editor: show toggle, then every header element (weather, clock, timers,
+ * status icons, menu) in their fixed order, each with a show switch, opened to change it.
  * Emits `header-changed` and `edit-header-element`.
  */
 export class HeaderEditor extends LitElement {
@@ -43,8 +40,14 @@ export class HeaderEditor extends LitElement {
     return !!this.header && this.header.show !== false;
   }
 
+  /** Every element, in order, as set under its key. */
   private get _elements(): HeaderElementConfig[] {
-    return Array.isArray(this.header?.elements) ? this.header.elements : [];
+    return headerElements(this.header);
+  }
+
+  /** Whether an element shows: its `show`, else its default (weather off, the rest on). */
+  private _isShown(element: HeaderElementConfig): boolean {
+    return (element.show ?? getHeaderElement(element.type)?.defaults.show) !== false;
   }
 
   protected override render() {
@@ -107,27 +110,14 @@ export class HeaderEditor extends LitElement {
         <div class="group-title">${this._t('elements')}</div>
         <div class="group-help">${this._t('sections.elements_help')}</div>
         <va-card-item-list
+          fixed
           .hass=${this.hass}
           .items=${this._elements.map((element) => this._toItem(element))}
-          .emptyText=${this._t('no_elements')}
-          @item-moved=${(ev: CustomEvent<{ from: number; to: number }>) =>
-            this._elementsChanged(moveItem(this._elements, ev.detail.from, ev.detail.to))}
-          @item-removed=${(ev: CustomEvent<{ index: number }>) =>
-            this._elementsChanged(this._elements.filter((_, i) => i !== ev.detail.index))}
+          @item-toggled=${(ev: CustomEvent<{ index: number; shown: boolean }>) =>
+            this._toggleElement(ev.detail.index, ev.detail.shown)}
           @item-edit=${(ev: CustomEvent<{ index: number }>) =>
             fireEvent(this, 'edit-header-element', { index: ev.detail.index })}
         ></va-card-item-list>
-        <va-card-add-picker
-          class="add"
-          .label=${this._t('add_element')}
-          .options=${headerElementList().map((definition) => ({
-            value: definition.type,
-            label: this._t(`element_types.${definition.type}`),
-            // A status icon's own icon is chosen per element.
-            icon: definition.icon || mdiCircleOutline,
-          }))}
-          @add-picked=${(ev: CustomEvent<{ value: string }>) => this._addElement(ev.detail.value)}
-        ></va-card-add-picker>
       </div>
     `;
   }
@@ -152,7 +142,8 @@ export class HeaderEditor extends LitElement {
     return {
       name: t(`element_types.${element.type}`),
       description,
-      ...(element.type === 'status_icon' ? { icon: element.icon } : { iconPath: definition.icon }),
+      iconPath: definition.icon,
+      shown: this._isShown(element),
     };
   }
 
@@ -176,27 +167,20 @@ export class HeaderEditor extends LitElement {
   private _showChanged(ev: CustomEvent<{ value: { show?: boolean } }>): void {
     ev.stopPropagation();
     if (ev.detail.value.show) {
-      // Turning on: keep the elements set before hiding, or start with weather and timers.
-      const elements = this._elements.length
-        ? this._elements
-        : DEFAULT_ELEMENTS.map((type) => ({ ...getHeaderElement(type)!.stub }));
-      this._emit({ ...this.header, show: undefined, elements });
+      // Turning on: keep the options set before hiding, or start with the defaults (`{}`).
+      this._emit({ ...this.header, show: undefined });
       return;
     }
-    // Hiding keeps the elements (show: false) unless there is nothing worth keeping.
-    this._emit(this._elements.length ? { ...this.header, show: false } : undefined);
+    // Hiding keeps the options (show: false) unless no element is shown.
+    const kept = this._elements.some((element) => this._isShown(element));
+    this._emit(kept ? { ...this.header, show: false } : undefined);
   }
 
-  private _addElement(type: string): void {
-    const definition = getHeaderElement(type);
-    if (!definition) return;
-    const elements = [...this._elements, { ...definition.stub }];
-    this._elementsChanged(elements);
-    fireEvent(this, 'edit-header-element', { index: elements.length - 1 });
-  }
-
-  private _elementsChanged(elements: HeaderElementConfig[]): void {
-    this._emit({ ...this.header, elements });
+  /** `show` is written only where it differs from the element's default. */
+  private _toggleElement(index: number, shown: boolean): void {
+    const element = this._elements[index];
+    if (!element) return;
+    this._emit(setHeaderElement(this.header ?? {}, { ...element, show: shown }));
   }
 
   private _emit(header: HeaderConfig | undefined): void {

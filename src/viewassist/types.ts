@@ -42,6 +42,7 @@ export interface VADeviceConfig {
     dashboard?: string | null;
     home?: string | null;
     timers?: string | null;
+    weather?: string | null;
     display_settings?: {
       /** `menu_disabled` | `menu_enabled_button_visible` | `menu_enabled_button_hidden`. */
       menu_config?: string | null;

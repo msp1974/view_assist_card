@@ -7,6 +7,8 @@ export type HeaderPosition = (typeof HEADER_POSITIONS)[number];
 /** Options every header element has. */
 interface HeaderElementBase {
   type: string;
+  /** Whether it is shown; the default depends on the element (weather off, the rest on). */
+  show?: boolean;
   position?: HeaderPosition;
   tap_action?: ActionConfig;
 }
@@ -47,29 +49,12 @@ export interface HeaderTimersConfig extends HeaderElementBase {
 }
 
 /**
- * An icon shown while a View Assist status value matches - same semantics as HA's conditional
- * card: `state` (equals / one of), `state_not`, or neither (truthy). List values such as
- * `status_icons` match when they contain the state.
- */
-export interface HeaderStatusIconConfig extends HeaderElementBase {
-  type: 'status_icon';
-  icon: string;
-  /** Dot path into `window.viewassist.config`, e.g. `muted`, `mode`, `config.default.mode`. */
-  attribute: string;
-  state?: string | number | boolean | (string | number | boolean)[];
-  state_not?: string | number | boolean | (string | number | boolean)[];
-  name?: string;
-  /** HA UI colour name (`red`, `primary`, ...) or any CSS colour. */
-  color?: string;
-}
-
-/**
  * The View Assist device's own status bar items (mic muted, DND, hold, custom `view:` /
  * `entity:` / `service:` items, the menu, ...), rendered as the stock VA dashboard does. Each icon
  * has its own action from VA, so there is no `tap_action`.
  */
 export interface HeaderViewAssistIconsConfig extends HeaderElementBase {
-  type: 'view_assist_icons';
+  type: 'status_icons';
   /** Include open-menu items and the menu button, per the device's menu settings. */
   show_menu?: boolean;
 }
@@ -91,46 +76,51 @@ export type HeaderElementConfig =
   | HeaderWeatherConfig
   | HeaderClockConfig
   | HeaderTimersConfig
-  | HeaderStatusIconConfig
   | HeaderViewAssistIconsConfig
   | HeaderMenuConfig;
 
 export type HeaderElementType = HeaderElementConfig['type'];
 
+/**
+ * Every header element, in their fixed order (also their order within a zone, and in the
+ * editor). Each is a key of the header config holding that element's options.
+ */
+export const HEADER_ELEMENT_TYPES = [
+  'clock',
+  'weather',
+  'timers',
+  'status_icons',
+  'menu',
+] as const satisfies readonly HeaderElementType[];
+
 /** Header size: icons and text scale with the card width, from smaller to larger. */
 export const HEADER_HEIGHTS = ['small', 'default', 'large', 'x_large'] as const;
 export type HeaderHeight = (typeof HEADER_HEIGHTS)[number];
 
-export interface HeaderConfig {
+/** One element's options as stored under its key in the header config (no `type`). */
+export type HeaderElementOptions<T extends HeaderElementType = HeaderElementType> = Omit<
+  Extract<HeaderElementConfig, { type: T }>,
+  'type'
+>;
+
+/**
+ * The header as written in YAML: its own options, plus a key per element type holding that
+ * element's options, left out while they are all defaults.
+ */
+export type HeaderConfig = {
   show?: boolean;
   height?: HeaderHeight;
   /** Draw the header over the content, which then starts at the top of the card. */
   overlay?: boolean;
-  /** Rendered in their zone (`position`) in list order. */
-  elements?: HeaderElementConfig[];
-}
+} & { [T in HeaderElementType]?: HeaderElementOptions<T> };
 
 /** An element with its defaults applied. */
 export type Resolved<C extends HeaderElementConfig> = C & { position: HeaderPosition };
 
 /** Header with every default applied - what the header element receives. */
 export interface ResolvedHeaderConfig {
+  /** The shown elements only. */
   elements: Resolved<HeaderElementConfig>[];
   height: HeaderHeight;
   overlay: boolean;
 }
-
-/** Common View Assist status paths, offered as suggestions in the editor. */
-export const STATUS_ATTRIBUTES = [
-  'muted',
-  'do_not_disturb',
-  'mode',
-  'hold',
-  'alarm_sounding',
-  'has_timers',
-  'is_music_playing',
-  'assist_state',
-  'menu_active',
-  'browser_connected',
-  'status_icons',
-] as const;

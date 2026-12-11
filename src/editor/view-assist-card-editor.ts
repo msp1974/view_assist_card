@@ -23,7 +23,7 @@ import {
 } from '../configs';
 import { NIGHT_MODE_DEFAULTS, type NightModeConfig } from '../night-mode';
 import type { HeaderConfig, HeaderElementConfig } from '../header/types';
-import { getHeaderElement } from '../header/elements';
+import { headerElements, resolveHeader, setHeaderElement } from '../header/config';
 import { getLayout, normalizeLayout, type LayoutConfig } from '../layouts';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import { migrateConfig } from '../migrate';
@@ -129,9 +129,9 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     return Array.isArray(widgets) ? widgets : [];
   }
 
+  /** Every header element, in order, as set under its key. */
   private get _headerElements(): HeaderElementConfig[] {
-    const elements = this._display.header?.elements;
-    return Array.isArray(elements) ? elements : [];
+    return headerElements(this._display.header);
   }
 
   protected override willUpdate(): void {
@@ -345,7 +345,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         .hass=${this.hass}
         .config=${element}
         @header-element-changed=${(ev: CustomEvent<{ config: HeaderElementConfig }>) =>
-          this._updateHeaderElement(editing.index, ev.detail.config)}
+          this._updateHeaderElement(ev.detail.config)}
         @go-back=${back}
       ></va-card-header-element-editor>
     `;
@@ -412,11 +412,13 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
   private _headerSummary(): string {
     const header = this._display.header;
     if (!header || header.show === false) return this._t('summaries.header_hidden');
-    const names = this._headerElements.map((element) =>
-      getHeaderElement(element.type)
-        ? this._t(`header.element_types.${element.type}`)
-        : String(element.type),
-    );
+    let shown: HeaderElementConfig[] = [];
+    try {
+      shown = resolveHeader({ ...header, show: true })?.elements ?? [];
+    } catch {
+      // Invalid options: the card shows the error; the summary lists nothing.
+    }
+    const names = shown.map((element) => this._t(`header.element_types.${element.type}`));
     return names.length ? names.join(', ') : this._t('header.no_elements');
   }
 
@@ -707,10 +709,9 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     this._updateConfig({ widgets });
   }
 
-  private _updateHeaderElement(index: number, config: HeaderElementConfig): void {
-    const elements = [...this._headerElements];
-    elements[index] = config;
-    this._updateConfig({ header: { ...this._display.header, elements } });
+  /** Stored under the element's key (`config` carries its type). */
+  private _updateHeaderElement(config: HeaderElementConfig): void {
+    this._updateConfig({ header: setHeaderElement(this._display.header ?? {}, config) });
   }
 
   /* ---------- Helpers ---------- */

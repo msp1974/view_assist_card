@@ -107,7 +107,8 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
 
   public static getStubConfig(): Omit<ViewAssistCardConfig, 'type'> {
     return {
-      header: { elements: [{ type: 'weather' }, { type: 'timers', position: 'right' }] },
+      // The clock widget fills the card, so the header shows the weather instead of the time.
+      header: { clock: { show: false }, weather: { show: true }, timers: { position: 'right' } },
       layout: { type: 'grid', columns: 1, rows: 1 },
       widgets: [{ type: 'clock' }],
     };

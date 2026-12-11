@@ -17,13 +17,14 @@ describe('config migration', () => {
     expect(
       migrateConfig({
         type: TYPE,
-        header: { elements: [{ type: 'clock' }] },
+        header: { elements: [{ type: 'clock' }] } as never,
         layout: { type: 'weather', entity: 'weather.home', show_hourly: true },
         widgets: [{ type: 'clock' }],
       }),
     ).toEqual({
       type: TYPE,
-      header: { elements: [{ type: 'clock' }] },
+      // An older elements list becomes a key per element: only the unlisted timers differ.
+      header: { timers: { show: false } },
       layout: { type: 'grid', columns: 1, rows: 1 },
       widgets: [{ type: 'weather', entity: 'weather.home', show_hourly: true }, { type: 'clock' }],
     });

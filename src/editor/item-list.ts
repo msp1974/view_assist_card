@@ -15,6 +15,8 @@ export interface ListItem {
   /** ... or an `mdi:` icon name (ha-icon). */
   icon?: string;
   editable?: boolean;
+  /** Set for items that can be turned off: a switch on the row (`item-toggled`). */
+  shown?: boolean;
 }
 
 declare global {
@@ -22,12 +24,14 @@ declare global {
     'item-moved': { from: number; to: number };
     'item-removed': { index: number };
     'item-edit': { index: number };
+    'item-toggled': { index: number; shown: boolean };
   }
 }
 
 /**
  * Reusable editor list rows: the row (icon, name, summary, chevron) opens the item; move up/down
- * and remove sit beside it.
+ * and remove sit beside it, or, for a `fixed` list (every item always there, in a set order),
+ * nothing. Items with `shown` get an on/off switch.
  */
 export class ItemList extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
@@ -35,6 +39,9 @@ export class ItemList extends LitElement {
   @property({ attribute: false }) public items: ListItem[] = [];
 
   @property() public emptyText = '';
+
+  /** No move or remove buttons. */
+  @property({ type: Boolean }) public fixed = false;
 
   protected override render() {
     if (!this.items.length) {
@@ -46,7 +53,7 @@ export class ItemList extends LitElement {
       <div class="items">
         ${this.items.map(
           (item, index) => html`
-            <div class="item">
+            <div class="item ${item.shown === false ? 'off' : ''}">
               <button
                 class="open"
                 aria-label=${`${label('edit')}: ${item.name}`}
@@ -69,23 +76,42 @@ export class ItemList extends LitElement {
                   }
                 </span>
               </button>
-              <ha-icon-button
-                .label=${label('move_up')}
-                .path=${mdiArrowUp}
-                .disabled=${index === 0}
-                @click=${() => fireEvent(this, 'item-moved', { from: index, to: index - 1 })}
-              ></ha-icon-button>
-              <ha-icon-button
-                .label=${label('move_down')}
-                .path=${mdiArrowDown}
-                .disabled=${index === last}
-                @click=${() => fireEvent(this, 'item-moved', { from: index, to: index + 1 })}
-              ></ha-icon-button>
-              <ha-icon-button
-                .label=${label('remove')}
-                .path=${mdiDeleteOutline}
-                @click=${() => fireEvent(this, 'item-removed', { index })}
-              ></ha-icon-button>
+              ${
+                item.shown === undefined
+                  ? nothing
+                  : html`<ha-switch
+                      .checked=${item.shown}
+                      aria-label=${`${label('show')}: ${item.name}`}
+                      @change=${(ev: Event) =>
+                        fireEvent(this, 'item-toggled', {
+                          index,
+                          shown: (ev.target as HTMLInputElement).checked,
+                        })}
+                    ></ha-switch>`
+              }
+              ${
+                this.fixed
+                  ? nothing
+                  : html`
+                      <ha-icon-button
+                        .label=${label('move_up')}
+                        .path=${mdiArrowUp}
+                        .disabled=${index === 0}
+                        @click=${() => fireEvent(this, 'item-moved', { from: index, to: index - 1 })}
+                      ></ha-icon-button>
+                      <ha-icon-button
+                        .label=${label('move_down')}
+                        .path=${mdiArrowDown}
+                        .disabled=${index === last}
+                        @click=${() => fireEvent(this, 'item-moved', { from: index, to: index + 1 })}
+                      ></ha-icon-button>
+                      <ha-icon-button
+                        .label=${label('remove')}
+                        .path=${mdiDeleteOutline}
+                        @click=${() => fireEvent(this, 'item-removed', { index })}
+                      ></ha-icon-button>
+                    `
+              }
               ${
                 item.editable === false
                   ? html`<span class="chevron-space"></span>`
@@ -177,6 +203,15 @@ export class ItemList extends LitElement {
         margin-left: 4px;
         color: var(--secondary-text-color);
         cursor: pointer;
+      }
+      ha-switch {
+        flex: none;
+        margin: 0 8px;
+      }
+      /* Turned off: still listed (and editable), muted. */
+      .item.off .info,
+      .item.off .icon {
+        opacity: 0.5;
       }
       .chevron-space {
         flex: none;
