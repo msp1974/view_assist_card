@@ -28,7 +28,7 @@
       "open": "Open menu",
       "close": "Close menu",
       "empty": "This device has no menu items.",
-      "no_device": "Menu items come from the View Assist device (the default list in its dashboard/menu.yaml), so none show here."
+      "no_device": "Menu items come from the View Assist device (its Menu options), so none show here."
     }
   },
   "editor": {

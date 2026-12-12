@@ -60,7 +60,7 @@ export interface HeaderViewAssistIconsConfig extends HeaderElementBase {
 }
 
 /**
- * The card menu's button: opens the panel listing the View Assist device's `card_menu_items`
+ * The card menu's button: opens the panel listing the View Assist device's menu items
  * (`<va-card-menu>`, which the card renders over itself). It always opens the menu, so there is
  * no `tap_action`.
  */

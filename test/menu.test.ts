@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../src/view-assist-card';
 import type { ViewAssistCard } from '../src/view-assist-card';
-import { resolveCardMenuItems } from '../src/viewassist/card-menu';
+import { entityIconColor, resolveCardMenuItems } from '../src/viewassist/card-menu';
 import type { VAStatus } from '../src/viewassist/types';
 import { mockEntity, mockHass } from './helpers';
 
@@ -13,22 +13,23 @@ const MENU_ON: VAStatus = {
 };
 
 const STATUS: VAStatus = {
-  ...MENU_ON,
   entity_id: 'sensor.kitchen_va',
-  // As View Assist loads them from dashboard/menu.yaml: the action name with its options beside it.
-  card_menu_items: [
-    { name: 'Home', icon: 'mdi:home', tap_action: 'navigate', navigation_path: '/lovelace/0' },
-    { name: 'Kitchen', icon: 'mdi:lightbulb', tap_action: 'toggle', entity: 'light.kitchen' },
-    {
-      name: 'Goodnight',
-      icon: 'mdi:weather-night',
-      tap_action: 'perform-action',
-      perform_action: 'script.turn_on',
-      target: { entity_id: 'script.goodnight' },
+  config: {
+    dashboard: {
+      ...MENU_ON.config!.dashboard,
+      // As View Assist's Menu options save them.
+      menu: [
+        { name: 'Home', icon: 'mdi:home', action: 'navigate', view: '/view-assist/clock' },
+        {
+          name: 'Kitchen',
+          icon: 'mdi:lightbulb',
+          action: 'toggle_entity',
+          entity: 'light.kitchen',
+        },
+        { name: 'Weather', action: 'navigate', view: 'view-assist/weather' },
+      ],
     },
-    // HA's nested form works too.
-    { name: 'Help', tap_action: { action: 'url', url_path: 'https://example.com' } },
-  ],
+  },
 };
 
 const hass = mockHass([mockEntity('light.kitchen', 'off', { friendly_name: 'Kitchen light' })]);
@@ -81,41 +82,58 @@ describe('header menu element', () => {
   });
 });
 
+const navigateTo = (path: string) => ({
+  tap_action: {
+    action: 'perform-action',
+    perform_action: 'view_assist.navigate',
+    data: { device: 'sensor.kitchen_va', path },
+  },
+});
+
 describe('card menu items', () => {
-  it('turns each card_menu_items entry into an HA tap action, in order', () => {
-    const items = resolveCardMenuItems(STATUS, '/view-assist/clock');
+  it("colours a toggle's icon from its entity's state with the theme's state colours", () => {
+    const states = mockHass([
+      mockEntity('light.on', 'on'),
+      mockEntity('light.off', 'off'),
+      mockEntity('cover.open', 'open'),
+      mockEntity('lock.front', 'locked'),
+      mockEntity('switch.gone', 'unavailable'),
+    ]);
+    expect(entityIconColor(states, 'light.on')).toBe(
+      'var(--state-light-active-color, var(--state-active-color, var(--primary-color)))',
+    );
+    expect(entityIconColor(states, 'light.off')).toBe(
+      'var(--state-light-inactive-color, var(--state-inactive-color, var(--state-icon-color)))',
+    );
+    expect(entityIconColor(states, 'cover.open')).toContain('--state-cover-active-color');
+    expect(entityIconColor(states, 'lock.front')).toContain('--state-lock-inactive-color');
+    expect(entityIconColor(states, 'switch.gone')).toBe(
+      'var(--state-unavailable-color, var(--disabled-text-color))',
+    );
+    // Unknown entity, no entity or no hass: the default icon colour.
+    expect(entityIconColor(states, 'light.missing')).toBeUndefined();
+    expect(entityIconColor(states, undefined)).toBeUndefined();
+    expect(entityIconColor(undefined, 'light.on')).toBeUndefined();
+  });
+
+  it('turns each config.dashboard.menu item into a VA navigate or a toggle, in order', () => {
+    const items = resolveCardMenuItems(STATUS, '/lovelace/0');
     expect(items.map((i) => [i.name, i.icon, i.action, i.active])).toEqual([
-      [
-        'Home',
-        'mdi:home',
-        { entity: undefined, tap_action: { action: 'navigate', navigation_path: '/lovelace/0' } },
-        false,
-      ],
+      ['Home', 'mdi:home', navigateTo('/view-assist/clock'), false],
       [
         'Kitchen',
         'mdi:lightbulb',
-        { entity: 'light.kitchen', tap_action: { action: 'toggle' } },
-        false,
-      ],
-      [
-        'Goodnight',
-        'mdi:weather-night',
         {
-          entity: undefined,
           tap_action: {
             action: 'perform-action',
-            perform_action: 'script.turn_on',
-            target: { entity_id: 'script.goodnight' },
+            perform_action: 'homeassistant.toggle',
+            target: { entity_id: 'light.kitchen' },
           },
         },
         false,
       ],
-      [
-        'Help',
-        undefined,
-        { entity: undefined, tap_action: { action: 'url', url_path: 'https://example.com' } },
-        false,
-      ],
+      // A missing leading slash is added, as VA does.
+      ['Weather', undefined, navigateTo('/view-assist/weather'), false],
     ]);
   });
 
@@ -124,20 +142,36 @@ describe('card menu items', () => {
       resolveCardMenuItems(STATUS, path)
         .filter((i) => i.active)
         .map((i) => i.name);
-    expect(active('/lovelace/0')).toEqual(['Home']);
-    expect(active('/lovelace/0/')).toEqual(['Home']);
-    expect(active('/lovelace/1')).toEqual([]);
+    expect(active('/view-assist/clock')).toEqual(['Home']);
+    expect(active('/view-assist/weather/')).toEqual(['Weather']);
+    expect(active('/view-assist/info')).toEqual([]);
   });
 
-  it('skips items without an action, names the rest, and is empty off-device', () => {
+  it('skips unknown or incomplete items, names the rest, and is empty off-device', () => {
     const status: VAStatus = {
-      card_menu_items: [
-        { name: 'No action', icon: 'mdi:help' },
-        { tap_action: 'navigate', navigation_path: '/lovelace/2' },
-        'oops' as never,
-      ],
+      entity_id: 'sensor.kitchen_va',
+      config: {
+        dashboard: {
+          menu: [
+            { name: 'No action', icon: 'mdi:help' },
+            { name: 'Other', action: 'url', view: '/x' },
+            { name: 'No view', action: 'navigate' },
+            { name: 'No entity', action: 'toggle_entity', view: '/x' },
+            { action: 'navigate', view: '/lovelace/2' },
+            { action: 'toggle_entity', entity: 'switch.fan' },
+            'oops' as never,
+          ],
+        },
+      },
     };
-    expect(resolveCardMenuItems(status, '/').map((i) => i.name)).toEqual(['/lovelace/2']);
+    expect(resolveCardMenuItems(status, '/').map((i) => i.name)).toEqual([
+      '/lovelace/2',
+      'switch.fan',
+    ]);
+    // Without the device's entity there is nothing to navigate.
+    expect(resolveCardMenuItems({ config: status.config }, '/').map((i) => i.name)).toEqual([
+      'switch.fan',
+    ]);
     expect(resolveCardMenuItems(undefined)).toEqual([]);
     expect(resolveCardMenuItems({ entity_id: 'sensor.kitchen_va' })).toEqual([]);
   });
@@ -206,8 +240,7 @@ describe('card menu', () => {
     expect(rows(menu!)).toEqual([
       ['Home', 'mdi:home'],
       ['Kitchen', 'mdi:lightbulb'],
-      ['Goodnight', 'mdi:weather-night'],
-      ['Help', null],
+      ['Weather', null],
     ]);
 
     // The backdrop closes it.
@@ -325,9 +358,33 @@ describe('card menu', () => {
     await menu!.updateComplete;
     expect(actions).toHaveBeenCalledWith({
       action: 'tap',
-      config: { entity: 'light.kitchen', tap_action: { action: 'toggle' } },
+      config: {
+        tap_action: {
+          action: 'perform-action',
+          perform_action: 'homeassistant.toggle',
+          target: { entity_id: 'light.kitchen' },
+        },
+      },
     });
     expect(menu!.hasAttribute('open')).toBe(false);
+  });
+
+  it("draws a toggle's icon in its entity's state colour, and follows the state", async () => {
+    const { card, menu } = await createCard(menuHeader(), STATUS);
+    await openMenu(card, menu!);
+    const icon = (index: number) =>
+      menu!.shadowRoot!.querySelector(`[data-index="${index}"] ha-icon`) as HTMLElement;
+    expect(icon(0).classList.contains('state')).toBe(false);
+    expect(icon(1).classList.contains('state')).toBe(true);
+    expect(icon(1).style.getPropertyValue('--va-card-menu-item-icon-color')).toContain(
+      '--state-light-inactive-color',
+    );
+    card.hass = mockHass([mockEntity('light.kitchen', 'on')]);
+    await card.updateComplete;
+    await menu!.updateComplete;
+    expect(icon(1).style.getPropertyValue('--va-card-menu-item-icon-color')).toContain(
+      '--state-light-active-color',
+    );
   });
 
   it('runs no actions in the editor preview, and explains where items come from', async () => {
@@ -348,6 +405,8 @@ describe('card menu', () => {
     await offDevice.card.updateComplete;
     await (offDevice.card.shadowRoot!.querySelector('va-card-header') as Updatable).updateComplete;
     await openMenu(offDevice.card, offDevice.menu!);
-    expect(offDevice.menu!.shadowRoot!.querySelector('.empty')!.textContent).toContain('menu.yaml');
+    expect(offDevice.menu!.shadowRoot!.querySelector('.empty')!.textContent).toContain(
+      'Menu options',
+    );
   });
 });

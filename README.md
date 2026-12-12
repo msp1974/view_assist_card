@@ -234,27 +234,28 @@ or right, or from the top (as wide as the card, the items wrapping across it) fo
 middle. Tapping an item runs its action and closes the panel (so do the backdrop, the close button and Escape). The
 item for the page the device is on is highlighted.
 
-The items come from the `default` list in View Assist's `dashboard/menu.yaml`. Each has a `name`,
-an `icon` and a Home Assistant tap action: the action name as `tap_action` with its options beside
-it, or HA's usual nested form. Any HA action works (`navigate`, `url`, `toggle` and `more-info`
-with `entity`, `perform-action`, ...).
+The items come from the View Assist device's Menu options (`config.dashboard.menu`). Each has a
+`name`, an optional `icon` and an `action`:
+
+- `navigate`: shows the `view` on the device with `view_assist.navigate` (a leading `/` is added
+  when missing);
+- `toggle_entity`: toggles the `entity` with `homeassistant.toggle`. Its icon takes the theme's
+  state colour: the on colour while on, the off colour while off, the unavailable colour when
+  unavailable.
 
 ```yaml
-default:
+menu:
   - name: Home
     icon: mdi:home
-    tap_action: navigate
-    navigation_path: /lovelace/0
+    action: navigate
+    view: /view-assist/clock
   - name: Kitchen light
     icon: mdi:lightbulb
-    tap_action: toggle
+    action: toggle_entity
     entity: light.kitchen
-  - name: Help
-    icon: mdi:help-circle
-    tap_action:
-      action: url
-      url_path: https://example.com
 ```
+
+Items with another action, or without their `view` / `entity`, are left out.
 
 In the editor the menu element has only its position; `name` and `transparency` are set in YAML.
 

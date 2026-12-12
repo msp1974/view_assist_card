@@ -7,7 +7,7 @@ import type { HomeAssistant } from '../types/ha';
 import { fireTapAction } from '../utils/action';
 import { safeDefine } from '../utils/define';
 import { isSolidSurface, MAX_TRANSPARENCY } from '../utils/surface';
-import { resolveCardMenuItems, type CardMenuItem } from '../viewassist/card-menu';
+import { entityIconColor, resolveCardMenuItems, type CardMenuItem } from '../viewassist/card-menu';
 import type { VAStatus } from '../viewassist/types';
 
 /** The menu element's panel options. */
@@ -40,7 +40,7 @@ declare global {
  * The card menu panel: slides in over the card from the side of its header button (`side`: left
  * or right, as tall as the card, one item per row) or, for a centred button, from the top (as
  * wide as the card, items wrapping across it), listing the View Assist device's
- * `card_menu_items`. The header's `menu` element opens it (`va-card-menu-open`, which
+ * menu items (`config.dashboard.menu`). The header's `menu` element opens it (`va-card-menu-open`, which
  * the card passes to `show()`). Tapping a row runs its action (never in the editor preview) and
  * closes the panel; so do the backdrop, the close button and Escape.
  *
@@ -142,7 +142,7 @@ export class CardMenu extends LitElement {
                       >
                         ${
                           item.icon
-                            ? html`<ha-icon .icon=${item.icon}></ha-icon>`
+                            ? this._renderIcon(item.icon, entityIconColor(this.hass, item.entity))
                             : html`<span class="no-icon"></span>`
                         }
                         <span class="label">${item.name}</span>
@@ -159,6 +159,17 @@ export class CardMenu extends LitElement {
         }
       </nav>
     `;
+  }
+
+  /** An item's icon; a toggle's in its entity's state colour (`.state`). */
+  private _renderIcon(icon: string, color: string | undefined) {
+    return color
+      ? html`<ha-icon
+          class="state"
+          .icon=${icon}
+          style=${styleMap({ '--va-card-menu-item-icon-color': color })}
+        ></ha-icon>`
+      : html`<ha-icon .icon=${icon}></ha-icon>`;
   }
 
   /**
@@ -371,6 +382,10 @@ export class CardMenu extends LitElement {
       width: 1.4em;
       --mdc-icon-size: 1.4em;
       color: var(--va-card-menu-icon-color, var(--state-icon-color, var(--secondary-text-color)));
+    }
+    /* A toggle item: its entity's on / off / unavailable colour from the theme. */
+    .item ha-icon.state {
+      color: var(--va-card-menu-item-icon-color);
     }
     /* The page the device is on. */
     .item.active {

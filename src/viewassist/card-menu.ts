@@ -1,68 +1,98 @@
-import type { ActionConfig } from '../types/ha';
-import type { VACardMenuItem, VAStatus } from './types';
+import type { HomeAssistant } from '../types/ha';
+import { vaViewAction, type StatusItem } from './status-items';
+import type { VAMenuItem, VAStatus } from './types';
 
 /** One row of the card menu, ready to render. */
 export interface CardMenuItem {
   name: string;
   icon?: string;
-  /** Passed to `fireTapAction` (HA performs it: navigate, url, toggle, more-info, ...). */
-  action: { entity?: string; tap_action: ActionConfig };
+  /** Passed to `fireTapAction` (HA performs the service call). */
+  action: StatusItem['action'];
   /** A `navigate` item for the page the browser is on. */
   active: boolean;
+  /** A `toggle_entity` item's entity, whose state colours the icon. */
+  entity?: string;
 }
 
-/** The item keys that describe the row; anything else is an option of a flattened action. */
-const ROW_KEYS = new Set(['name', 'icon', 'entity', 'tap_action']);
+/** States HA draws as off (its `stateActive()` for the domains a toggle is used with). */
+const OFF_STATES = new Set(['off', 'closed', 'locked', 'idle', 'standby', 'paused', 'not_home']);
+const UNAVAILABLE_STATES = new Set(['unavailable', 'unknown']);
 
 /**
- * An item's HA action. View Assist's `menu.yaml` (devices/card_menu.py) gives the action name as
- * `tap_action` with its options beside it (`tap_action: navigate` + `navigation_path`); HA's own
- * nested form (`tap_action: { action: navigate, navigation_path }`) works too.
+ * A toggle item's icon colour from its entity's state, through the theme's state colours as HA's
+ * tile icons do: `--state-<domain>-active-color` / `--state-active-color` while on,
+ * `--state-<domain>-inactive-color` / `--state-inactive-color` while off, and
+ * `--state-unavailable-color` when unavailable. Undefined for a missing entity (the default
+ * icon colour).
  */
-function itemAction(item: VACardMenuItem): ActionConfig | undefined {
-  const tap = item.tap_action;
-  if (tap && typeof tap === 'object' && typeof (tap as { action?: unknown }).action === 'string') {
-    return tap as unknown as ActionConfig;
+export function entityIconColor(
+  hass: HomeAssistant | undefined,
+  entity: string | undefined,
+): string | undefined {
+  const state = entity ? hass?.states[entity]?.state : undefined;
+  if (!entity || state === undefined) return undefined;
+  if (UNAVAILABLE_STATES.has(state)) {
+    return 'var(--state-unavailable-color, var(--disabled-text-color))';
   }
-  if (typeof tap !== 'string' || !tap) return undefined;
-  const options = Object.fromEntries(Object.entries(item).filter(([key]) => !ROW_KEYS.has(key)));
-  return { ...options, action: tap } as ActionConfig;
+  // Entity ids are `domain.object_id`, lowercase letters, digits and underscores only.
+  const domain = /^([a-z0-9_]+)\./.exec(entity)?.[1];
+  const kind = OFF_STATES.has(state) ? 'inactive' : 'active';
+  // HA's themes define both; the fallbacks are for a frontend without them.
+  const general =
+    kind === 'active'
+      ? 'var(--state-active-color, var(--primary-color))'
+      : 'var(--state-inactive-color, var(--state-icon-color))';
+  return domain ? `var(--state-${domain}-${kind}-color, ${general})` : general;
 }
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined;
 
 const trimPath = (path: string) => path.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
 
 /**
- * The card menu's rows: the device's `card_menu_items` in order. Items without a usable action
- * are left out; a missing name falls back to the navigation path or entity.
+ * The card menu's rows: the device's `config.dashboard.menu` items in order (VA's options flow,
+ * `MENU_OPTIONS_SCHEMA` in config_flow.py). Each `action` is one of:
+ *  - `navigate`: `view_assist.navigate` of the device to `view` (a leading `/` added, as VA does);
+ *  - `toggle_entity`: `homeassistant.toggle` of `entity`.
+ * Items with another action, or without the value it needs, are left out (as is a `navigate` off
+ * the device); a missing name falls back to the view or entity.
  */
 export function resolveCardMenuItems(
   status: VAStatus | undefined,
   currentPath: string = window.location.pathname,
 ): CardMenuItem[] {
-  const items = status?.card_menu_items;
+  const items = status?.config?.dashboard?.menu;
   if (!Array.isArray(items)) return [];
   const rows: CardMenuItem[] = [];
-  for (const item of items) {
+  for (const item of items as unknown[]) {
     if (!item || typeof item !== 'object') continue;
-    const tapAction = itemAction(item);
-    if (!tapAction) continue;
-    const entity = typeof item.entity === 'string' && item.entity ? item.entity : undefined;
-    const path =
-      tapAction.action === 'navigate' && typeof tapAction.navigation_path === 'string'
-        ? tapAction.navigation_path
-        : undefined;
-    const name =
-      (typeof item.name === 'string' && item.name) ||
-      path ||
-      entity ||
-      (tapAction as { perform_action?: string }).perform_action ||
-      tapAction.action;
-    rows.push({
-      name,
-      icon: typeof item.icon === 'string' && item.icon ? item.icon : undefined,
-      action: { entity, tap_action: tapAction },
-      active: path !== undefined && trimPath(path) === trimPath(currentPath),
-    });
+    const { name, icon, action, view, entity } = item as VAMenuItem;
+    let row: Pick<CardMenuItem, 'action' | 'active' | 'entity'> | undefined;
+    let fallback: string | undefined;
+    if (action === 'navigate') {
+      const path = text(view)?.replace(/^\/?/, '/');
+      const navigate = vaViewAction(status?.entity_id, path);
+      if (navigate && path) {
+        row = { action: navigate, active: trimPath(path) === trimPath(currentPath) };
+        fallback = path;
+      }
+    } else if (action === 'toggle_entity' && text(entity)) {
+      fallback = text(entity)!;
+      row = {
+        action: {
+          tap_action: {
+            action: 'perform-action',
+            perform_action: 'homeassistant.toggle',
+            target: { entity_id: fallback },
+          },
+        },
+        active: false,
+        entity: fallback,
+      };
+    }
+    if (!row) continue;
+    rows.push({ ...row, name: text(name) ?? fallback!, icon: text(icon) });
   }
   return rows;
 }

@@ -33,7 +33,7 @@ src/
   migrate.ts                  migrateConfig(): older configs -> current shape (setConfig + editor)
   night-mode.ts               Night mode options, isNightMode() (VA `night_mode`), nightFilter()
   menu/
-    menu.ts                   <va-card-menu>: slide-in panel of card_menu_items (header `menu` element)
+    menu.ts                   <va-card-menu>: slide-in panel of VA dashboard.menu items (header `menu` element)
   configs.ts                  Alternate display configurations, selectConfigName() (by device), preview name
   background/
     types.ts, config.ts       Background options, shorthand, validation, backgroundUrl()
@@ -53,7 +53,7 @@ src/
     status-items.ts           VA status bar items (status_icons/menu) -> icons + actions
     placeholders.ts           {va:path} placeholders in embedded card configs
     devices.ts                loadViewAssistDeviceNames(): VA device names (getAllInstances), editor
-    card-menu.ts              resolveCardMenuItems(): VA card_menu_items -> rows with HA tap actions
+    card-menu.ts              resolveCardMenuItems(): VA config.dashboard.menu -> rows with actions
   layouts/
     index.ts                  Layout registry, normalizeLayout(), DEFAULT_LAYOUT
     types.ts                  LayoutConfig, LayoutDefinition
@@ -383,15 +383,17 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   variable `--va-menu-closed` (translateX(±100%) per side and direction, translateY(-100%) for
   top), so it never competes with the open rule; `inert` while closed. From the top the panel
   is full width, only as tall as its items (max 100%), the `.items` wrapping as centred pills
-  and `_fitWidth()` skipped. It lists `resolveCardMenuItems()` (`viewassist/card-menu.ts`). VA's
-  `card_menu_items` (devices/card_menu.py, the `default` list of its `dashboard/menu.yaml`, passed
-  through as-is) are objects: `name`, `icon`, optional `entity`, and `tap_action` as either the
-  action name with its options beside it (`tap_action: navigate` + `navigation_path`; every other
-  key becomes an action option) or HA's nested `ActionConfig`. Items without an action are
-  skipped; a missing name falls back to the path / entity / action. A `navigate` item for the
-  current `location.pathname` is `active` (highlighted, `aria-current="page"`). A row fires its
-  action through `fireTapAction` (never in `preview`), so HA performs any standard action, and
-  closes; the backdrop, close button and Escape close too. Off-device (no `va`) it explains where
+  and `_fitWidth()` skipped. It lists `resolveCardMenuItems()` (`viewassist/card-menu.ts`): the device's
+  `config.dashboard.menu` (VA's Menu options, `MENU_OPTIONS_SCHEMA` in config_flow.py; VA's
+  `card_menu_items` from `menu.yaml` is no longer read), objects with `name`, `icon` and `action`:
+  `navigate` (`view` -> `vaViewAction()`, `view_assist.navigate` with a leading `/` added;
+  skipped off-device) or `toggle_entity` (`entity` -> `perform-action` `homeassistant.toggle`
+  with `target.entity_id`; the row keeps `entity`, and `entityIconColor()` colours its icon
+  (`ha-icon.state`, `--va-card-menu-item-icon-color`) with HA's `--state-<domain>-(in)active-color`
+  -> `--state-(in)active-color`, or `--state-unavailable-color`; off states are `OFF_STATES`). Other actions, or items missing their view / entity, are skipped; a
+  missing name falls back to the path / entity. A `navigate` item for the current
+  `location.pathname` is `active` (highlighted, `aria-current="page"`). A row fires its
+  action through `fireTapAction` (never in `preview`) and closes; the backdrop, close button and Escape close too. Off-device (no `va`) it explains where
   items come from.
 - **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
   true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only

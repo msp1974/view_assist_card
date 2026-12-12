@@ -43,6 +43,8 @@ export interface VADeviceConfig {
     home?: string | null;
     timers?: string | null;
     weather?: string | null;
+    /** The card menu's items (the device's Menu options, config_flow.py `MENU_OPTIONS_SCHEMA`). */
+    menu?: VAMenuItem[] | null;
     display_settings?: {
       /** `menu_disabled` | `menu_enabled_button_visible` | `menu_enabled_button_hidden`. */
       menu_config?: string | null;
@@ -53,17 +55,17 @@ export interface VADeviceConfig {
 }
 
 /**
- * One card menu item (devices/card_menu.py loads them as-is from menu.yaml): a name, an icon and
- * an HA tap action, either as the action name with its options beside it
- * (`tap_action: navigate`, `navigation_path: /x`) or HA's nested form.
+ * One card menu item (typed.py `DashboardConfig.menu`, set in VA's Menu options): a name, an
+ * optional icon and an `action`, `navigate` (to `view`) or `toggle_entity` (`entity`).
  */
-export interface VACardMenuItem {
+export interface VAMenuItem {
   name?: string;
   icon?: string;
-  /** For `toggle` / `more-info`. */
+  action?: 'navigate' | 'toggle_entity' | string;
+  /** For `navigate`: the view's path, e.g. `/view-assist/clock`. */
+  view?: string;
+  /** For `toggle_entity`. */
   entity?: string;
-  tap_action?: string | Record<string, unknown>;
-  [key: string]: unknown;
 }
 
 export interface VAStatus {
@@ -77,11 +79,6 @@ export interface VAStatus {
   /** Extra items shown while the menu is open. */
   menu_items?: string[] | null;
   menu_active?: boolean;
-  /**
-   * Items for the card's own menu (`<va-card-menu>`), from the `default` list in View Assist's
-   * `dashboard/menu.yaml` (devices/card_menu.py).
-   */
-  card_menu_items?: VACardMenuItem[] | null;
   current_path?: string | null;
   /** Current background image URL (rotates; devices/background.py). */
   background?: string | null;
