@@ -1,5 +1,5 @@
 import type { HomeAssistant } from '../types/ha';
-import { vaViewAction, type StatusItem } from './status-items';
+import { vaNavigateAction, type StatusItem } from './status-items';
 import type { VAMenuItem, VAStatus } from './types';
 
 /** One row of the card menu, ready to render. */
@@ -53,7 +53,7 @@ const trimPath = (path: string) => path.split(/[?#]/)[0].replace(/\/+$/, '') || 
 /**
  * The card menu's rows: the device's `config.dashboard.menu` items in order (VA's options flow,
  * `MENU_OPTIONS_SCHEMA` in config_flow.py). Each `action` is one of:
- *  - `navigate`: `view_assist.navigate` of the device to `view` (a leading `/` added, as VA does);
+ *  - `navigate`: `view_assist.navigate` of the device to `view`, exactly as written;
  *  - `toggle_entity`: `homeassistant.toggle` of `entity`.
  * Items with another action, or without the value it needs, are left out (as is a `navigate` off
  * the device); a missing name falls back to the view or entity.
@@ -71,11 +71,13 @@ export function resolveCardMenuItems(
     let row: Pick<CardMenuItem, 'action' | 'active' | 'entity'> | undefined;
     let fallback: string | undefined;
     if (action === 'navigate') {
-      const path = text(view)?.replace(/^\/?/, '/');
-      const navigate = vaViewAction(status?.entity_id, path);
-      if (navigate && path) {
-        row = { action: navigate, active: trimPath(path) === trimPath(currentPath) };
-        fallback = path;
+      // Passed to VA exactly as written (VA itself adds a missing leading slash).
+      if (status?.entity_id && typeof view === 'string' && text(view)) {
+        row = {
+          action: vaNavigateAction(status.entity_id, view),
+          active: trimPath(view.startsWith('/') ? view : `/${view}`) === trimPath(currentPath),
+        };
+        fallback = view;
       }
     } else if (action === 'toggle_entity' && text(entity)) {
       fallback = text(entity)!;

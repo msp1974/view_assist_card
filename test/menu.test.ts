@@ -132,8 +132,8 @@ describe('card menu items', () => {
         },
         false,
       ],
-      // A missing leading slash is added, as VA does.
-      ['Weather', undefined, navigateTo('/view-assist/weather'), false],
+      // The view exactly as written: no leading slash added.
+      ['Weather', undefined, navigateTo('view-assist/weather'), false],
     ]);
   });
 

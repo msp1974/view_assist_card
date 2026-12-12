@@ -237,8 +237,8 @@ item for the page the device is on is highlighted.
 The items come from the View Assist device's Menu options (`config.dashboard.menu`). Each has a
 `name`, an optional `icon` and an `action`:
 
-- `navigate`: shows the `view` on the device with `view_assist.navigate` (a leading `/` is added
-  when missing);
+- `navigate`: shows the `view` on the device with `view_assist.navigate`, passing `view` exactly as
+  written;
 - `toggle_entity`: toggles the `entity` with `homeassistant.toggle`. Its icon takes the theme's
   state colour: the on colour while on, the off colour while off, the unavailable colour when
   unavailable.

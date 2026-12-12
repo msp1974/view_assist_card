@@ -386,8 +386,8 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   and `_fitWidth()` skipped. It lists `resolveCardMenuItems()` (`viewassist/card-menu.ts`): the device's
   `config.dashboard.menu` (VA's Menu options, `MENU_OPTIONS_SCHEMA` in config_flow.py; VA's
   `card_menu_items` from `menu.yaml` is no longer read), objects with `name`, `icon` and `action`:
-  `navigate` (`view` -> `vaViewAction()`, `view_assist.navigate` with a leading `/` added;
-  skipped off-device) or `toggle_entity` (`entity` -> `perform-action` `homeassistant.toggle`
+  `navigate` (`view` -> `vaNavigateAction()`, `view_assist.navigate` with the view exactly as
+  written; skipped off-device) or `toggle_entity` (`entity` -> `perform-action` `homeassistant.toggle`
   with `target.entity_id`; the row keeps `entity`, and `entityIconColor()` colours its icon
   (`ha-icon.state`, `--va-card-menu-item-icon-color`) with HA's `--state-<domain>-(in)active-color`
   -> `--state-(in)active-color`, or `--state-unavailable-color`; off states are `OFF_STATES`). Other actions, or items missing their view / entity, are skipped; a
