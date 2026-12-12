@@ -3,13 +3,13 @@
  *
  * Mirrors the stock View Assist dashboard (`status_icons_content` and the system item button-card
  * templates in dashboard.yaml), so the header shows exactly what a View Assist dashboard would:
- *  - system items by name: mic, dnd, hold, cycle, mediaplayer, weather, home, menu, camera, music,
- *    wake (unknown names render a warning icon, as the dashboard does)
+ *  - system items by name: mic, dnd, hold, cycle, mediaplayer, weather, home, camera, music, wake
+ *    (unknown names render a warning icon, as the dashboard does)
  *  - `view:<path>|<icon>`           navigate the device (relative paths are under the dashboard)
  *  - `entity:<id>|<on>,<off>`       toggle; icon follows the entity state
  *  - `service:<domain.svc>|<icon>`  call the service
- * Order: open-menu items (reversed), then status_icons, then the menu button when
- * `menu_config` is `menu_enabled_button_visible`. Items for the current view are hidden.
+ * Items for the current view are hidden. VA's menu (its `menu` button, which toggles
+ * `menu_items` into the bar) is left out: the card's own `menu` header element replaces it.
  */
 import type { ActionConfig, HomeAssistant } from '../types/ha';
 import type { VAStatus } from './types';
@@ -48,16 +48,16 @@ export const vaNavigateAction = (device: string, path: string): StatusItem['acti
 
 /**
  * Show one of the device's views (e.g. its `config.dashboard.timers` or `weather` path) with
- * `view_assist.navigate`, so VA knows the device moved there. VA adds a missing leading slash, so
- * do the same. Undefined off-device or without a path (nothing to tap).
+ * `view_assist.navigate`, so VA knows the device moved there. The path is passed exactly as
+ * configured (VA handles a missing leading slash itself). Undefined off-device or without a path
+ * (nothing to tap).
  */
 export function vaViewAction(
   device: string | null | undefined,
   path: string | null | undefined,
 ): StatusItem['action'] | undefined {
-  const trimmed = path?.trim();
-  if (!device || !trimmed) return undefined;
-  return vaNavigateAction(device, trimmed.startsWith('/') ? trimmed : `/${trimmed}`);
+  if (!device || !path?.trim()) return undefined;
+  return vaNavigateAction(device, path);
 }
 
 const navigate = (ctx: Context, path: string) => vaNavigateAction(ctx.entityId, path);
@@ -114,14 +114,6 @@ const SYSTEM_ITEMS: Record<
     action: (ctx) => navigate(ctx, `${ctx.dashboard}/weather`),
   },
   home: { icon: 'mdi:home', action: (ctx) => navigate(ctx, 'home') },
-  menu: {
-    icon: 'mdi:menu',
-    action: (ctx) =>
-      perform('view_assist.toggle_menu', {
-        entity_id: ctx.entityId,
-        show: !ctx.status.menu_active,
-      }),
-  },
   camera: { icon: 'mdi:cctv', action: (ctx) => navigate(ctx, `${ctx.dashboard}/camera`) },
   music: { icon: 'mdi:music', action: (ctx) => navigate(ctx, `${ctx.dashboard}/music`) },
   wake: {
@@ -196,8 +188,6 @@ function resolveItem(item: string, ctx: Context): StatusItem | undefined {
 }
 
 export interface StatusItemOptions {
-  /** Include open-menu items and the menu button (default true). */
-  showMenu?: boolean;
   /** Current view name; defaults to the last segment of the browser path. */
   currentView?: string;
 }
@@ -214,12 +204,9 @@ export function resolveStatusItems(
     entityId: status.entity_id,
     dashboard: status.config?.dashboard?.dashboard || DEFAULT_DASHBOARD,
   };
-  const showMenu = options.showMenu ?? true;
   const currentView = options.currentView ?? lastSegment(window.location.pathname);
 
-  const names: string[] = [];
-  if (showMenu && status.menu_active) names.push(...[...(status.menu_items ?? [])].reverse());
-  names.push(...(status.status_icons ?? []));
+  const names = status.status_icons ?? [];
 
   const items: StatusItem[] = [];
   const seen = new Set<string>();
@@ -230,9 +217,6 @@ export function resolveStatusItems(
     if (!item) continue;
     seen.add(name);
     items.push(item);
-  }
-  if (showMenu && isMenuButtonVisible(status)) {
-    items.push(resolveItem('menu', ctx)!);
   }
   return items;
 }

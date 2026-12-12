@@ -55,8 +55,6 @@ export interface HeaderTimersConfig extends HeaderElementBase {
  */
 export interface HeaderViewAssistIconsConfig extends HeaderElementBase {
   type: 'status_icons';
-  /** Include open-menu items and the menu button, per the device's menu settings. */
-  show_menu?: boolean;
 }
 
 /**

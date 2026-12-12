@@ -48,6 +48,8 @@ export interface VADeviceConfig {
     display_settings?: {
       /** `menu_disabled` | `menu_enabled_button_visible` | `menu_enabled_button_hidden`. */
       menu_config?: string | null;
+      /** Seconds the menu stays open without a choice (typed.py, default 10); 0 = no limit. */
+      menu_timeout?: number | null;
       time_format?: 'hour_12' | 'hour_24' | null;
       status_icons_size?: string | null;
     };
@@ -76,9 +78,6 @@ export interface VAStatus {
   mode?: string;
   /** Items for the status bar, already in display order (devices/menu.py). */
   status_icons?: string[] | null;
-  /** Extra items shown while the menu is open. */
-  menu_items?: string[] | null;
-  menu_active?: boolean;
   current_path?: string | null;
   /** Current background image URL (rotates; devices/background.py). */
   background?: string | null;

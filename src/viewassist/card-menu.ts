@@ -1,5 +1,5 @@
 import type { HomeAssistant } from '../types/ha';
-import { vaNavigateAction, type StatusItem } from './status-items';
+import { vaViewAction, type StatusItem } from './status-items';
 import type { VAMenuItem, VAStatus } from './types';
 
 /** One row of the card menu, ready to render. */
@@ -71,10 +71,10 @@ export function resolveCardMenuItems(
     let row: Pick<CardMenuItem, 'action' | 'active' | 'entity'> | undefined;
     let fallback: string | undefined;
     if (action === 'navigate') {
-      // Passed to VA exactly as written (VA itself adds a missing leading slash).
-      if (status?.entity_id && typeof view === 'string' && text(view)) {
+      const navigate = typeof view === 'string' ? vaViewAction(status?.entity_id, view) : undefined;
+      if (navigate && typeof view === 'string') {
         row = {
-          action: vaNavigateAction(status.entity_id, view),
+          action: navigate,
           active: trimPath(view.startsWith('/') ? view : `/${view}`) === trimPath(currentPath),
         };
         fallback = view;

@@ -70,8 +70,8 @@ describe('resolveHeader', () => {
           show_seconds: false,
         },
         { type: 'timers', show: true, position: 'center', show_name: false },
-        { type: 'status_icons', show: true, position: 'right', show_menu: true },
-        { type: 'menu', show: true, position: 'right', transparency: 0 },
+        { type: 'status_icons', show: true, position: 'right' },
+        { type: 'menu', show: true, position: 'right', transparency: 10 },
       ],
       height: 'default',
       overlay: false,
@@ -84,7 +84,7 @@ describe('resolveHeader', () => {
         weather: { show: true, position: 'right' },
         clock: { show: false },
         menu: { show: false },
-        status_icons: { show_menu: false },
+        status_icons: { position: 'left' },
       })!.elements,
     ).toEqual([
       {
@@ -96,7 +96,7 @@ describe('resolveHeader', () => {
         text_size: 0,
       },
       { type: 'timers', show: true, position: 'center', show_name: false },
-      { type: 'status_icons', show: true, position: 'right', show_menu: false },
+      { type: 'status_icons', show: true, position: 'left' },
     ]);
   });
 
@@ -216,15 +216,16 @@ describe('header migration', () => {
   });
 
   it('renames the View Assist icons element to status_icons', () => {
-    expect(migrateHeader({ elements: [{ type: 'view_assist_icons', show_menu: false }] })).toEqual({
+    expect(migrateHeader({ elements: [{ type: 'view_assist_icons', position: 'left' }] })).toEqual({
       timers: { show: false },
-      status_icons: { show_menu: false },
+      status_icons: { position: 'left' },
     });
   });
 
   it('turns the keys from before the list into the current ones', () => {
     expect(
       migrateHeader({
+        // show_menu is gone: VA's menu button is never shown.
         view_assist_icons: { show: true, show_menu: false },
         status_icons: [{ icon: 'mdi:x', attribute: 'muted' }],
         timers: { position: 'right', count: 1 },
@@ -232,7 +233,6 @@ describe('header migration', () => {
         weather: { entity: 'weather.home' },
       }),
     ).toEqual({
-      status_icons: { show_menu: false },
       timers: { position: 'right' },
       weather: { entity: 'weather.home' },
     });
@@ -297,7 +297,7 @@ describe('header rendering', () => {
         tap_action: {
           action: 'perform-action',
           perform_action: 'view_assist.navigate',
-          data: { device: 'sensor.kitchen_va', path: '/view-assist/weather' },
+          data: { device: 'sensor.kitchen_va', path: 'view-assist/weather' /* as configured */ },
         },
       },
     });
@@ -400,9 +400,9 @@ describe('timers pill', () => {
     });
   });
 
-  it('adds the leading slash View Assist allows to be left out', async () => {
+  it('passes the path exactly as configured, without adding a leading slash', async () => {
     const { handler } = await tapPill({}, 'view-assist/alarm');
-    expect(handler.mock.calls[0][0].detail.config.tap_action.data.path).toBe('/view-assist/alarm');
+    expect(handler.mock.calls[0][0].detail.config.tap_action.data.path).toBe('view-assist/alarm');
   });
 
   it('ignores an old tap action, which the editor drops', async () => {
@@ -591,7 +591,7 @@ describe('header clock', () => {
         tap_action: {
           action: 'perform-action',
           perform_action: 'view_assist.navigate',
-          data: { device: 'sensor.kitchen_va', path: '/view-assist/clock' },
+          data: { device: 'sensor.kitchen_va', path: 'view-assist/clock' /* as configured */ },
         },
       },
     });
@@ -643,6 +643,23 @@ describe('View Assist status icons in the header', () => {
     await header.updateComplete;
     const icons = header.shadowRoot!.querySelectorAll('.va-icon');
     expect([...icons].map((i) => i.getAttribute('data-item'))).toEqual(['mic']);
+  });
+
+  it('group together, spaced by a fraction of the icon size', async () => {
+    const { card, header } = await createCard({ status_icons: {} }, va);
+    const group = header.shadowRoot!.querySelector('.zone.right > .status-icons')!;
+    expect(group.querySelectorAll('.va-icon')).toHaveLength(2);
+    const css = String(
+      (customElements.get('va-card-header') as unknown as { styles: unknown }).styles,
+    );
+    const rule = css.match(/\n\s*\.status-icons \{([^}]*)\}/)![1];
+    expect(rule).toMatch(/gap: var\(\s*--va-header-status-icon-gap,\s*calc\(\s*0\.15 \*/);
+    // No icons: no empty group adding a gap to its zone.
+    setStatus({ ...va, status_icons: [] });
+    await vi.advanceTimersByTimeAsync(1000);
+    await card.updateComplete;
+    await header.updateComplete;
+    expect(header.shadowRoot!.querySelector('.status-icons')).toBeNull();
   });
 
   it('fire the View Assist action on tap', async () => {

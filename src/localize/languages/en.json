@@ -97,14 +97,16 @@
         "overlay": "Overlay the content",
         "unit": "Units",
         "icon_size": "Icon size",
-        "text_size": "Text size"
+        "text_size": "Text size",
+        "transparency": "Panel transparency"
       },
       "helpers": {
         "font_size": "e.g. 24px, 2rem or 6cqi. Leave empty to match the header.",
         "height": "Icons and text, and so the header height. All sizes scale with the screen width.",
         "overlay": "Draws the header over the content, which then starts at the top of the screen.",
         "icon_size": "Smaller or larger than the header's icons, by up to 50%.",
-        "text_size": "Smaller or larger than the header's text, by up to 50%."
+        "text_size": "Smaller or larger than the header's text, by up to 50%.",
+        "transparency": "How much of the card shows through the menu panel. 0% is solid."
       },
       "heights": {
         "small": "Small",

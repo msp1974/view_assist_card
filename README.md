@@ -35,7 +35,6 @@ header: # header: {} is a header with every element at its defaults
   status_icons: # the device's own View Assist status icons
     show: true
     position: right
-    show_menu: true # include the menu button / open-menu items (YAML only)
   menu:
     show: true
     position: right
@@ -205,8 +204,11 @@ header's empty space lets taps through to the content underneath; its own items 
   removed on the next edit), and isn't tappable off a View Assist device.
 - **Status icons** (`status_icons`): the device's own status bar, exactly as on the stock View Assist
   dashboard: mic muted, do not disturb, hold, `view:`/`entity:`/`service:` items added with
-  `view_assist.add_status_item`, and the menu. Tapping does the same as on the dashboard, so this
-  element has no `tap_action` of its own.
+  `view_assist.add_status_item`. Tapping does the same as on the dashboard, so this element has
+  no `tap_action` of its own. View Assist's own menu button (and the menu items it opens) is left
+  out: the menu element replaces it. An old `show_menu` option is ignored and removed on the next
+  edit. The icons sit close together as one group (a gap of 15% of the icon size;
+  theme it with `--va-header-status-icon-gap`).
 - **Menu**: opens the card menu (below). Even when on, it only shows while the View Assist
   device's menu is enabled with its button visible (dashboard display setting `menu_config:
 menu_enabled_button_visible`), as on the stock dashboard. In the editor preview on a browser
@@ -232,7 +234,9 @@ panel listing the View Assist device's menu items. The panel comes in from the s
 on: from the left or right edge (as tall as the card, one item per row) for a button on the left
 or right, or from the top (as wide as the card, the items wrapping across it) for a button in the
 middle. Tapping an item runs its action and closes the panel (so do the backdrop, the close button and Escape). The
-item for the page the device is on is highlighted.
+item for the page the device is on is highlighted. Like View Assist's own menu, the panel closes
+by itself when nothing is chosen within the device's menu timeout (View Assist's `menu_timeout`
+display setting, in seconds; 0 keeps it open).
 
 The items come from the View Assist device's Menu options (`config.dashboard.menu`). Each has a
 `name`, an optional `icon` and an `action`:
@@ -257,14 +261,15 @@ menu:
 
 Items with another action, or without their `view` / `entity`, are left out.
 
-In the editor the menu element has only its position; `name` and `transparency` are set in YAML.
+In the editor the menu element has its position and a panel transparency slider (default 10%);
+`name` is set in YAML.
 
 ```yaml
 header:
   menu:
     position: right # left | center | right (default right)
     name: Menu # optional text beside the icon
-    transparency: 0 # 0-100 %: how much of the card shows through the panel (default 0)
+    transparency: 10 # 0-100 %: how much of the card shows through the panel (default 10)
 ```
 
 From the left or right, the panel is as wide as its widest item plus 30% (at most the card's

@@ -19,8 +19,8 @@ const hass = mockHass([
   mockEntity('button.kitchen_wake', 'unknown'),
 ]);
 
-const resolve = (s: VAStatus, currentView = 'clock', showMenu = true) =>
-  resolveStatusItems(s, hass, { currentView, showMenu });
+const resolve = (s: VAStatus, currentView = 'clock') =>
+  resolveStatusItems(s, hass, { currentView });
 
 describe('View Assist status items', () => {
   it('is empty without a View Assist device', () => {
@@ -106,10 +106,10 @@ describe('View Assist status items', () => {
     expect(resolve(s, 'music').map((i) => i.key)).toEqual(['weather', 'home', 'mic']);
   });
 
-  it('adds open-menu items first (reversed), then status icons, then the menu button', () => {
+  it("leaves out VA's menu: its button and the items it opens (the menu element replaces it)", () => {
     const s = status({
       status_icons: ['mic', 'menu'],
-      menu_items: ['camera', 'music', 'mic'],
+      menu_items: ['camera', 'music'],
       menu_active: true,
       config: {
         ...status().config,
@@ -118,13 +118,7 @@ describe('View Assist status items', () => {
           display_settings: { menu_config: 'menu_enabled_button_visible' },
         },
       },
-    });
-    expect(resolve(s).map((i) => i.key)).toEqual(['mic', 'music', 'camera', 'menu']);
-    expect(resolve(s).at(-1)!.action.tap_action).toMatchObject({
-      perform_action: 'view_assist.toggle_menu',
-      data: { show: false },
-    });
-    // show_menu off: no menu items, no menu button
-    expect(resolve(s, 'clock', false).map((i) => i.key)).toEqual(['mic']);
+    } as VAStatus);
+    expect(resolve(s).map((i) => i.key)).toEqual(['mic']);
   });
 });

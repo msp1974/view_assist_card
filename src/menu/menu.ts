@@ -2,6 +2,7 @@ import { mdiClose } from '@mdi/js';
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
+import { MENU_TRANSPARENCY } from '../header/elements';
 import { localize } from '../localize/localize';
 import type { HomeAssistant } from '../types/ha';
 import { fireTapAction } from '../utils/action';
@@ -58,7 +59,7 @@ export class CardMenu extends LitElement {
   @property({ type: Boolean, reflect: true }) public open = false;
 
   /** How see-through the panel is, 0-100 %. */
-  @property({ type: Number }) public transparency = 0;
+  @property({ type: Number }) public transparency = MENU_TRANSPARENCY;
 
   /**
    * Where the panel comes in from. Set by the card from the menu element's position before it
@@ -69,9 +70,12 @@ export class CardMenu extends LitElement {
   /** The button that opened the menu, focused again when it closes. */
   private _trigger?: HTMLElement;
 
+  /** Closes the menu after the device's `menu_timeout` without a choice. */
+  private _timeout?: ReturnType<typeof setTimeout>;
+
   public show(trigger?: HTMLElement, panel: MenuPanelOptions = {}): void {
     this._trigger = trigger;
-    this.transparency = panel.transparency ?? 0;
+    this.transparency = panel.transparency ?? MENU_TRANSPARENCY;
     this.open = true;
   }
 
@@ -82,6 +86,7 @@ export class CardMenu extends LitElement {
   public override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.open = false;
+    this._clearTimeout();
     window.removeEventListener('keydown', this._onKeyDown);
   }
 
@@ -94,11 +99,13 @@ export class CardMenu extends LitElement {
     }
     if (!changedProps.has('open')) return;
     if (this.open) {
+      this._startTimeout();
       window.addEventListener('keydown', this._onKeyDown);
       // Without preventScroll the browser scrolls the still off-screen panel into view, which
       // adds to the slide (it overshoots, then snaps back).
       this.shadowRoot?.querySelector<HTMLButtonElement>('.close')?.focus({ preventScroll: true });
     } else {
+      this._clearTimeout();
       window.removeEventListener('keydown', this._onKeyDown);
       if (changedProps.get('open') === true) this._trigger?.focus({ preventScroll: true });
       this._trigger = undefined;
@@ -188,6 +195,25 @@ export class CardMenu extends LitElement {
   private _opacity(): number {
     const transparency = Number.isFinite(this.transparency) ? this.transparency : 0;
     return MAX_TRANSPARENCY - Math.min(Math.max(transparency, 0), MAX_TRANSPARENCY);
+  }
+
+  /**
+   * As View Assist's own menu: closes after the device's `menu_timeout` seconds (display settings)
+   * unless an item is chosen first. 0, unset or off-device: stays open.
+   */
+  private _startTimeout(): void {
+    this._clearTimeout();
+    const seconds = Number(this.va?.config?.dashboard?.display_settings?.menu_timeout);
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    this._timeout = setTimeout(() => {
+      this._timeout = undefined;
+      this.close();
+    }, seconds * 1000);
+  }
+
+  private _clearTimeout(): void {
+    if (this._timeout !== undefined) clearTimeout(this._timeout);
+    this._timeout = undefined;
   }
 
   private _activate(item: CardMenuItem): void {

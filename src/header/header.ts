@@ -13,7 +13,6 @@ import {
   type HeaderElementConfig,
   type HeaderMenuConfig,
   type HeaderPosition,
-  type HeaderViewAssistIconsConfig,
   type Resolved,
   type ResolvedHeaderConfig,
 } from './types';
@@ -90,7 +89,7 @@ export class VACardHeader extends LitElement {
           ></va-card-header-timers>
         `;
       case 'status_icons':
-        return this._renderViewAssistIcons(element);
+        return this._renderViewAssistIcons();
       case 'menu':
         return this._renderMenu(element);
       default:
@@ -121,27 +120,31 @@ export class VACardHeader extends LitElement {
     `;
   }
 
-  private _renderViewAssistIcons(config: Resolved<HeaderViewAssistIconsConfig>) {
-    const items = resolveStatusItems(this.va, this.hass, { showMenu: config.show_menu !== false });
-    return items.map((item) => {
-      const interactive = item.action.tap_action.action !== 'none' && !this.preview;
-      const tap = () => {
-        if (!this.preview) fireTapAction(this, item.action);
-      };
-      return html`
-        <ha-icon
-          class="status-icon va-icon ${item.unknown ? 'unknown' : ''}"
-          data-item=${item.key}
-          .icon=${item.icon}
-          title=${item.label}
-          aria-label=${item.label}
-          role=${interactive ? 'button' : nothing}
-          tabindex=${interactive ? '0' : nothing}
-          @click=${tap}
-          @keydown=${activateOnKey(tap)}
-        ></ha-icon>
-      `;
-    });
+  private _renderViewAssistIcons() {
+    const items = resolveStatusItems(this.va, this.hass);
+    // Nothing at all without icons, so an empty group adds no gap to its zone.
+    if (!items.length) return nothing;
+    return html`<div class="status-icons">
+      ${items.map((item) => {
+        const interactive = item.action.tap_action.action !== 'none' && !this.preview;
+        const tap = () => {
+          if (!this.preview) fireTapAction(this, item.action);
+        };
+        return html`
+          <ha-icon
+            class="status-icon va-icon ${item.unknown ? 'unknown' : ''}"
+            data-item=${item.key}
+            .icon=${item.icon}
+            title=${item.label}
+            aria-label=${item.label}
+            role=${interactive ? 'button' : nothing}
+            tabindex=${interactive ? '0' : nothing}
+            @click=${tap}
+            @keydown=${activateOnKey(tap)}
+          ></ha-icon>
+        `;
+      })}
+    </div>`;
   }
 
   static override styles = css`
@@ -221,6 +224,25 @@ export class VACardHeader extends LitElement {
      * which is never taller than the header (a themed --va-header-height smaller than the icon
      * size shrinks it).
      */
+    /*
+     * The status icons are one group: closer together than the header's elements (the zone gap,
+     * 0.6em of the text), at a fraction of the icon size so they keep their spacing at any header
+     * size. MDI icons carry about 8% padding a side, so the visible gap is about a third of an
+     * icon.
+     */
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: var(
+        --va-header-status-icon-gap,
+        calc(
+          0.15 *
+            min(var(--va-header-icon-size), var(--va-header-height, var(--va-header-icon-size)))
+        )
+      );
+      min-width: 0;
+      max-height: 100%;
+    }
     .status-icon {
       --mdc-icon-size: min(
         var(--va-header-icon-size),

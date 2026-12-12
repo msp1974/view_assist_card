@@ -288,7 +288,7 @@ none` and `overflow: var(--va-item-overflow, hidden)`; the card item does the sa
   VA view, every VA status icon has its own action, the menu opens the menu; the definitions'
   `tapAction` option support is kept for future elements). Clock, weather and timers taps use
   `vaViewAction(device, path)` (`status-items.ts`: `view_assist.navigate` with `va.entity_id`
-  and `config.dashboard.home` / `.weather` / `.timers`, a missing leading `/` added,
+  and `config.dashboard.home` / `.weather` / `.timers` exactly as configured (no `/` added),
   undefined off-device or without a path, so not tappable); their definitions have `tapAction:
 false` (the editor's panel is then just "Position") and `normalize()` drops an old
   `tap_action`. The weather widget's element mode passes no device, so it isn't tappable.
@@ -309,10 +309,15 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
 --va-header-icon-size)` (content box, one 100% row), never sized by its items, so the body
   doesn't resize as status icons come and go; taller items overflow it, centred.
   Status icons are flex boxes (not inline, whose text line made them taller than the header)
-  sized `min(--va-header-icon-size, --va-header-height)`.
+  sized `min(--va-header-icon-size, --va-header-height)`, in one `.status-icons` group (not
+  rendered without icons) whose gap is 0.15 × that size (`--va-header-status-icon-gap`), tighter
+  than the zone's 0.6em between elements.
   `header.overlay` absolutely positions `va-card-header` over `.body` (z-index 1,
   `pointer-events: none` with items re-enabled), so the body fills the card from the top.
-  The editor calls `status_icons` "Status icons", with no options (`show_menu` is YAML only).
+  The editor calls `status_icons` "Status icons", with no options. VA's own menu (its `menu`
+  status bar button, `view_assist.toggle_menu`, and the `menu_items` it opens) is not supported:
+  the `menu` element replaces it, so `resolveStatusItems()` skips a `menu` item and the old
+  `show_menu` option is dropped by `normalize()`.
   The header weather element has `unit` (`none` / `degree` / `full`: `formatTemperature()`
   trims HA's formatted value, so the number keeps HA's number format) and `icon_size` /
   `text_size` (-50 to 50 %, step 10, `sizeScale()` -> `--va-header-weather-icon-scale` /
@@ -362,11 +367,11 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   excluded server-side; loaded once per editor when the Devices page first opens), with saved names no longer set up kept and marked, and
   names an earlier alternate uses marked with it. An empty list drops `devices`. Everything else (night mode, background, widgets) is per configuration.
 - **Card menu**: a `menu` header element (`HeaderMenuConfig`: `position`, default right,
-  `name`, text beside the icon, and the panel's `transparency` 0-100; no `tap_action`; an old
-  `width` is dropped by `normalize()`; its editor schema is empty, so name and transparency are
-  YAML only) renders a `.menu-button` only while `isMenuButtonVisible(va)` (`status-items.ts`:
-  `display_settings.menu_config === 'menu_enabled_button_visible'`, shared with the status
-  bar's menu item; also in `preview` off-device)
+  `name`, text beside the icon, and the panel's `transparency` 0-100, default `MENU_TRANSPARENCY` (10), the
+  editor's only option, a `transparencySelector` slider; no `tap_action`; an old `width` is
+  dropped by `normalize()`; `name` is YAML only) renders a `.menu-button` only while `isMenuButtonVisible(va)` (`status-items.ts`:
+  `display_settings.menu_config === 'menu_enabled_button_visible'`; also in `preview`
+  off-device)
   that fires `va-card-menu-open` (`{ trigger, panel: { transparency } }`). The card renders `<va-card-menu>` (`src/menu/menu.ts`) last
   in `ha-card` only while the header has a menu element, and its `_openMenu` calls `show(trigger, panel)`. The panel is `max-content` wide (capped at 100%), then
   `_fitWidth()` (in `updated` while open, before paint) measures it and sets that × `MENU_WIDTH_FACTOR`
@@ -386,14 +391,17 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   and `_fitWidth()` skipped. It lists `resolveCardMenuItems()` (`viewassist/card-menu.ts`): the device's
   `config.dashboard.menu` (VA's Menu options, `MENU_OPTIONS_SCHEMA` in config_flow.py; VA's
   `card_menu_items` from `menu.yaml` is no longer read), objects with `name`, `icon` and `action`:
-  `navigate` (`view` -> `vaNavigateAction()`, `view_assist.navigate` with the view exactly as
+  `navigate` (`view` -> `vaViewAction()`, `view_assist.navigate` with the view exactly as
   written; skipped off-device) or `toggle_entity` (`entity` -> `perform-action` `homeassistant.toggle`
   with `target.entity_id`; the row keeps `entity`, and `entityIconColor()` colours its icon
   (`ha-icon.state`, `--va-card-menu-item-icon-color`) with HA's `--state-<domain>-(in)active-color`
   -> `--state-(in)active-color`, or `--state-unavailable-color`; off states are `OFF_STATES`). Other actions, or items missing their view / entity, are skipped; a
   missing name falls back to the path / entity. A `navigate` item for the current
   `location.pathname` is `active` (highlighted, `aria-current="page"`). A row fires its
-  action through `fireTapAction` (never in `preview`) and closes; the backdrop, close button and Escape close too. Off-device (no `va`) it explains where
+  action through `fireTapAction` (never in `preview`) and closes; the backdrop, close button and Escape close too. It also closes after
+  `display_settings.menu_timeout` seconds (VA's own menu timeout; unset, 0 or off-device: no
+  limit) from opening, unless an item is chosen (`_startTimeout()` on open, cleared on close and
+  disconnect). Off-device (no `va`) it explains where
   items come from.
 - **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
   true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only
@@ -508,10 +516,9 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   labelled with 9:05 written in each (`timeStyleExample()`); the unset tile shows as selected
   through the schema field's `default` (the widget editor's icon tiles fall back to it).
 - **Header status icons.** The `status_icons` element shows the device's own status bar
-  (`status_icons` + `menu_items` from VA); custom `status_icon` elements were removed. `status-items.ts` must stay behaviour-compatible with the stock VA
+  (VA's `status_icons`, without its menu); custom `status_icon` elements were removed. `status-items.ts` must stay behaviour-compatible with the stock VA
   dashboard (`status_icons_content` + item templates in VA's dashboard.yaml): same system item
-  names, icons and services, the `view:`/`entity:`/`service:` formats, current-view hiding, and menu
-  order. When VA adds items there, add them here too.
+  names, icons and services, the `view:`/`entity:`/`service:` formats, and current-view hiding. When VA adds items there, add them here too.
 - Type only the VA fields we use in `viewassist/types.ts`, and keep comments pointing at the Python
   source of each shape.
 

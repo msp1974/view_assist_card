@@ -16,7 +16,7 @@ import type { Translate } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { isCssSize } from '../utils/css';
 import { formSection, iconChoice } from '../utils/form-sections';
-import { validateTransparency } from '../utils/surface';
+import { transparencySelector, validateTransparency } from '../utils/surface';
 import {
   HEADER_POSITIONS,
   MAX_SIZE_CHANGE,
@@ -225,17 +225,27 @@ const timers = define<HeaderTimersConfig>({
 const viewAssistIcons = define<HeaderViewAssistIconsConfig>({
   type: 'status_icons',
   icon: mdiDotsHorizontalCircleOutline,
-  defaults: { show: true, position: 'right', show_menu: true },
+  defaults: { show: true, position: 'right' },
   stub: { type: 'status_icons' },
   tapAction: false,
-  // No options in the editor (only position); show_menu is YAML only.
+  // VA's menu button and its items are never shown (the menu element replaces them), so an old
+  // show_menu option is dropped.
+  normalize(config) {
+    const next = { ...config };
+    delete (next as { show_menu?: unknown }).show_menu;
+    return next;
+  },
+  // No options in the editor (only position).
   schema: () => [],
 });
+
+/** The menu panel's default transparency, %: the content shows faintly through it. */
+export const MENU_TRANSPARENCY = 10;
 
 const menu = define<HeaderMenuConfig>({
   type: 'menu',
   icon: mdiMenu,
-  defaults: { show: true, position: 'right', transparency: 0 },
+  defaults: { show: true, position: 'right', transparency: MENU_TRANSPARENCY },
   stub: { type: 'menu' },
   tapAction: false,
   // The panel sizes itself to its items: an old width option is dropped.
@@ -244,8 +254,8 @@ const menu = define<HeaderMenuConfig>({
     delete (next as { width?: unknown }).width;
     return next;
   },
-  // No options in the editor (only position); name and transparency are YAML only.
-  schema: () => [],
+  // name is YAML only.
+  schema: () => [{ name: 'transparency', selector: transparencySelector }],
   validate(config, where) {
     if (config.name !== undefined && typeof config.name !== 'string') {
       throw new Error(`${where}: name must be text`);

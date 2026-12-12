@@ -445,7 +445,7 @@ describe('header editor', () => {
     });
     edit(header, 3);
     const sub = await elementEditor(editor);
-    // No options panel (show_menu is YAML only).
+    // No options panel.
     expect(sub.shadowRoot!.querySelector('#group-options')).toBeNull();
     // Only the position tiles: no tap action form.
     expect(sub.shadowRoot!.querySelector('#group-placement ha-form')).toBeNull();

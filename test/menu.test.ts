@@ -65,14 +65,22 @@ describe('header menu element', () => {
     expect(menu.defaults.position).toBe('right');
     expect(menu.tapAction).toBe(false);
     expect(menu.stub).toEqual({ type: 'menu' });
-    // No options panel in the editor: name and transparency are YAML only.
-    expect(menu.schema((k) => k, { type: 'menu' })).toEqual([]);
+    // The panel transparency is a slider in the editor (default 10%); name is YAML only.
+    expect((menu.defaults as { transparency?: number }).transparency).toBe(10);
+    expect(menu.schema((k) => k, { type: 'menu' })).toEqual([
+      {
+        name: 'transparency',
+        selector: expect.objectContaining({
+          number: expect.objectContaining({ mode: 'slider', min: 0, max: 100 }),
+        }),
+      },
+    ]);
     expect(menu.describe!((k) => k, { type: 'menu', name: 'More' })).toBe('More');
     expect(
       resolveHeader({ menu: { name: 'More' } })!.elements.find(
         (element) => element.type === 'menu',
       ),
-    ).toEqual({ type: 'menu', show: true, name: 'More', position: 'right', transparency: 0 });
+    ).toEqual({ type: 'menu', show: true, name: 'More', position: 'right', transparency: 10 });
     // The panel sizes itself now: an old width is dropped by the editor.
     expect(menu.normalize!({ type: 'menu', width: 50 } as never)).toEqual({ type: 'menu' });
     expect(() => resolveHeader({ menu: { transparency: 120 } } as never)).toThrow(
@@ -205,6 +213,20 @@ describe('card menu', () => {
     expect(menuButton(card)).not.toBeNull();
   });
 
+  it("is the only menu icon: the status icons never show VA's menu button", async () => {
+    const vaMenu = (card: ViewAssistCard) =>
+      card
+        .shadowRoot!.querySelector('va-card-header')!
+        .shadowRoot!.querySelector('.status-icon[data-item="menu"]');
+    const status: VAStatus = { ...MENU_ON, entity_id: 'sensor.kitchen_va', status_icons: ['menu'] };
+    const { card } = await createCard({ header: {} }, status);
+    expect(menuButton(card)).not.toBeNull();
+    expect(vaMenu(card)).toBeNull();
+    document.body.innerHTML = '';
+    const off = await createCard({ header: { menu: { show: false } } }, status);
+    expect(vaMenu(off.card)).toBeNull();
+  });
+
   it('renders no menu while the menu element is off', async () => {
     const { menu } = await createCard({
       header: { menu: { show: false } },
@@ -273,7 +295,9 @@ describe('card menu', () => {
         panel.classList.contains('solid'),
       ];
     };
-    expect(await opacity()).toEqual(['100%', true]);
+    // 10% by default.
+    expect(await opacity()).toEqual(['90%', true]);
+    expect(await opacity(0)).toEqual(['100%', true]);
     expect(await opacity(40)).toEqual(['60%', true]);
     // Mostly see-through: the card's own (light over an image) text colours.
     expect(await opacity(80)).toEqual(['20%', false]);
@@ -347,6 +371,48 @@ describe('card menu', () => {
       (customElements.get('va-card-menu') as unknown as { styles: unknown }).styles,
     );
     expect(css).toContain('overflow: clip');
+  });
+
+  it("closes after the device's menu timeout without a choice", async () => {
+    vi.useFakeTimers();
+    try {
+      const withTimeout = (menu_timeout: number | undefined): VAStatus => ({
+        ...STATUS,
+        config: {
+          dashboard: {
+            ...STATUS.config!.dashboard,
+            display_settings: { menu_config: 'menu_enabled_button_visible', menu_timeout },
+          },
+        },
+      });
+      const { card, menu } = await createCard(menuHeader(), withTimeout(5));
+      await openMenu(card, menu!);
+      await vi.advanceTimersByTimeAsync(4900);
+      expect(menu!.hasAttribute('open')).toBe(true);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(menu!.hasAttribute('open')).toBe(false);
+
+      // Each opening starts afresh; closing first stops the timer.
+      await openMenu(card, menu!);
+      await vi.advanceTimersByTimeAsync(3000);
+      (menu!.shadowRoot!.querySelector('.close') as HTMLElement).click();
+      await menu!.updateComplete;
+      await openMenu(card, menu!);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(menu!.hasAttribute('open')).toBe(true);
+      document.body.innerHTML = '';
+
+      // 0 or unset: no limit.
+      for (const timeout of [0, undefined]) {
+        const other = await createCard(menuHeader(), withTimeout(timeout));
+        await openMenu(other.card, other.menu!);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(other.menu!.hasAttribute('open')).toBe(true);
+        document.body.innerHTML = '';
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("runs an item's action and closes", async () => {
