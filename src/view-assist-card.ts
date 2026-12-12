@@ -42,8 +42,7 @@ import {
   resolveNightMode,
   type ResolvedNightModeConfig,
 } from './night-mode';
-import type { CardMenu } from './menu/menu';
-import './menu/menu';
+import { menuSide, type CardMenu } from './menu/menu';
 import type { DisplayConfig, NamedDisplayConfig, ViewAssistCardConfig } from './types/config';
 import type {
   HomeAssistant,
@@ -218,7 +217,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     if (!this._config || !this.hass) return nothing;
 
     const { background, header, layout, widgets, nightMode } = this._config;
-    const hasMenu = !!header?.elements.some((element) => element.type === 'menu');
+    const menuElement = header?.elements.find((element) => element.type === 'menu');
     const layoutDef = getLayout(layout.type);
     // At night the card is black: no background image.
     const night = isNightMode(this._va.status);
@@ -260,11 +259,12 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
           }
         </div>
         ${
-          hasMenu
+          menuElement
             ? html`<va-card-menu
                 .hass=${this.hass}
                 .va=${this._va.status}
                 .preview=${this.preview}
+                .side=${menuSide(menuElement.position)}
               ></va-card-menu>`
             : nothing
         }

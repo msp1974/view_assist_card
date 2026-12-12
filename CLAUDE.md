@@ -377,8 +377,13 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   `color-mix()` of the theme card background at `--va-card-menu-opacity` (the card's
   `--va-card-base-background` is only set on `.body`); `.solid` (up to 50%) restores the theme
   text colours, as widget surfaces do. The panel host is absolute (`inset: 0`, z-index 2 above
-  an overlaid header, taps only while `open`); the panel slides in from the right
-  (`translateX`, `inert` while closed) and lists `resolveCardMenuItems()` (`viewassist/card-menu.ts`). VA's
+  an overlaid header, taps only while `open`); the panel slides in from `side` (reflected;
+  the card sets it from the menu element's position with `menuSide()`: left -> `left`, right ->
+  `right`, center -> `top`, so it is in place before opening). The closed position is the host
+  variable `--va-menu-closed` (translateX(±100%) per side and direction, translateY(-100%) for
+  top), so it never competes with the open rule; `inert` while closed. From the top the panel
+  is full width, only as tall as its items (max 100%), the `.items` wrapping as centred pills
+  and `_fitWidth()` skipped. It lists `resolveCardMenuItems()` (`viewassist/card-menu.ts`). VA's
   `card_menu_items` (devices/card_menu.py, the `default` list of its `dashboard/menu.yaml`, passed
   through as-is) are objects: `name`, `icon`, optional `entity`, and `tap_action` as either the
   action name with its options beside it (`tap_action: navigate` + `navigation_path`; every other

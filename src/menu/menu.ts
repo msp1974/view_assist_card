@@ -19,6 +19,13 @@ export interface MenuPanelOptions {
 /** The panel is this much wider than its widest content, so the items have room to breathe. */
 export const MENU_WIDTH_FACTOR = 1.3;
 
+/** Where the panel comes in from: the side its button is on, or the top for a centred one. */
+export type MenuSide = 'left' | 'right' | 'top';
+
+/** The panel side for the menu element's header position. */
+export const menuSide = (position: string | undefined): MenuSide =>
+  position === 'left' ? 'left' : position === 'center' ? 'top' : 'right';
+
 declare global {
   interface HASSDomEvents {
     /**
@@ -30,8 +37,10 @@ declare global {
 }
 
 /**
- * The card menu panel: slides in from the right over the card, listing the View Assist device's
- * `card_menu_items` one per row. The header's `menu` element opens it (`va-card-menu-open`, which
+ * The card menu panel: slides in over the card from the side of its header button (`side`: left
+ * or right, as tall as the card, one item per row) or, for a centred button, from the top (as
+ * wide as the card, items wrapping across it), listing the View Assist device's
+ * `card_menu_items`. The header's `menu` element opens it (`va-card-menu-open`, which
  * the card passes to `show()`). Tapping a row runs its action (never in the editor preview) and
  * closes the panel; so do the backdrop, the close button and Escape.
  *
@@ -50,6 +59,12 @@ export class CardMenu extends LitElement {
 
   /** How see-through the panel is, 0-100 %. */
   @property({ type: Number }) public transparency = 0;
+
+  /**
+   * Where the panel comes in from. Set by the card from the menu element's position before it
+   * opens, so the closed panel already waits on that side and slides in from it.
+   */
+  @property({ reflect: true }) public side: MenuSide = 'right';
 
   /** The button that opened the menu, focused again when it closes. */
   private _trigger?: HTMLElement;
@@ -72,7 +87,11 @@ export class CardMenu extends LitElement {
 
   protected override updated(changedProps: PropertyValues): void {
     // Each render while open may change the items, so size the panel to them again (before paint).
-    if (this.open) this._fitWidth();
+    // From the top it is always the card's width.
+    if (this.open && this.side !== 'top') this._fitWidth();
+    if (changedProps.has('side') && this.side === 'top') {
+      this.shadowRoot?.querySelector<HTMLElement>('.panel')?.style.removeProperty('width');
+    }
     if (!changedProps.has('open')) return;
     if (this.open) {
       window.addEventListener('keydown', this._onKeyDown);
@@ -238,7 +257,8 @@ export class CardMenu extends LitElement {
       color: var(--primary-text-color);
       box-shadow: -4px 0 24px rgba(0, 0, 0, 0.3);
       font-size: var(--va-card-menu-font-size, clamp(16px, 2.8cqi, 28px));
-      transform: translateX(100%);
+      /* Off the card on its side while closed (set on the host per side and direction). */
+      transform: var(--va-menu-closed, translateX(100%));
       visibility: hidden;
       transition:
         transform 0.25s ease,
@@ -249,8 +269,53 @@ export class CardMenu extends LitElement {
       --secondary-text-color: var(--va-theme-secondary-text-color);
       text-shadow: none;
     }
-    :host-context([dir='rtl']) .panel {
-      transform: translateX(-100%);
+    /*
+     * The closed position is a host variable, so these rules never compete with the open one
+     * below. Right (end) by default; right to left, the end is on the left.
+     */
+    :host-context([dir='rtl']) {
+      --va-menu-closed: translateX(-100%);
+    }
+    :host([side='left']) {
+      --va-menu-closed: translateX(-100%);
+    }
+    :host([side='left']:dir(rtl)) {
+      --va-menu-closed: translateX(100%);
+    }
+    :host([side='top']) {
+      --va-menu-closed: translateY(-100%);
+    }
+    /* From the left (a button in the left zone): the mirror image. */
+    :host([side='left']) .panel {
+      inset-inline-end: auto;
+      inset-inline-start: 0;
+      box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
+    }
+    /*
+     * From the top (a centred button): the card's width, only as tall as its items (at most the
+     * card), which wrap across it.
+     */
+    :host([side='top']) .panel {
+      inset-inline: 0;
+      inset-block-end: auto;
+      width: 100%;
+      max-height: 100%;
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+    }
+    :host([side='top']) .items {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.2em 0.6em;
+      padding: 0.6em 0.6em;
+    }
+    :host([side='top']) .item {
+      width: auto;
+      border-radius: 999px;
+    }
+    :host([side='top']) .empty {
+      max-width: none;
+      text-align: center;
     }
     :host([open]) .panel {
       transform: none;

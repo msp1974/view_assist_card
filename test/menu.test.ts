@@ -68,18 +68,16 @@ describe('header menu element', () => {
     expect(menu.schema((k) => k, { type: 'menu' })).toEqual([]);
     expect(menu.describe!((k) => k, { type: 'menu', name: 'More' })).toBe('More');
     expect(
-      resolveHeader({ elements: [{ type: 'menu', name: 'More' }] })!.elements.find(
+      resolveHeader({ menu: { name: 'More' } })!.elements.find(
         (element) => element.type === 'menu',
       ),
     ).toEqual({ type: 'menu', show: true, name: 'More', position: 'right', transparency: 0 });
     // The panel sizes itself now: an old width is dropped by the editor.
     expect(menu.normalize!({ type: 'menu', width: 50 } as never)).toEqual({ type: 'menu' });
-    expect(() =>
-      resolveHeader({ elements: [{ type: 'menu', transparency: 120 } as never] }),
-    ).toThrow(/transparency must be a number from 0 to 100/);
-    expect(() => resolveHeader({ elements: [{ type: 'menu', name: 3 } as never] })).toThrow(
-      /name must be text/,
+    expect(() => resolveHeader({ menu: { transparency: 120 } } as never)).toThrow(
+      /transparency must be a number from 0 to 100/,
     );
+    expect(() => resolveHeader({ menu: { name: 3 } } as never)).toThrow(/name must be text/);
   });
 });
 
@@ -146,7 +144,7 @@ describe('card menu items', () => {
 });
 
 const menuHeader = (element: Record<string, unknown> = {}) => ({
-  header: { elements: [{ type: 'menu', ...element }] },
+  header: { menu: element },
 });
 
 /** The header's menu button. */
@@ -175,14 +173,14 @@ describe('card menu', () => {
 
   it('renders no menu while the menu element is off', async () => {
     const { menu } = await createCard({
-      header: { elements: [{ type: 'weather' }, { type: 'menu', show: false }] },
+      header: { menu: { show: false } },
     });
     expect(menu).toBeNull();
   });
 
   it('shows the button in its zone, with the name beside the icon', async () => {
     const { card } = await createCard(
-      { header: { elements: [{ type: 'menu', position: 'left', name: 'More' }] } },
+      { header: { menu: { position: 'left', name: 'More' } } },
       MENU_ON,
     );
     const button = menuButton(card)!;
@@ -246,6 +244,43 @@ describe('card menu', () => {
     expect(await opacity(40)).toEqual(['60%', true]);
     // Mostly see-through: the card's own (light over an image) text colours.
     expect(await opacity(80)).toEqual(['20%', false]);
+  });
+
+  it('comes in from the side of its button, or from the top for a centred one', async () => {
+    const { menuSide } = await import('../src/menu/menu');
+    expect([menuSide('left'), menuSide('center'), menuSide('right'), menuSide(undefined)]).toEqual([
+      'left',
+      'top',
+      'right',
+      'right',
+    ]);
+    for (const [position, side] of [
+      ['right', 'right'],
+      ['left', 'left'],
+      ['center', 'top'],
+    ]) {
+      const { menu } = await createCard(menuHeader({ position }), STATUS);
+      // Set before opening, so the closed panel already waits on that side.
+      expect(menu!.getAttribute('side')).toBe(side);
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('is the card width from the top, its items wrapping across it', async () => {
+    const { card, menu } = await createCard(menuHeader({ position: 'center' }), STATUS);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 200 } as DOMRect);
+    await openMenu(card, menu!);
+    // Not measured: the stylesheet makes it the card's width.
+    expect((menu!.shadowRoot!.querySelector('.panel') as HTMLElement).style.width).toBe('');
+    rect.mockRestore();
+    const css = String(
+      (customElements.get('va-card-menu') as unknown as { styles: unknown }).styles,
+    );
+    expect(css).toMatch(/:host\(\[side='top'\]\) \.items \{[^}]*flex-wrap: wrap;/);
+    expect(css).toMatch(/:host\(\[side='top'\]\) \{[^}]*translateY\(-100%\)/);
+    expect(css).toMatch(/:host\(\[side='left'\]\) \{[^}]*translateX\(-100%\)/);
   });
 
   it('is as wide as its widest content plus 30%', async () => {

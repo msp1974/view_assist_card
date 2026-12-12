@@ -228,8 +228,10 @@ to keep it.
 #### Menu element
 
 A `menu` header element is a menu button (with an optional `name` beside the icon) that opens a
-panel from the right of the card listing the View Assist device's menu items, one per row; tapping
-one runs its action and closes the panel (so do the backdrop, the close button and Escape). The
+panel listing the View Assist device's menu items. The panel comes in from the side the button is
+on: from the left or right edge (as tall as the card, one item per row) for a button on the left
+or right, or from the top (as wide as the card, the items wrapping across it) for a button in the
+middle. Tapping an item runs its action and closes the panel (so do the backdrop, the close button and Escape). The
 item for the page the device is on is highlighted.
 
 The items come from the `default` list in View Assist's `dashboard/menu.yaml`. Each has a `name`,
@@ -264,7 +266,8 @@ header:
     transparency: 0 # 0-100 %: how much of the card shows through the panel (default 0)
 ```
 
-The panel is as wide as its widest item plus 30% (at most the card's width). Up to 50%
+From the left or right, the panel is as wide as its widest item plus 30% (at most the card's
+width). Up to 50%
 transparency the panel keeps the theme's text colours; beyond that it uses the card's
 (light over a background image).
 
