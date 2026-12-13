@@ -5,10 +5,12 @@
  * templates in dashboard.yaml), so the header shows exactly what a View Assist dashboard would:
  *  - system items by name: mic, dnd, hold, cycle, mediaplayer, weather, home, camera, music, wake
  *    (unknown names render a warning icon, as the dashboard does)
- *  - `view:<path>|<icon>`           navigate the device (relative paths are under the dashboard)
+ *  - `view:<path>|<icon>`           navigate the device (relative paths are under the device's
+ *                                   `config.dashboard.dashboard`; not tappable without one)
  *  - `entity:<id>|<on>,<off>`       toggle; icon follows the entity state
  *  - `service:<domain.svc>|<icon>`  call the service
- * Items for the current view are hidden. VA's menu (its `menu` button, which toggles
+ * weather, camera and music navigate to the device's own `config.dashboard.<name>` path (not
+ * tappable without one). No dashboard path is assumed. Items for the current view are hidden. VA's menu (its `menu` button, which toggles
  * `menu_items` into the bar) is left out: the card's own `menu` header element replaces it.
  */
 import type { ActionConfig, HomeAssistant } from '../types/ha';
@@ -25,14 +27,20 @@ export interface StatusItem {
   unknown?: boolean;
 }
 
-const DEFAULT_DASHBOARD = '/view-assist';
-
 interface Context {
   hass: HomeAssistant | undefined;
   status: VAStatus;
   entityId: string;
-  dashboard: string;
+  /** The device's dashboard base path (`config.dashboard.dashboard`), if set. */
+  dashboard: string | undefined;
 }
+
+/** System items that show one of the device's views, by their `config.dashboard` key. */
+const VIEW_ITEMS = ['home', 'weather', 'camera', 'music'] as const;
+type ViewItem = (typeof VIEW_ITEMS)[number];
+const isViewItem = (item: string): item is ViewItem => VIEW_ITEMS.includes(item as ViewItem);
+
+const NO_ACTION: StatusItem['action'] = { tap_action: { action: 'none' } };
 
 const perform = (service: string, data: Record<string, unknown> = {}): StatusItem['action'] => ({
   tap_action: { action: 'perform-action', perform_action: service, data },
@@ -61,6 +69,10 @@ export function vaViewAction(
 }
 
 const navigate = (ctx: Context, path: string) => vaNavigateAction(ctx.entityId, path);
+
+/** The device's `config.dashboard.<name>` view, exactly as configured; nothing without one. */
+const configuredView = (ctx: Context, name: Exclude<ViewItem, 'home'>): StatusItem['action'] =>
+  vaViewAction(ctx.entityId, ctx.status.config?.dashboard?.[name]) ?? NO_ACTION;
 
 const sensorAttr = (ctx: Context, name: string): unknown =>
   ctx.hass?.states[ctx.entityId]?.attributes[name];
@@ -109,13 +121,10 @@ const SYSTEM_ITEMS: Record<
     action: (ctx) =>
       perform('view_assist.set_state', { entity_id: ctx.entityId, do_not_disturb: false }),
   },
-  weather: {
-    icon: 'mdi:weather-sunny',
-    action: (ctx) => navigate(ctx, `${ctx.dashboard}/weather`),
-  },
+  weather: { icon: 'mdi:weather-sunny', action: (ctx) => configuredView(ctx, 'weather') },
   home: { icon: 'mdi:home', action: (ctx) => navigate(ctx, 'home') },
-  camera: { icon: 'mdi:cctv', action: (ctx) => navigate(ctx, `${ctx.dashboard}/camera`) },
-  music: { icon: 'mdi:music', action: (ctx) => navigate(ctx, `${ctx.dashboard}/music`) },
+  camera: { icon: 'mdi:cctv', action: (ctx) => configuredView(ctx, 'camera') },
+  music: { icon: 'mdi:music', action: (ctx) => configuredView(ctx, 'music') },
   wake: {
     icon: 'mdi:button-pointer',
     action: (ctx) => perform('button.press', { entity_id: wakeButton(ctx) }),
@@ -129,7 +138,7 @@ function isCurrentView(item: string, ctx: Context, currentView: string | undefin
   if (!currentView) return false;
   if (!item.includes(':')) {
     if (item === currentView) return true;
-    return item === 'home' && lastSegment(ctx.status.config?.dashboard?.home) === currentView;
+    return isViewItem(item) && lastSegment(ctx.status.config?.dashboard?.[item]) === currentView;
   }
   const [type, target = ''] = item.split('|')[0].split(':');
   return type === 'view' && lastSegment(target) === currentView;
@@ -148,7 +157,11 @@ function resolveDynamic(item: string, ctx: Context): StatusItem | undefined {
         key: item,
         icon: `mdi:${icons[0] ?? 'view-dashboard'}`,
         label: target,
-        action: navigate(ctx, target.startsWith('/') ? target : `${ctx.dashboard}/${target}`),
+        action: target.startsWith('/')
+          ? navigate(ctx, target)
+          : ctx.dashboard
+            ? navigate(ctx, `${ctx.dashboard}/${target}`)
+            : NO_ACTION,
       };
     case 'entity': {
       const state = ctx.hass?.states[target]?.state;
@@ -180,7 +193,7 @@ function resolveItem(item: string, ctx: Context): StatusItem | undefined {
       key: item,
       icon: 'mdi:alert-circle-outline',
       label: item,
-      action: { tap_action: { action: 'none' } },
+      action: NO_ACTION,
       unknown: true,
     };
   }
@@ -202,7 +215,7 @@ export function resolveStatusItems(
     hass,
     status,
     entityId: status.entity_id,
-    dashboard: status.config?.dashboard?.dashboard || DEFAULT_DASHBOARD,
+    dashboard: status.config?.dashboard?.dashboard || undefined,
   };
   const currentView = options.currentView ?? lastSegment(window.location.pathname);
 

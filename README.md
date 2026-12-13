@@ -205,7 +205,10 @@ header's empty space lets taps through to the content underneath; its own items 
 - **Status icons** (`status_icons`): the device's own status bar, exactly as on the stock View Assist
   dashboard: mic muted, do not disturb, hold, `view:`/`entity:`/`service:` items added with
   `view_assist.add_status_item`. Tapping does the same as on the dashboard, so this element has
-  no `tap_action` of its own. View Assist's own menu button (and the menu items it opens) is left
+  no `tap_action` of its own. The weather, camera and music icons open the device's own weather,
+  camera and music views as set in View Assist, and a `view:` item without a leading `/` is under
+  the device's dashboard path; nothing is assumed, so without that setting the icon isn't
+  tappable. View Assist's own menu button (and the menu items it opens) is left
   out: the menu element replaces it. An old `show_menu` option is ignored and removed on the next
   edit. The icons sit close together as one group (a gap of 15% of the icon size;
   theme it with `--va-header-status-icon-gap`).

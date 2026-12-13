@@ -43,6 +43,8 @@ export interface VADeviceConfig {
     home?: string | null;
     timers?: string | null;
     weather?: string | null;
+    camera?: string | null;
+    music?: string | null;
     /** The card menu's items (the device's Menu options, config_flow.py `MENU_OPTIONS_SCHEMA`). */
     menu?: VAMenuItem[] | null;
     display_settings?: {

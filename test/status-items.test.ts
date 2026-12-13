@@ -56,13 +56,49 @@ describe('View Assist status items', () => {
     });
   });
 
-  it('navigates system view items under the dashboard path', () => {
-    const [weather] = resolve(status({ status_icons: ['weather'] }));
-    expect(weather.action.tap_action).toEqual({
-      action: 'perform-action',
-      perform_action: 'view_assist.navigate',
-      data: { device: 'sensor.kitchen_va', path: '/view-assist/weather' },
-    });
+  it("navigates weather, camera and music to the device's configured views", () => {
+    const dashboard = {
+      dashboard: '/my-dash',
+      weather: '/my-dash/forecast',
+      camera: 'cams',
+      music: '/other/player',
+    };
+    const items = resolve(
+      status({
+        status_icons: ['weather', 'camera', 'music'],
+        config: { ...status().config, dashboard },
+      }),
+    );
+    expect(items.map((i) => i.action.tap_action)).toEqual(
+      ['/my-dash/forecast', 'cams', '/other/player'].map((path) => ({
+        action: 'perform-action',
+        perform_action: 'view_assist.navigate',
+        data: { device: 'sensor.kitchen_va', path },
+      })),
+    );
+    // Hidden on their own view, by the configured path.
+    const onForecast = resolve(
+      status({ status_icons: ['weather', 'music'], config: { ...status().config, dashboard } }),
+      'forecast',
+    );
+    expect(onForecast.map((i) => i.key)).toEqual(['music']);
+  });
+
+  it('assumes no dashboard path: without one, those icons are not tappable', () => {
+    const items = resolve(
+      status({
+        status_icons: ['weather', 'camera', 'music', 'view:music|music', 'view:/lovelace/0'],
+        config: { ...status().config, dashboard: {} },
+      }),
+    );
+    expect(items.map((i) => i.action.tap_action.action)).toEqual([
+      'none',
+      'none',
+      'none',
+      'none',
+      'perform-action',
+    ]);
+    expect(items[4].action.tap_action).toMatchObject({ data: { path: '/lovelace/0' } });
   });
 
   it('supports view:, entity: and service: items', () => {

@@ -563,6 +563,11 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   (VA's `status_icons`, without its menu); custom `status_icon` elements were removed. `status-items.ts` must stay behaviour-compatible with the stock VA
   dashboard (`status_icons_content` + item templates in VA's dashboard.yaml): same system item
   names, icons and services, the `view:`/`entity:`/`service:` formats, and current-view hiding. When VA adds items there, add them here too.
+  No dashboard path is hard-coded: weather / camera / music navigate to the device's
+  `config.dashboard.<name>` exactly as configured (`configuredView()`), relative `view:` targets
+  go under `config.dashboard.dashboard`, and without the setting the icon has action `none`
+  (not tappable). Current-view hiding compares the item name and its configured path's last
+  segment (`VIEW_ITEMS`).
 - Type only the VA fields we use in `viewassist/types.ts`, and keep comments pointing at the Python
   source of each shape.
 
