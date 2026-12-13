@@ -107,8 +107,8 @@ export type ClockAlign = HorizontalAlign;
 
 /** `date_spacing` slider range: each step adds LINE_HEIGHT_STEP to the time's line height. */
 export const DATE_SPACING_MAX = 5;
-const LINE_HEIGHT_BASE = 0.6;
-const LINE_HEIGHT_STEP = 0.2;
+const LINE_HEIGHT_BASE = 0.8;
+const LINE_HEIGHT_STEP = 0.1;
 
 /**
  * `size_mode`: `auto` sizes the time and date to fit the box (the date at `date_ratio` % of the
@@ -219,7 +219,7 @@ export function autoFontSizes(
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** The time's line height for a `date_spacing` value (0 -> 0.6, the default 2 -> 1, 5 -> 1.6). */
+/** The time's line height for a `date_spacing` value (0 -> 0.8, the default 2 -> 1, 5 -> 1.3). */
 export function timeLineHeight(spacing: unknown): number {
   const value =
     typeof spacing === 'number' && Number.isFinite(spacing)
@@ -294,7 +294,7 @@ export interface ClockWidgetConfig extends WidgetConfig {
   date_font_weight?: FontWeight;
   /**
    * Space between the time and date, 0-5 (default 2): sets the time's line height to
-   * 0.6 + 0.2 x value.
+   * 0.8 + 0.1 x value.
    */
   date_spacing?: number;
 }

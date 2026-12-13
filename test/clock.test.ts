@@ -234,11 +234,11 @@ describe('clock widget', () => {
       expect(time.style.lineHeight).toBe('');
       return time.style.marginBottom;
     };
-    // timeLineHeight() - 1 em of the time: -0.4em to 0.6em, the default 2 none.
+    // timeLineHeight() - 1 em of the time: -0.2em to 0.3em in 0.1em steps, the default 2 none.
     expect(await margin()).toBe('0em');
-    expect(await margin(0)).toBe('-0.4em');
-    expect(await margin(3)).toBe('0.2em');
-    expect(await margin(5)).toBe('0.6em');
+    expect(await margin(0)).toBe('-0.2em');
+    expect(await margin(3)).toBe('0.1em');
+    expect(await margin(5)).toBe('0.3em');
     // No date: nothing.
     expect(await margin(5, false)).toBe('');
     const css = String(

@@ -54,7 +54,7 @@ widgets:
     language: fr # optional, YAML only (not in the editor); defaults to your HA language
     size_mode: auto # auto (fit the box) | manual (the font options below)
     date_ratio: 25 # auto: the date's size as % of the time's (10-100)
-    date_spacing: 2 # 0-5: space between time and date (2 = none; each step 0.2 of the time's size)
+    date_spacing: 2 # 0-5: space between time and date (2 = none; each step 0.1 of the time's size)
     # manual only:
     time_font_size: 8rem # optional: px number or CSS size (rem, em, %, vw, cqi = % of card width)
     date_font_size: 32 # optional, 32 = 32px

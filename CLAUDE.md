@@ -144,7 +144,7 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   `40vh` and date `10vh` (`--va-clock-time-font-size` / `--va-clock-date-font-size`); set font
   sizes are used as given. Both lines have `line-height: 1` (their box is their font's height);
   `date_spacing` (0-5, default 2, a slider) is a `margin-bottom` on the time of
-  `timeLineHeight() - 1` em (0.6 + 0.2 × value - 1: -0.4em to 0.6em, only while the date shows),
+  `timeLineHeight() - 1` em (0.8 + 0.1 × value - 1: -0.2em to 0.3em, only while the date shows),
   and auto sizing counts the height as max(1, that + date ratio). Dates come from
   `formatClockDate()` (all Intl, so the locale sets the order: `short` is weekday/month/day `short`/`short`/`numeric`, the rest `dateStyle`); an old CSS
   size string is ignored and dropped by `normalize()`.
