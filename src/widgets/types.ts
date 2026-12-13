@@ -44,6 +44,12 @@ export interface WidgetDefinition<C extends WidgetConfig = WidgetConfig> {
   normalize?(config: C): C;
   /** Throw an Error for invalid config. Called from the card's setConfig. */
   validate?(config: C): void;
+  /**
+   * Tag of an extra editor element shown as a panel after the schema's (e.g. a list of cards).
+   * It gets `hass`, `lovelace` and `config` (defaults applied) and fires `widget-config-changed`
+   * with the whole new config.
+   */
+  editorElement?: string;
   /** One-line summary for the editor's widget list. */
   describe?(t: Translate, config: C): string;
 }

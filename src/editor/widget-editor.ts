@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
+import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
 import { stripDefaults } from '../utils/config';
@@ -39,6 +40,9 @@ export class WidgetEditor extends LitElement {
   @property({ attribute: false }) public widgets: WidgetConfig[] = [];
 
   @property({ attribute: false }) public index = 0;
+
+  /** Lovelace context from HA, for a definition's `editorElement` (e.g. HA's card picker). */
+  @property({ attribute: false }) public lovelace?: unknown;
 
   protected override render() {
     const definition = this.config && getWidget(this.config.type);
@@ -111,6 +115,37 @@ export class WidgetEditor extends LitElement {
           </div>
         `;
       })}
+      ${definition.editorElement ? this._renderEditorElement(definition.editorElement, data) : nothing}
+    `;
+  }
+
+  /**
+   * A definition's own editor element, in a last panel (title and help from
+   * `widgets.<type>.sections.editor`). It fires `widget-config-changed` with the whole config,
+   * which is stored as the form's changes are.
+   */
+  private _renderEditorElement(tag: string, data: WidgetConfig) {
+    const help = tryLocalize(this.hass, `${this._scope}.sections.editor.help`);
+    return html`
+      <div class="group" data-section="editor">
+        <div class="group-title">
+          ${
+            tryLocalize(this.hass, `${this._scope}.sections.editor.title`) ??
+            localize(this.hass, 'editor.item_options')
+          }
+        </div>
+        ${help ? html`<div class="group-help">${help}</div>` : nothing}
+        ${staticHtml`<${unsafeStatic(tag)}
+          class="widget-editor-element"
+          .hass=${this.hass}
+          .lovelace=${this.lovelace}
+          .config=${data}
+          @widget-config-changed=${(ev: CustomEvent<{ config: WidgetConfig }>) => {
+            ev.stopPropagation();
+            this._setValue(ev.detail.config);
+          }}
+        ></${unsafeStatic(tag)}>`}
+      </div>
     `;
   }
 

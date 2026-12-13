@@ -41,6 +41,7 @@ import { groupStyles, renderNavRow, renderPageHeader } from './groups';
 import './layout-picker';
 import './night-mode-editor';
 import './card-item-editor';
+import './card-grid-editor';
 import './confirm-dialog';
 import type { ConfirmDialog } from './confirm-dialog';
 import './events';
@@ -326,6 +327,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       return html`
         <va-card-widget-editor
           .hass=${this.hass}
+          .lovelace=${this.lovelace}
           .layoutDef=${layoutDef}
           .layout=${layout}
           .config=${widget}

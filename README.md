@@ -421,13 +421,14 @@ instead with `--va-card-panel-height`.
 
 ### Widgets
 
-| Type      | Description                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------- |
-| `clock`   | Digital clock and date, follows the device/HA 12/24h, language and time zone (no AM/PM)           |
-| `weather` | Current weather, optional hourly forecast and an N-day forecast                                   |
-| `timers`  | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
-| `todo`    | A Home Assistant to-do list, with a button to tick off each item                                  |
-| `card`    | Any Home Assistant or custom card (`card:` holds its config)                                      |
+| Type        | Description                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| `clock`     | Digital clock and date, follows the device/HA 12/24h, language and time zone (no AM/PM)           |
+| `weather`   | Current weather, optional hourly forecast and an N-day forecast                                   |
+| `timers`    | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
+| `todo`      | A Home Assistant to-do list, with a button to tick off each item                                  |
+| `card`      | Any Home Assistant or custom card (`card:` holds its config)                                      |
+| `card_grid` | Several Home Assistant cards, arranged automatically by how many there are                        |
 
 #### Weather widget
 
@@ -586,6 +587,47 @@ its grid box; elsewhere its shape (`--va-todo-aspect-ratio`, 3:4 by default) is 
 available height. Sizes can be changed with `scale`, or `--va-todo-font-size` for the base size (the rows and the
 title, about a third larger than the items, scale with both); `--va-todo-title-font-size` sets the
 title on its own, colours with `--va-todo-check-color` and `--va-todo-done-color`.
+
+#### Card Grid widget
+
+Several Home Assistant (or custom) cards, arranged automatically by how many there are, as
+symmetrically as possible: close to square, wider than tall (taller than wide in a portrait area),
+preferring full rows (3 cards: one row of 3; 8: two rows of 4), with rows that differ by at most
+one card and shorter rows centred between the cards above (7 cards: 2, 3, 2). It never puts more
+cards side by side than fit at about 180px each (at most 6), and so a button doesn't grow to fill
+the width, cards are at most 40% of it in a 2 column layout and 50% with a single column (where
+3 cards would fit; in a narrower area they share the width). If cards whose height follows
+their width (such as button cards) would run off the bottom of the widget's area, the cards are
+made narrower until every row fits; cards of a fixed height (such as tiles) scroll instead. Each card is as tall as it draws itself; a grid with more cards
+than fit scrolls inside its area.
+
+```yaml
+widgets:
+  - type: card_grid
+    align: center # left | center | right: where a shorter row sits (default center)
+    card_vertical_align: middle # top | middle | bottom: the cards in the widget's box, when it fills the box (default middle)
+    transparency: 100 # 0-100: the widget's background; 100 (default) is none
+    card_transparency: 0 # 0-100: each card's own background (default 0, solid)
+    cards:
+      - type: tile
+        entity: light.kitchen
+      - type: tile
+        entity: light.lounge
+```
+
+In the editor the horizontal alignment is under **Layout and Positioning** (with the grid
+layout's own vertical alignment: with **Stretch**, the widget fills its box and **Card vertical
+alignment** puts the cards at its top, middle or bottom), the card
+vertical alignment and both transparencies under **Style**, and the cards in a **Cards** panel: **Add card** opens Home
+Assistant's card picker, and selecting a card opens its editor there (visual or code, with
+**Change card type**). Cards can be moved and removed (after a confirmation). `{va:...}` values
+work in its cards' options as for a single card.
+
+`cards` can also be a View Assist value, `cards: "{va:<path>}"`, naming a list of card configs (or
+one card) in the device's status, so each device shows its own cards. Entries that aren't cards
+are left out. On a device nothing is drawn until View Assist has sent the device's status. The
+editor then shows where the cards come from instead of the list, with **Use a list of cards** to
+replace the value with cards added in the editor. Without cards, the widget says "No cards to show".
 
 Weather and timers used to be layouts. A card still configured with `layout: weather` or
 `layout: timers` shows as that widget in a 1×1 grid, and the editor saves it in the new form on

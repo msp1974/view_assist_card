@@ -65,6 +65,7 @@ src/
     base-widget.ts            VAWidget base element + defineWidget()
     <name>.ts                 One file per widget (clock, weather, timers, todo)
     card.ts                   Built-in `card` item: embeds any HA/custom card
+    card-grid.ts              `card_grid`: HA cards, arranged automatically
   editor/
     view-assist-card-editor.ts  Main editor: configuration tabs, grouped main page, pages, sub-editors
     confirm-dialog.ts         <va-card-confirm-dialog>: "Delete ...?" confirmation window
@@ -78,6 +79,7 @@ src/
     header-element-editor.ts  One header element's options (sub-editor)
     widget-list.ts            Add / reorder / remove / open widgets
     widget-editor.ts          One widget's options (sub-editor)
+    card-grid-editor.ts       The card grid's Cards panel (list, HA card picker + card editor)
     card-item-editor.ts       Embedded card: HA card picker + HA card element editor
     item-list.ts              Reusable list rows (move/edit/remove) + moveItem()
     sub-editor-header.ts      Back arrow + title shared by sub-editors
@@ -426,6 +428,48 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   `va` (VA fills `window.viewassist.config` only after its websocket registers), up to
   `VA_STATUS_WAIT_MS`; non-devices and the editor preview build at once. The saved config keeps
   the raw placeholders.
+- **Card grid widget** (`widgets/card-grid.ts`): `cards` (Lovelace configs),
+  `align` (`horizontalAlignField`, default center: where a shorter row sits; the grid
+  placement's vertical alignment places the widget). No column option (removed, `normalize()`
+  drops `columns`): `cardGridLayout(count, shape)` (pure, tested) picks it: `ceil(sqrt(n))`
+  columns, or one more if that fills every row; transposed in a `portrait` box; capped at
+  `shape.maxColumns` (`cardGridShape()`: how many `MIN_CARD_WIDTH` (180px) cards fit, max 6);
+  `tracks` / `span`: `2 × columns` tracks, 2 per card, except 1 column (2 of 4: up to 50%) and
+  2 columns (4 of 10: up to 40%), the `CAPPED_TRACKS`, used only while `maxColumns` >= 3; rows balanced (differ by at most 1) with the longer ones placed symmetrically (middle block, or
+  top and bottom), else first. The shape is measured in `willUpdate` before the first render
+  (`getBoundingClientRect`) and by a ResizeObserver on the host, re-rendering only when the shape
+  changes. An intended exception to the full / panel rule: one mode only (the
+  user removed them). `card_vertical_align` (top / middle / bottom, default middle: where the cards sit in a
+  box-filling widget, a `.scroller` class setting its `justify-content`, `safe` so overflow scrolls
+  from the top; local `iconChoice`), `transparency` (the widget's surface, default 100 = none: no
+  `.surface` or padding then; no `show_background`) and `card_transparency` (default 0, passed as
+  each card item's `transparency`; a change alone makes new item configs without rebuilding,
+  since the card item rebuilds only on `card` changes). `normalize()` drops the old `layout`,
+  `title` and `show_background`. Each card renders
+  as a `va-card-widget-card` (so placeholders, missing custom cards and rebuilds work as for a
+  card item), from per-card item configs kept between renders (`_items`, reused while the card's
+  JSON is unchanged). It forwards every `hass` (`shouldUpdate` only needs `config`). `.grid` is a
+  CSS grid of those `tracks` (`--va-card-grid-gap`; `width: 100%` and auto margins by `align`, so `_fit()` can narrow it:
+  in `updated` on config / va / shape changes and from `_fitObserver` (host + `.grid`, as cards
+  load), it removes the width, compares `.grid` `offsetHeight` with the `.scroller` room, and
+  narrows it by the overflow ratio up to `FIT_PASSES` times (min `MIN_FIT_WIDTH` %), keeping the
+  full width when narrowing doesn't shorten it (fixed-height cards scroll)); each card spans `span` at an inline
+  `grid-row` / `grid-column`, a row's free tracks before it (right), split (centre) or after (left), with no DOM moves (cards aren't rebuilt when the arrangement changes); cards get `--va-item-height: auto` etc., so each is its own height whatever its grid
+  box sets. `.scroller` scrolls (`--va-item-overflow`, default auto). `cards` may be a whole-value `{va:path}` placeholder
+  (`isVaPlaceholder()` / `resolveVaValue()` in `placeholders.ts`; `setConfig` accepts it unchecked):
+  `cardList()` reads a list (or one card) from the status, dropping non-card entries, and
+  `willUpdate` re-reads it on `va` changes, reusing unchanged cards. On a registered device
+  without `va` yet (and not `preview`) nothing is drawn (`_waitingForVa`), not the empty message.
+  The Cards panel then shows an info alert with the value and **Use a list of cards** (asks,
+  then saves an empty list, i.e. drops `cards`) instead of the list. No cards: an `.empty` message
+  (`widgets.card_grid.empty`), plus `empty_hint` in `preview`. Its Cards panel is the
+  definition's `editorElement` (`WidgetDefinition.editorElement`: the widget editor renders it in
+  a last panel titled from `widgets.<type>.sections.editor`, passing `hass`, `lovelace` and
+  `config` with defaults; its `widget-config-changed` goes through `_setValue`, so normalize and
+  `stripDefaults` apply): `va-card-card-grid-editor` lists the cards (`va-card-item-list`, move,
+  remove after `va-card-confirm-dialog`), adds them with `va-card-picker-dialog`, and edits the
+  open one inline with `hui-card-element-editor` (its own back button, not `go-back`, which would
+  close the widget editor; HA's `config-changed` / `GUImode-changed` stopped).
 - **Embedded HA cards** are items in the same `widgets:` list with `type: card` and
   `card: <any card config>`, so slots, ordering and the add menu work identically. The item renders
   through HA's `loadCardHelpers().createCardElement()` (core, custom and error cards), forwards

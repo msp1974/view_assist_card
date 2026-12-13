@@ -318,12 +318,20 @@ describe('card item editor', () => {
       options: { value: string; label: string }[];
     };
     const options = add.options;
-    expect(options.map((o) => o.value)).toEqual(['clock', 'weather', 'timers', 'todo', 'card']);
+    expect(options.map((o) => o.value)).toEqual([
+      'clock',
+      'weather',
+      'timers',
+      'todo',
+      'card_grid',
+      'card',
+    ]);
     expect(options.map((o) => o.label)).toEqual([
       'Clock',
       'Weather',
       'Timers',
       'To-do list',
+      'Card Grid',
       'Home Assistant card',
     ]);
   });

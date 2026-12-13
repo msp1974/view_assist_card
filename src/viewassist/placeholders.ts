@@ -15,6 +15,18 @@ const WHOLE = new RegExp(`^\\{va:(${PATH})\\}$`);
 /** Marks an option to drop: a whole-value placeholder with no value. */
 const REMOVE = Symbol('remove');
 
+/** Whether a value is exactly one placeholder (`"{va:path}"`), standing for a whole value. */
+export const isVaPlaceholder = (value: unknown): value is string =>
+  typeof value === 'string' && WHOLE.test(value);
+
+/** The VA value a whole-value placeholder stands for (undefined when missing or off-device). */
+export function resolveVaValue(placeholder: string, status: VAStatus | undefined): unknown {
+  const whole = WHOLE.exec(placeholder);
+  if (!whole) return undefined;
+  const found = getStatusValue(status, whole[1]);
+  return found === null ? undefined : found;
+}
+
 /** Whether a config contains any placeholder (checked once per config, not per VA update). */
 export function hasVaPlaceholders(value: unknown): boolean {
   if (typeof value === 'string') return value.includes('{va:') && new RegExp(ANYWHERE).test(value);

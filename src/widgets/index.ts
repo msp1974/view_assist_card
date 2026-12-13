@@ -4,6 +4,7 @@
  * language files.
  */
 import { cardWidget } from './card';
+import { cardGridWidget } from './card-grid';
 import { clockWidget } from './clock';
 import { timersWidget } from './timers';
 import { todoWidget } from './todo';
@@ -18,6 +19,7 @@ const WIDGET_LIST: readonly WidgetDefinition[] = [
   weatherWidget,
   timersWidget,
   todoWidget,
+  cardGridWidget,
   cardWidget,
 ];
 
