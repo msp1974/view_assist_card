@@ -12,7 +12,7 @@ import { localize } from '../localize/localize';
 import type { HomeAssistant, LovelaceCardConfig } from '../types/ha';
 import { safeDefine } from '../utils/define';
 import { fireEvent } from '../utils/fire-event';
-import { isVaPlaceholder } from '../viewassist/placeholders';
+import { isWholePlaceholder } from '../viewassist/placeholders';
 import { cardTypeName } from '../widgets/card';
 import type { CardGridWidgetConfig } from '../widgets/card-grid';
 import './card-picker-dialog';
@@ -87,7 +87,7 @@ export class CardGridEditor extends LitElement {
   protected override render() {
     if (!this.hass || !this.config) return nothing;
     const fromVa = this.config.cards;
-    if (isVaPlaceholder(fromVa)) return this._renderFromVa(fromVa);
+    if (isWholePlaceholder(fromVa)) return this._renderFromVa(fromVa);
     const editing = this._editing;
     const card = editing === undefined ? undefined : this._cards[editing];
     return html`

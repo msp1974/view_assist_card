@@ -32,6 +32,9 @@ src/
   view-assist-card.ts         Entry point: card (renders header + layout + widgets), registration
   migrate.ts                  migrateConfig(): older configs -> current shape (setConfig + editor)
   night-mode.ts               Night mode options, isNightMode() (VA `night_mode`), nightFilter()
+  variables/
+    config.ts                 Card variables: validateVariables(), isTemplate(), VARIABLE_NAME
+    controller.ts             VariablesController: plain values + render_template subscriptions
   menu/
     menu.ts                   <va-card-menu>: slide-in panel of VA dashboard.menu items (header `menu` element)
   configs.ts                  Alternate display configurations, selectConfigName() (by device), preview name
@@ -80,6 +83,7 @@ src/
     widget-list.ts            Add / reorder / remove / open widgets
     widget-editor.ts          One widget's options (sub-editor)
     card-grid-editor.ts       The card grid's Cards panel (list, HA card picker + card editor)
+    variables-editor.ts       Variables page (name + template value per variable)
     card-item-editor.ts       Embedded card: HA card picker + HA card element editor
     item-list.ts              Reusable list rows (move/edit/remove) + moveItem()
     sub-editor-header.ts      Back arrow + title shared by sub-editors
@@ -428,6 +432,45 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   `va` (VA fills `window.viewassist.config` only after its websocket registers), up to
   `VA_STATUS_WAIT_MS`; non-devices and the editor preview build at once. The saved config keeps
   the raw placeholders.
+- **Card variables** (`src/variables/`): `variables:` (card-wide, top level only, not a display
+  key: every configuration uses it; `orderConfig` puts it right after `type`) maps names (`VARIABLE_NAME`, Jinja-safe) to a string /
+  number / boolean (`validateVariables()` in `setConfig`). Embedded cards use them as
+  `{var:name}` (dot paths into object values): `placeholders.ts` resolves both kinds
+  (`resolvePlaceholdersDetailed(config, { va, vars })`; `vars` unset leaves `{var:...}` alone, so
+  `resolveVaPlaceholders` is unchanged; no `va` key leaves `{va:...}`). `VariablesController` (the
+  card's, updated in its `willUpdate`): plain values get `{va:...}` filled (whole values
+  typed, missing ones dropped); templates (`isTemplate`: `{{` / `{%`) are `render_template`
+  subscriptions, `{va:...}` filled by `fillVaInTemplate()` (`variables/template.ts`: in code,
+  i.e. inside `{{ }}` / `{% %}` and outside quotes, a Jinja variable `_va_<n>` holding the value,
+  null when missing; inside quotes, comments and plain text, as text), with the plain values plus
+  those as Jinja `variables`,
+  re-subscribed when that changes, unsubscribed on disconnect (results kept for the first paint,
+  re-subscribed on reconnect). `current` (`{ values, pending }`, a new object only when it
+  changes) goes to every widget as `variables`; `VAWidget.shouldUpdate` ignores a change of
+  `variables` alone, the card item (and the Card Grid, passing it on) use it: `_usesVars`,
+  refresh on change, and `_mustWait()` also while `variables.pending` (any template without a
+  first result, in the preview too) up to `VA_STATUS_WAIT_MS`. Errors (level ERROR, or a rejected
+  subscription) are no value plus a console warning (`quiet` option off) and `errors[name]`;
+  `pendingNames` lists templates without a first result. **Widget options**
+  (`variables/widgets.ts`): `setConfig` validates a widget without its `{var:...}` options
+  (`withoutVarOptions`); the card's `_widgetConfig()` fills them (`resolveWidgetVars`: `{var}`
+  only, `card` / `cards` left for the widget, missing values fall back to `defaults`), validates
+  the result (a throw renders `card.invalid_widget`), and caches it per widget object and
+  `variables.current` (keeping the object while the JSON is unchanged). The Card Grid's `cards`
+  may be a whole `{var:name}` (`isWholePlaceholder` / `resolveWholePlaceholder`; `_fromVars`,
+  re-read on `variables` changes, drawn nothing while `pending`). Editor:
+  **Variables** row in Card settings (summary: the `{var:...}` names) opening
+  `va-card-variables-editor` (one bordered panel per variable: name + HA `template` selector
+  value, remove after confirming, "Add variable"; a local draft: invalid / repeated names show
+  an error and aren't saved; a YAML number / boolean stays typed until its text is edited;
+  written card-wide by the main editor's `_setVariables`). Each panel shows a live preview
+  (`_renderResult`): its own quiet `VariablesController` + `ViewAssistController`, fed the
+  draft's valid rows `PREVIEW_DELAY_MS` (500) after typing stops ("Updating…" until then), then
+  the value, "Rendering…", the template error, or no value (with an off-device note for
+  `{va:...}`). Each preview sits under a **Live value** toggle (`.preview-toggle`,
+  `aria-expanded`); collapsed names are kept in localStorage (`COLLAPSED_KEY`, try/catch), and
+  `_previewed()` leaves collapsed templates out of the preview controller (plain values stay, as
+  Jinja variables), so they aren't subscribed.
 - **Card grid widget** (`widgets/card-grid.ts`): `cards` (Lovelace configs),
   `align` (`horizontalAlignField`, default center: where a shorter row sits; the grid
   placement's vertical alignment places the widget). No column option (removed, `normalize()`

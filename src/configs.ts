@@ -64,7 +64,8 @@ export function setDisplayConfig(
 
 /** Key order of saved configurations (HA writes the YAML in key order). */
 const DISPLAY_KEY_ORDER = ['header', 'background', 'night_mode', 'layout', 'widgets'];
-const CARD_KEY_ORDER = ['type', ...DISPLAY_KEY_ORDER, 'alternates'];
+// Card-wide variables first, as the configurations below use them.
+const CARD_KEY_ORDER = ['type', 'variables', ...DISPLAY_KEY_ORDER, 'alternates'];
 const ALTERNATE_KEY_ORDER = ['name', 'devices', ...DISPLAY_KEY_ORDER];
 
 function orderKeys<T extends object>(source: T, order: readonly string[]): T {

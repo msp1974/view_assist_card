@@ -53,6 +53,9 @@ import type {
 import { safeDefine } from './utils/define';
 import { ViewportFitController } from './utils/viewport-fit';
 import { ViewAssistController } from './viewassist/controller';
+import { validateVariables, type CardVariablesConfig } from './variables/config';
+import { VariablesController } from './variables/controller';
+import { resolveWidgetVars, usesVarOptions, withoutVarOptions } from './variables/widgets';
 import { getWidget, type WidgetConfig } from './widgets';
 
 const DEFAULT_GRID_OPTIONS: LovelaceGridOptions = {
@@ -84,7 +87,8 @@ function resolveDisplay(config: DisplayConfig): ResolvedConfig {
       throw new Error(`Widget ${index + 1} must have a type`);
     }
     const definition = getWidget(widget.type);
-    definition?.validate?.(widget);
+    // Options using card variables are checked when drawn, once their values are known.
+    definition?.validate?.(usesVarOptions(widget) ? withoutVarOptions(widget) : widget);
     layoutDef?.placement?.validate(widget.placement, `Widget ${index + 1} (${widget.type})`);
     return definition ? { ...definition.defaults, ...widget } : widget;
   });
@@ -131,6 +135,20 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
   /** Live View Assist device status (window.viewassist.config); undefined off-device. */
   private _va = new ViewAssistController(this);
 
+  /** The card's variables (card-wide), for embedded cards (templates kept live). */
+  private _variables = new VariablesController(this);
+
+  private _variablesConfig?: CardVariablesConfig;
+
+  /**
+   * Each widget using variables in its own options, as last resolved: kept (same object) while
+   * its result doesn't change, so it doesn't re-render for other variables.
+   */
+  private _widgetVars = new WeakMap<
+    WidgetConfig,
+    { values: unknown; config: WidgetConfig; error?: string }
+  >();
+
   /** In a panel view (how View Assist shows the card), fill the screen below the card's top. */
   private _fit = new ViewportFitController(this, () => this.layout === 'panel');
 
@@ -142,6 +160,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     }
     const config = migrateConfig(rawConfig);
     validateConfigs(config.alternates);
+    validateVariables(config.variables);
     const configs = new Map<string, ResolvedConfig>();
     for (const name of configNames(config)) {
       const display = getDisplayConfig(config, name);
@@ -153,6 +172,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       }
     }
     this._configs = configs;
+    this._variablesConfig = config.variables;
     this._alternates = (config.alternates ?? []).map(({ name, devices }) => ({ name, devices }));
   }
 
@@ -202,6 +222,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
   }
 
   protected override willUpdate(changedProps: PropertyValues): void {
+    this._variables.update(this._variablesConfig, this.hass, this._va.status);
     // Same as HA's stack cards: lets CSS restore nested card styling in panel views.
     if (changedProps.has('layout')) {
       this.toggleAttribute('ispanel', this.layout === 'panel');
@@ -311,6 +332,8 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     if (!definition) {
       return this._renderWarning('card.unknown_widget', widget.type, slot, position);
     }
+    const { config, error } = this._widgetConfig(widget, definition);
+    if (error) return this._renderWarning('card.invalid_widget', error, slot, position);
     // Tags come from our own registry, never from user config, so unsafeStatic is safe here.
     const tag = unsafeStatic(definition.element);
     return staticHtml`
@@ -319,10 +342,36 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
         style=${styleMap(position)}
         .hass=${this.hass}
         .va=${this._va.status}
+        .variables=${this._variables.current}
         .preview=${this.preview}
-        .config=${widget}
+        .config=${config}
       ></${tag}>
     `;
+  }
+
+  /**
+   * The widget's config with card variables filled into its own options, validated (a bad value
+   * is an error message rather than a broken widget). Widgets without any are passed as-is.
+   */
+  private _widgetConfig(
+    widget: WidgetConfig,
+    definition: NonNullable<ReturnType<typeof getWidget>>,
+  ): { config: WidgetConfig; error?: string } {
+    if (!usesVarOptions(widget)) return { config: widget };
+    const values = this._variables.current?.values ?? {};
+    const cached = this._widgetVars.get(widget);
+    if (cached?.values === values) return cached;
+    let config = resolveWidgetVars(widget, definition.defaults, values);
+    let error: string | undefined;
+    try {
+      definition.validate?.(config);
+    } catch (err) {
+      error = (err as Error).message;
+    }
+    if (cached && JSON.stringify(cached.config) === JSON.stringify(config)) config = cached.config;
+    const next = { values, config, error };
+    this._widgetVars.set(widget, next);
+    return next;
   }
 
   private _renderWarning(

@@ -4,6 +4,7 @@ import {
   mdiPageLayoutHeader,
   mdiPlus,
   mdiTabletCellphone,
+  mdiVariable,
   mdiWeatherNight,
 } from '@mdi/js';
 import { css, html, LitElement, nothing } from 'lit';
@@ -35,11 +36,13 @@ import { fireEvent } from '../utils/fire-event';
 import { CARD_NAME, CARD_VERSION } from '../const';
 import { loadHaComponents } from '../utils/load-ha-components';
 import type { WidgetConfig } from '../widgets';
+import type { CardVariablesConfig } from '../variables/config';
 import { isCardItem } from '../widgets/card';
 import './background-editor';
 import { groupStyles, renderNavRow, renderPageHeader } from './groups';
 import './layout-picker';
 import './night-mode-editor';
+import './variables-editor';
 import './card-item-editor';
 import './card-grid-editor';
 import './confirm-dialog';
@@ -65,7 +68,7 @@ const LEGACY_KEYS = ['entity', 'name', 'icon', 'show_state', 'tap_action', 'hold
 type Editing = { kind: 'widget' | 'header_element'; index: number };
 
 /** A page opened from the main page (`devices` exists only for alternate configurations). */
-type PageId = 'header' | 'background' | 'night_mode' | 'layout' | 'devices';
+type PageId = 'header' | 'background' | 'night_mode' | 'variables' | 'layout' | 'devices';
 
 /**
  * Card editor. Above everything, a tab per configuration (configs.ts). The main page groups that
@@ -383,6 +386,13 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
           }),
           onClick: () => (this._page = 'night_mode'),
         })}
+        ${renderNavRow({
+          id: 'variables',
+          icon: mdiVariable,
+          title: this._t('variables.title'),
+          description: this._variablesSummary(),
+          onClick: () => (this._page = 'variables'),
+        })}
       </div>
       <div class="group" id="group-layout">
         <div class="group-title">${this._t('groups.layout.title')}</div>
@@ -453,6 +463,19 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
         title: this._t('night_mode.title'),
         icon: mdiWeatherNight,
         content: () => this._renderNightModePage(),
+      },
+      variables: {
+        title: this._t('variables.title'),
+        icon: mdiVariable,
+        content: () => html`
+          <va-card-variables-editor
+            .hass=${this.hass}
+            .variables=${this._config?.variables}
+            @variables-changed=${(
+              ev: CustomEvent<{ variables: CardVariablesConfig | undefined }>,
+            ) => this._setVariables(ev.detail.variables)}
+          ></va-card-variables-editor>
+        `,
       },
       layout: {
         title: localize(this.hass, `layouts.${this._layout.type}.name`),
@@ -583,6 +606,21 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
           this._updateConfig({ background: ev.detail.background })}
       ></va-card-background-editor>
     `;
+  }
+
+  /** Variables are card-wide: the same in every configuration. */
+  private _setVariables(variables: CardVariablesConfig | undefined): void {
+    if (!this._config) return;
+    const next = { ...this._config, variables };
+    if (!variables) delete next.variables;
+    this._setConfig(next);
+  }
+
+  private _variablesSummary(): string {
+    const names = Object.keys(this._config?.variables ?? {});
+    return names.length
+      ? names.map((name) => `{var:${name}}`).join(', ')
+      : this._t('summaries.no_variables');
   }
 
   private _renderNightModePage() {

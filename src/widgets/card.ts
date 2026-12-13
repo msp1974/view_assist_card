@@ -6,7 +6,11 @@ import type { LovelaceCard, LovelaceCardConfig } from '../types/ha';
 import { localize } from '../localize/localize';
 import { createCard } from '../utils/cards';
 import { MAX_TRANSPARENCY, cardBackground, validateTransparency } from '../utils/surface';
-import { hasVaPlaceholders, resolveVaPlaceholdersDetailed } from '../viewassist/placeholders';
+import {
+  hasVaPlaceholders,
+  hasVarPlaceholders,
+  resolvePlaceholdersDetailed,
+} from '../viewassist/placeholders';
 import { isViewAssistDevice } from '../viewassist/store';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
@@ -79,6 +83,9 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
   /** Whether `config.card` has placeholders, so View Assist changes need a look. */
   private _usesVa = false;
 
+  /** Whether `config.card` uses card variables (`{var:...}`), so their changes need a look. */
+  private _usesVars = false;
+
   /** Pending fallback while waiting for a registered device's View Assist status. */
   private _waitTimer?: number;
 
@@ -104,9 +111,13 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
       const old = changedProps.get('config') as CardWidgetConfig | undefined;
       if (!old || JSON.stringify(old.card) !== JSON.stringify(this.config.card)) {
         this._usesVa = hasVaPlaceholders(this.config.card);
+        this._usesVars = hasVarPlaceholders(this.config.card);
         this._refresh(true);
       }
-    } else if (changedProps.has('va') && this._usesVa) {
+    } else if (
+      (changedProps.has('va') && this._usesVa) ||
+      (changedProps.has('variables') && this._usesVars)
+    ) {
       this._refresh(false);
     }
     if (changedProps.has('config')) {
@@ -131,7 +142,10 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
    * and the editor preview, build straight away.
    */
   private _mustWait(): boolean {
-    return this._usesVa && !this.va && !this.preview && !this._waitedOut && isViewAssistDevice();
+    if (this._waitedOut) return false;
+    // A template variable's first result is on its way from HA (in the preview too).
+    if (this._usesVars && this.variables?.pending) return true;
+    return this._usesVa && !this.va && !this.preview && isViewAssistDevice();
   }
 
   private _startWait(): void {
@@ -162,9 +176,10 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
     }
     this._stopWait();
     const card = this.config.card;
+    // Variables that aren't defined are missing values, like a missing View Assist value.
     const { config: next, complete } =
-      card && this._usesVa
-        ? resolveVaPlaceholdersDetailed(card, this.va)
+      card && (this._usesVa || this._usesVars)
+        ? resolvePlaceholdersDetailed(card, { va: this.va, vars: this.variables?.values ?? {} })
         : { config: card, complete: true };
     const built = this._element !== undefined || this._buildId > 0;
     if (!force && built && JSON.stringify(next) === JSON.stringify(this._resolved)) return;

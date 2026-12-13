@@ -4,6 +4,7 @@ import type { LayoutConfig } from '../layouts/types';
 import type { NightModeConfig } from '../night-mode';
 import type { LovelaceCardConfig } from './ha';
 import type { WidgetConfig } from '../widgets/types';
+import type { CardVariablesConfig } from '../variables/config';
 
 /** One display configuration: everything the card draws. `layout` may be shorthand. */
 export interface DisplayConfig {
@@ -26,5 +27,10 @@ export interface NamedDisplayConfig extends DisplayConfig {
  * (named `default`); `alternates` holds any further named ones (see configs.ts).
  */
 export interface ViewAssistCardConfig extends LovelaceCardConfig, DisplayConfig {
+  /**
+   * Named values for embedded cards (`{var:name}`): plain, `{va:...}` or HA templates. Card-wide:
+   * shared by every configuration.
+   */
+  variables?: CardVariablesConfig;
   alternates?: NamedDisplayConfig[];
 }

@@ -23,6 +23,7 @@
     },
     "unknown_layout": "Unknown layout: {type}",
     "unknown_widget": "Unknown widget: {type}",
+    "invalid_widget": "A variable gave this widget an invalid option: {type}",
     "menu": {
       "title": "Menu",
       "open": "Open menu",
@@ -161,6 +162,36 @@
         }
       }
     },
+    "variables": {
+      "title": "Variables",
+      "help": "Named values for the Home Assistant cards on this card, shared by every configuration: write {var:name} in a card's options to use one. A value can be plain text, a View Assist value such as {va:config.default.weather_entity}, or a Home Assistant template such as {{ states('sensor.outside_temperature') }}, which stays up to date.",
+      "none": "No variables yet.",
+      "add": "Add variable",
+      "remove": "Remove variable",
+      "remove_title": "Remove {name}?",
+      "remove_message": "Cards using it will no longer get its value.",
+      "invalid_name": "Use only letters, digits and _, starting with a letter or _.",
+      "preview": {
+        "title": "Live value",
+        "value": "Value:",
+        "template": "Now:",
+        "empty": "(empty text)",
+        "updating": "Updating…",
+        "rendering": "Rendering…",
+        "error": "Template error: {error}",
+        "no_value": "No value",
+        "no_value_va": "No value here: View Assist values are only filled in on a View Assist device."
+      },
+      "duplicate": "Another variable already has this name.",
+      "fields": {
+        "name": "Name",
+        "value": "Value"
+      },
+      "helpers": {
+        "name": "Used as {var:name} in card options, and as name in this card's templates.",
+        "value": "Text, a {va:...} value, or a template. {va:...} inside a template is filled in first."
+      }
+    },
     "night_mode": {
       "title": "Night mode",
       "help": "While the View Assist device is in night mode, the card turns black with dimmed, warm colours so it doesn't light up the room.",
@@ -186,7 +217,7 @@
       },
       "card": {
         "title": "Card settings",
-        "help": "The header, background and night mode of this configuration."
+        "help": "The header, background and night mode of this configuration, and the card's variables (shared by every configuration)."
       }
     },
     "pages": {
@@ -195,6 +226,7 @@
     "summaries": {
       "header_hidden": "Hidden",
       "night_mode": "{brightness}% brightness at night",
+      "no_variables": "None",
       "no_devices": "No devices selected: not shown anywhere"
     },
     "layout_no_options": "This layout has no options.",
@@ -505,7 +537,7 @@
         "card": "Card {number}",
         "remove_title": "Remove card {number}?",
         "remove": "The card and its options are removed from the grid.",
-        "from_va": "The cards come from the View Assist value {value}, set in the code editor. Each device shows its own value's cards.",
+        "from_va": "The cards come from {value}, set in the code editor: a View Assist value (each device shows its own cards) or a card variable.",
         "use_list": "Use a list of cards",
         "use_list_title": "Use a list of cards?",
         "use_list_message": "The View Assist value is replaced by a list of cards you add here."

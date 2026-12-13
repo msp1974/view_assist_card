@@ -338,6 +338,53 @@ status (`window.viewassist.config`), e.g. `config.default.weather_entity`:
   editor is the easiest place to enter them, as visual pickers (e.g. for entities) may not show
   them.
 
+#### Card variables
+
+`variables:` (card-wide: shared by the default and every alternate configuration) gives names to
+values used as `{var:<name>}`: anywhere in an embedded card's options (and the Card Grid's
+cards), just like `{va:...}`, and in the View Assist widgets' own options. Each value is plain text (or a
+number, or true/false), a View Assist value, or a Home Assistant template, which Home Assistant
+renders and keeps up to date as the states it uses change:
+
+```yaml
+type: custom:view-assist-card
+variables:
+  room: '{va:config.core.name}' # a View Assist value (a whole value keeps its type)
+  light: light.kitchen
+  outside: "{{ states('sensor.outside_temperature') | round(0) }}°" # a template
+  greeting: "{{ 'Good morning' if now().hour < 12 else 'Hello' }}, {{ room }}"
+widgets:
+  - type: card
+    card:
+      type: tile
+      entity: '{var:light}'
+      name: '{var:greeting} · {var:outside}'
+```
+
+- Names use letters, digits and `_`, starting with a letter or `_`.
+- Inside a template's code (`{{ }}` / `{% %}`), `{va:...}` is the value itself, so lists,
+  numbers and true/false keep their type: `{{ {va:cameras} | count }}`, `{% if {va:muted} %}`
+  (a missing value is `none`). Inside quotes (`states('{va:config.default.weather_entity}')`) and
+  in the template's plain text it is inserted as text. The plain (non-template) variables are
+  available by name (`{{ room }}` above). Variables can't use other templates'
+  results.
+- A template's result keeps its type when it is the whole value (`{var:count}` of
+  `{{ states('sensor.x') | int }}` is a number), and a template that returns a mapping can be
+  read with a dot path (`{var:info.unit}`).
+- A card using a template variable waits (up to 10 seconds) for its first result, then updates
+  in place when it changes. A template with an error counts as no value (see the browser
+  console); a variable that isn't defined is the same.
+- In a widget's own options (e.g. `time_format: '{var:clock_format}'` on the clock), a missing
+  value uses the option's default, and a value the widget doesn't accept shows a warning in its
+  place. These are YAML only: the visual editor can't show them, and changing that option there
+  replaces the variable. `{va:...}` isn't filled in widget options (use a variable holding it).
+- The Card Grid's `cards` can be a variable, e.g. a template returning a list of card configs
+  (`cards: '{var:my_cards}'`); entries that aren't cards are left out.
+- In the editor they are under **Card settings → Variables**: each variable shows its current
+  value as cards get it (templates rendered live, after you pause typing), or its template error.
+  **Live value** collapses it (remembered in this browser); a collapsed template isn't rendered.
+  View Assist values are only filled in on a View Assist device.
+
 ### Layouts
 
 | Type   | Slots  | Description                                                                                                                               |

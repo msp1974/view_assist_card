@@ -11,6 +11,36 @@ import { getStatusValue, type VAStatus } from './types';
 const PATH = '[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*';
 const ANYWHERE = new RegExp(`\\{va:(${PATH})\\}`, 'g');
 const WHOLE = new RegExp(`^\\{va:(${PATH})\\}$`);
+/** `{va:path}` or a card variable, `{var:name}` (`{var:name.key}` into an object value). */
+const ANY_KIND = new RegExp(`\\{(va|var):(${PATH})\\}`, 'g');
+const WHOLE_ANY_KIND = new RegExp(`^\\{(va|var):(${PATH})\\}$`);
+const VAR_ANYWHERE = new RegExp(`\\{var:(${PATH})\\}`);
+
+/**
+ * Where placeholder values come from. A kind whose key is absent is left as written (`vars`
+ * unset leaves `{var:...}`; no `va` key leaves `{va:...}`, while `va: undefined` is off-device).
+ */
+export interface PlaceholderSources {
+  va?: VAStatus;
+  vars?: Readonly<Record<string, unknown>>;
+}
+
+/** Whether a value is exactly one `{va:...}` or `{var:...}` placeholder. */
+export const isWholePlaceholder = (value: unknown): value is string =>
+  typeof value === 'string' && WHOLE_ANY_KIND.test(value);
+
+/** The value a whole `{va:...}` / `{var:...}` placeholder stands for (undefined: none). */
+export function resolveWholePlaceholder(placeholder: string, sources: PlaceholderSources): unknown {
+  const whole = WHOLE_ANY_KIND.exec(placeholder);
+  if (!whole) return undefined;
+  const found = lookup(whole[1]!, whole[2]!, sources);
+  return found === null ? undefined : found;
+}
+
+const lookup = (kind: string, path: string, sources: PlaceholderSources): unknown =>
+  kind === 'va'
+    ? getStatusValue(sources.va, path)
+    : getStatusValue(sources.vars as VAStatus | undefined, path);
 
 /** Marks an option to drop: a whole-value placeholder with no value. */
 const REMOVE = Symbol('remove');
@@ -27,6 +57,14 @@ export function resolveVaValue(placeholder: string, status: VAStatus | undefined
   return found === null ? undefined : found;
 }
 
+/** Whether a config uses a card variable (`{var:name}`). */
+export function hasVarPlaceholders(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('{var:') && VAR_ANYWHERE.test(value);
+  if (Array.isArray(value)) return value.some(hasVarPlaceholders);
+  if (value && typeof value === 'object') return Object.values(value).some(hasVarPlaceholders);
+  return false;
+}
+
 /** Whether a config contains any placeholder (checked once per config, not per VA update). */
 export function hasVaPlaceholders(value: unknown): boolean {
   if (typeof value === 'string') return value.includes('{va:') && new RegExp(ANYWHERE).test(value);
@@ -35,7 +73,7 @@ export function hasVaPlaceholders(value: unknown): boolean {
   return false;
 }
 
-const asText = (value: unknown): string => {
+export const asText = (value: unknown): string => {
   if (value === undefined || value === null) return '';
   if (Array.isArray(value)) return value.map(asText).join(', ');
   if (typeof value === 'object') return JSON.stringify(value);
@@ -44,31 +82,34 @@ const asText = (value: unknown): string => {
 
 type OnMissing = () => void;
 
-function resolve(value: unknown, status: VAStatus | undefined, missing: OnMissing): unknown {
+function resolve(value: unknown, sources: PlaceholderSources, missing: OnMissing): unknown {
   if (typeof value === 'string') {
-    // The whole value: keep the VA value's type (number, boolean, list), or drop the option when
+    if (!value.includes('{va')) return value;
+    const skip = (kind: string) => (kind === 'var' ? !sources.vars : !('va' in sources));
+    // The whole value: keep the value's type (number, boolean, list), or drop the option when
     // there is none so the card falls back to its default.
-    const whole = WHOLE.exec(value);
+    const whole = WHOLE_ANY_KIND.exec(value);
     if (whole) {
-      const found = getStatusValue(status, whole[1]);
+      if (skip(whole[1]!)) return value;
+      const found = lookup(whole[1]!, whole[2]!, sources);
       if (found !== undefined && found !== null) return found;
       missing();
       return REMOVE;
     }
-    if (!value.includes('{va:')) return value;
-    return value.replace(ANYWHERE, (_match, path: string) => {
-      const found = getStatusValue(status, path);
+    return value.replace(ANY_KIND, (match, kind: string, path: string) => {
+      if (skip(kind)) return match;
+      const found = lookup(kind, path, sources);
       if (found === undefined || found === null) missing();
       return asText(found);
     });
   }
   if (Array.isArray(value)) {
-    return value.map((item) => resolve(item, status, missing)).filter((item) => item !== REMOVE);
+    return value.map((item) => resolve(item, sources, missing)).filter((item) => item !== REMOVE);
   }
   if (value && typeof value === 'object') {
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      const resolved = resolve(item, status, missing);
+      const resolved = resolve(item, sources, missing);
       if (resolved !== REMOVE) result[key] = resolved;
     }
     return result;
@@ -92,7 +133,15 @@ export function resolveVaPlaceholdersDetailed<T extends object>(
   config: T,
   status: VAStatus | undefined,
 ): { config: T; complete: boolean } {
+  return resolvePlaceholdersDetailed(config, { va: status });
+}
+
+/** `{va:...}` and `{var:...}` placeholders filled from `sources`, and whether all had a value. */
+export function resolvePlaceholdersDetailed<T>(
+  config: T,
+  sources: PlaceholderSources,
+): { config: T; complete: boolean } {
   let complete = true;
-  const resolved = resolve(config, status, () => (complete = false)) as T;
+  const resolved = resolve(config, sources, () => (complete = false)) as T;
   return { config: resolved, complete };
 }

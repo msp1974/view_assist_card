@@ -344,7 +344,10 @@ describe('card grid cards from a View Assist value', () => {
     const validate = (cards: unknown) => () =>
       cardGridWidget.validate!({ type: 'card_grid', cards: cards as never });
     expect(validate(VA_CARDS)).not.toThrow();
-    expect(validate('lights')).toThrow(/cards must be a list of cards or a \{va:\.\.\.\} value/);
+    expect(validate('{var:my_cards}')).not.toThrow();
+    expect(validate('lights')).toThrow(
+      /cards must be a list of cards, or a \{va:\.\.\.\} or \{var:\.\.\.\} value/,
+    );
     expect(validate('{va:a} and more')).toThrow(/cards must be a list/);
   });
 

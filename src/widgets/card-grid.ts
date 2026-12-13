@@ -26,7 +26,11 @@ import {
   transparencySelector,
   validateTransparency,
 } from '../utils/surface';
-import { isVaPlaceholder, resolveVaValue } from '../viewassist/placeholders';
+import {
+  isVaPlaceholder,
+  isWholePlaceholder,
+  resolveWholePlaceholder,
+} from '../viewassist/placeholders';
 import { isViewAssistDevice } from '../viewassist/store';
 import { VAWidget, defineWidget } from './base-widget';
 import { CARD_ITEM_TYPE, type CardWidgetConfig } from './card';
@@ -163,17 +167,18 @@ const isCardConfig = (card: unknown): card is LovelaceCardConfig =>
   typeof (card as { type?: unknown }).type === 'string';
 
 /**
- * The cards to show: the `cards` list, or the View Assist value a `{va:path}` placeholder names
- * (a list of card configs, or one card). Entries that aren't card configs are left out (the
- * value comes from the device, so it isn't checked by `setConfig`).
+ * The cards to show: the `cards` list, or the value a `{va:path}` placeholder (View Assist) or
+ * `{var:name}` (a card variable, e.g. a template) names: a list of card configs, or one card.
+ * Entries that aren't card configs are left out (the value isn't checked by `setConfig`).
  */
 export function cardList(
   cards: CardGridWidgetConfig['cards'],
   status: VAStatus | undefined,
+  vars: Readonly<Record<string, unknown>> = {},
 ): LovelaceCardConfig[] {
   if (Array.isArray(cards)) return cards;
-  if (!isVaPlaceholder(cards)) return [];
-  const value = resolveVaValue(cards, status);
+  if (!isWholePlaceholder(cards)) return [];
+  const value = resolveWholePlaceholder(cards, { va: status, vars });
   const list: unknown[] = Array.isArray(value) ? value : value === undefined ? [] : [value];
   return list.filter(isCardConfig);
 }
@@ -281,11 +286,18 @@ class CardGridWidget extends VAWidget<CardGridWidgetConfig> {
     return isVaPlaceholder(this.config.cards);
   }
 
+  /** `cards` is a `{var:...}` card variable (e.g. a template giving a list of cards). */
+  private get _fromVars(): boolean {
+    return isWholePlaceholder(this.config.cards) && !this._fromVa;
+  }
+
   /**
    * On a registered View Assist device the status arrives after the card first renders: until
    * then a `{va:...}` list has no cards yet, so nothing is drawn rather than the empty message.
+   * The same while a template variable has no first result.
    */
   private get _waitingForVa(): boolean {
+    if (this._fromVars) return !!this.variables?.pending;
     return this._fromVa && !this.va && !this.preview && isViewAssistDevice();
   }
 
@@ -295,18 +307,24 @@ class CardGridWidget extends VAWidget<CardGridWidgetConfig> {
       const { width, height } = this.getBoundingClientRect();
       this._setShape(width, height);
     }
-    if (changedProps.has('config') || (changedProps.has('va') && this._fromVa)) {
+    if (
+      changedProps.has('config') ||
+      (changedProps.has('va') && this._fromVa) ||
+      (changedProps.has('variables') && this._fromVars)
+    ) {
       const transparency = this.config.card_transparency || undefined;
-      this._items = cardList(this.config.cards, this.va).map((card, index) => {
-        const previous = this._items[index];
-        // A card item rebuilds its card only when `card` changes, so a new transparency alone
-        // just restyles it.
-        return previous &&
-          previous.transparency === transparency &&
-          JSON.stringify(previous.card) === JSON.stringify(card)
-          ? previous
-          : { type: CARD_ITEM_TYPE, card, transparency };
-      });
+      this._items = cardList(this.config.cards, this.va, this.variables?.values).map(
+        (card, index) => {
+          const previous = this._items[index];
+          // A card item rebuilds its card only when `card` changes, so a new transparency alone
+          // just restyles it.
+          return previous &&
+            previous.transparency === transparency &&
+            JSON.stringify(previous.card) === JSON.stringify(card)
+            ? previous
+            : { type: CARD_ITEM_TYPE, card, transparency };
+        },
+      );
     }
   }
 
@@ -362,6 +380,7 @@ class CardGridWidget extends VAWidget<CardGridWidgetConfig> {
                         })}
                         .hass=${this.hass}
                         .va=${this.va}
+                        .variables=${this.variables}
                         .preview=${this.preview}
                         .config=${item}
                       ></va-card-widget-card>
@@ -495,7 +514,7 @@ export const cardGridWidget = defineWidget<CardGridWidgetConfig>(
     // The cards list, with HA's card picker and card editor.
     editorElement: 'va-card-card-grid-editor',
     describe(t, config) {
-      if (isVaPlaceholder(config.cards)) return t('summary_va', { value: config.cards });
+      if (isWholePlaceholder(config.cards)) return t('summary_va', { value: config.cards });
       const count = Array.isArray(config.cards) ? config.cards.length : 0;
       return t('summary', { count });
     },
@@ -523,9 +542,11 @@ export const cardGridWidget = defineWidget<CardGridWidgetConfig>(
       const cards: unknown = config.cards;
       if (cards !== undefined) {
         // A {va:...} placeholder: the device's value is only known on the device.
-        if (isVaPlaceholder(cards)) return;
+        if (isWholePlaceholder(cards)) return;
         if (!Array.isArray(cards)) {
-          throw new Error('card_grid: cards must be a list of cards or a {va:...} value');
+          throw new Error(
+            'card_grid: cards must be a list of cards, or a {va:...} or {var:...} value',
+          );
         }
         cards.forEach((card, index) => {
           if (!isCardConfig(card)) {

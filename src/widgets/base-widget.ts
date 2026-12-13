@@ -3,6 +3,7 @@ import { property } from 'lit/decorators.js';
 import type { HomeAssistant } from '../types/ha';
 import { safeDefine } from '../utils/define';
 import { hasConfigOrEntitiesChanged } from '../utils/has-changed';
+import type { CardVariables } from '../variables/controller';
 import type { VAStatus } from '../viewassist/types';
 import type { WidgetConfig, WidgetDefinition } from './types';
 
@@ -23,6 +24,12 @@ export abstract class VAWidget<C extends WidgetConfig = WidgetConfig> extends Li
   /** Live View Assist device status, or undefined when not on a View Assist device. */
   @property({ attribute: false }) public va?: VAStatus;
 
+  /**
+   * The card's variables (`{var:name}`), for widgets embedding cards. Other widgets ignore it:
+   * a change alone doesn't re-render them.
+   */
+  @property({ attribute: false }) public variables?: CardVariables;
+
   /** True while shown in the card editor preview: no side effects (actions etc.). */
   @property({ type: Boolean }) public preview = false;
 
@@ -33,6 +40,12 @@ export abstract class VAWidget<C extends WidgetConfig = WidgetConfig> extends Li
 
   protected override shouldUpdate(changedProps: PropertyValues): boolean {
     if (!this.config) return false;
+    if (changedProps.has('variables')) {
+      if (changedProps.size === 1) return false;
+      const rest = new Map(changedProps);
+      rest.delete('variables');
+      return hasConfigOrEntitiesChanged(rest, this.hass, this.entities);
+    }
     return hasConfigOrEntitiesChanged(changedProps, this.hass, this.entities);
   }
 
