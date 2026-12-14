@@ -12,6 +12,27 @@ export interface CardVariables {
   pending: boolean;
 }
 
+/**
+ * The plain (non-template) variables' values: `{va:...}` filled (a whole one keeps its type, a
+ * missing one is left out). Templates get them as Jinja variables.
+ */
+export function plainValues(
+  config: CardVariablesConfig | undefined,
+  va: VAStatus | undefined,
+): Record<string, unknown> {
+  const plain: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(config ?? {})) {
+    if (isTemplate(value)) continue;
+    if (typeof value === 'string') {
+      const { config: resolved } = resolvePlaceholdersDetailed({ value }, { va });
+      if (resolved.value !== undefined) plain[name] = resolved.value;
+    } else {
+      plain[name] = value;
+    }
+  }
+  return plain;
+}
+
 /** One `render_template` subscription message (HA websocket_api/commands.py). */
 type RenderTemplateMessage = { result: unknown } | { error: string; level?: string };
 
@@ -82,19 +103,10 @@ export class VariablesController implements ReactiveController {
     hass: HomeAssistant | undefined,
     va: VAStatus | undefined,
   ): void {
-    const entries = Object.entries(config ?? {});
-    const plain: Record<string, unknown> = {};
+    const plain = plainValues(config, va);
     const templates: [string, ReturnType<typeof fillVaInTemplate>][] = [];
-    for (const [name, value] of entries) {
-      if (isTemplate(value)) {
-        templates.push([name, fillVaInTemplate(value, va)]);
-      } else if (typeof value === 'string') {
-        // A whole `{va:...}` value keeps its type; a missing one is no value.
-        const { config: resolved } = resolvePlaceholdersDetailed({ value }, { va });
-        if (resolved.value !== undefined) plain[name] = resolved.value;
-      } else {
-        plain[name] = value;
-      }
+    for (const [name, value] of Object.entries(config ?? {})) {
+      if (isTemplate(value)) templates.push([name, fillVaInTemplate(value, va)]);
     }
     this._plain = plain;
     this._templates = templates.map(([name]) => name);

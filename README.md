@@ -380,10 +380,10 @@ widgets:
   replaces the variable. `{va:...}` isn't filled in widget options (use a variable holding it).
 - The Card Grid's `cards` can be a variable, e.g. a template returning a list of card configs
   (`cards: '{var:my_cards}'`); entries that aren't cards are left out.
-- In the editor they are under **Card settings → Variables**: each variable shows its current
-  value as cards get it (templates rendered live, after you pause typing), or its template error.
-  **Live value** collapses it (remembered in this browser); a collapsed template isn't rendered.
-  View Assist values are only filled in on a View Assist device.
+- In the editor they are under **Card settings → Variables**. Each value is in Home Assistant's
+  template editor, whose test button shows the result as cards get it: `{va:...}` filled in and
+  the other plain variables available by name. View Assist values are only filled in on a View
+  Assist device (elsewhere they are empty, or `none` in template code).
 
 ### Layouts
 

@@ -35,6 +35,9 @@ src/
   variables/
     config.ts                 Card variables: validateVariables(), isTemplate(), VARIABLE_NAME
     controller.ts             VariablesController: plain values + render_template subscriptions
+    template.ts               fillVaInTemplate(): {va:} in templates (typed Jinja vars in code)
+    template-test.ts          templateTestConnection(): the template editor test renders as cards do
+    widgets.ts                {var:} in widgets' own options (validate without, resolve at render)
   menu/
     menu.ts                   <va-card-menu>: slide-in panel of VA dashboard.menu items (header `menu` element)
   configs.ts                  Alternate display configurations, selectConfigName() (by device), preview name
@@ -83,7 +86,7 @@ src/
     widget-list.ts            Add / reorder / remove / open widgets
     widget-editor.ts          One widget's options (sub-editor)
     card-grid-editor.ts       The card grid's Cards panel (list, HA card picker + card editor)
-    variables-editor.ts       Variables page (name + template value per variable)
+    variables-editor.ts       Variables page (name + HA template editor, its test rendering as cards do)
     card-item-editor.ts       Embedded card: HA card picker + HA card element editor
     item-list.ts              Reusable list rows (move/edit/remove) + moveItem()
     sub-editor-header.ts      Back arrow + title shared by sub-editors
@@ -463,14 +466,15 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   `va-card-variables-editor` (one bordered panel per variable: name + HA `template` selector
   value, remove after confirming, "Add variable"; a local draft: invalid / repeated names show
   an error and aren't saved; a YAML number / boolean stays typed until its text is edited;
-  written card-wide by the main editor's `_setVariables`). Each panel shows a live preview
-  (`_renderResult`): its own quiet `VariablesController` + `ViewAssistController`, fed the
-  draft's valid rows `PREVIEW_DELAY_MS` (500) after typing stops ("Updating…" until then), then
-  the value, "Rendering…", the template error, or no value (with an off-device note for
-  `{va:...}`). Each preview sits under a **Live value** toggle (`.preview-toggle`,
-  `aria-expanded`); collapsed names are kept in localStorage (`COLLAPSED_KEY`, try/catch), and
-  `_previewed()` leaves collapsed templates out of the preview controller (plain values stay, as
-  Jinja variables), so they aren't subscribed.
+  written card-wide by the main editor's `_setVariables`). No preview of our own: HA's template
+  editor's test function (`ha-selector-template`, `render_template`) is made to render as the
+  card does by `templateTestConnection()` (`variables/template-test.ts`: a Proxy of the real
+  connection whose `subscribeMessage` fills `{va:...}` with `fillVaInTemplate` and adds the
+  draft's `plainValues()` as Jinja variables; other messages and members untouched). Current HA
+  gets the connection from its `@lit/context` `hassConnection` context, so the editor answers
+  `context-request` events for it from its children (subscribers kept and re-notified), wrapping
+  the value it requests from above (`contextTarget` itself ignored); older HA uses the `hass`
+  given to ha-form, which gets the same connection (`_formHass`, one copy per `hass`).
 - **Card grid widget** (`widgets/card-grid.ts`): `cards` (Lovelace configs),
   `align` (`horizontalAlignField`, default center: where a shorter row sits; the grid
   placement's vertical alignment places the widget). No column option (removed, `normalize()`

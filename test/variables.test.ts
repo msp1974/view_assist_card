@@ -8,7 +8,8 @@ import type { ViewAssistCard } from '../src/view-assist-card';
 import { isTemplate, validateVariables } from '../src/variables/config';
 import { VariablesController } from '../src/variables/controller';
 import { fillVaInTemplate } from '../src/variables/template';
-import { COLLAPSED_KEY, PREVIEW_DELAY_MS } from '../src/editor/variables-editor';
+import { CONNECTION_CONTEXT } from '../src/editor/variables-editor';
+import { templateTestConnection } from '../src/variables/template-test';
 import {
   hasVarPlaceholders,
   resolvePlaceholdersDetailed,
@@ -141,6 +142,26 @@ describe('View Assist values in templates', () => {
     ).toEqual({
       template: "Mode normal: {{ states('weather.home') }} " + '{{ "x \\" normal" }}{# normal #}',
       variables: {},
+    });
+  });
+});
+
+describe('templateTestConnection', () => {
+  it('fills View Assist values and adds the variables to render_template only', () => {
+    const { connection, subscriptions } = mockConnection();
+    const test = templateTestConnection(connection as never, () => ({
+      va: { muted: true, mode: 'night' } as unknown as VAStatus,
+      variables: { room: 'Kitchen' },
+    }));
+    void test.subscribeMessage(() => undefined, {
+      type: 'render_template',
+      template: '{{ {va:muted} }} {va:mode}',
+      variables: { extra: 1 },
+    });
+    expect(subscriptions[0]!.message).toEqual({
+      type: 'render_template',
+      template: '{{ _va_0 }} night',
+      variables: { room: 'Kitchen', _va_0: true, extra: 1 },
     });
   });
 });
@@ -515,7 +536,6 @@ describe('variables editor', () => {
   afterEach(() => {
     document.body.innerHTML = '';
     vi.useRealTimers();
-    localStorage.removeItem(COLLAPSED_KEY);
   });
 
   it('lists the variables, and shows them in the Card settings row', async () => {
@@ -566,97 +586,83 @@ describe('variables editor', () => {
     expect(changed.mock.lastCall![0].alternates[0].variables).toBeUndefined();
   });
 
-  it('shows each value live: plain, rendered template, errors and missing values', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { connection, subscriptions } = mockConnection();
-    const editor = document.createElement('view-assist-card-editor') as ViewAssistCardEditor;
-    editor.hass = hassWith(connection);
-    editor.setConfig({
-      type: 'custom:view-assist-card',
-      variables: { room: 'Kitchen', temp: "{{ room }} {{ states('x') }}", va: '{va:mode}' },
+  /** A template editor asking for HA's connection context, as ha-selector-template does. */
+  function requestConnection(from: Element) {
+    const values: Record<string, unknown>[] = [];
+    const request = new Event('context-request', { bubbles: true, composed: true });
+    Object.assign(request, {
+      context: CONNECTION_CONTEXT,
+      contextTarget: from,
+      subscribe: true,
+      callback: (value: Record<string, unknown>) => values.push(value),
     });
-    document.body.appendChild(editor);
-    await editor.updateComplete;
-    (editor.shadowRoot!.querySelector('#row-variables') as HTMLElement).click();
-    await editor.updateComplete;
-    const page = editor.shadowRoot!.querySelector('va-card-variables-editor') as Updatable;
-    await page.updateComplete;
-    const results = () =>
-      [...page.shadowRoot!.querySelectorAll('.variable')].map((row) =>
-        row.querySelector('.result, .result-error')!.textContent!.replace(/\s+/g, ' ').trim(),
-      );
-    expect(subscriptions[0]!.message).toMatchObject({
-      template: "{{ room }} {{ states('x') }}",
-      variables: { room: 'Kitchen' },
-    });
-    expect(results()).toEqual([
-      'Value: Kitchen',
-      'Rendering…',
-      'No value here: View Assist values are only filled in on a View Assist device.',
-    ]);
-    subscriptions[0]!.send({ result: 'Kitchen 21' });
-    await page.updateComplete;
-    expect(results()[1]).toBe('Now: Kitchen 21');
+    from.dispatchEvent(request);
+    return values;
+  }
 
-    // Typing: "Updating…" until it pauses, then the new template renders.
-    const form = page.shadowRoot!.querySelectorAll('.variable ha-form')[1]!;
-    form.dispatchEvent(
-      new CustomEvent('value-changed', { detail: { value: { name: 'temp', value: '{{ x( }}' } } }),
-    );
-    await page.updateComplete;
-    expect(results()[1]).toBe('Updating…');
-    expect(subscriptions).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS);
-    await page.updateComplete;
-    expect(subscriptions).toHaveLength(2);
-    subscriptions[1]!.send({ error: 'unexpected end of template', level: 'ERROR' });
-    await page.updateComplete;
-    expect(results()[1]).toBe('Template error: unexpected end of template');
-    vi.useRealTimers();
-  });
-
-  it('collapses a live value, remembering it and no longer rendering the template', async () => {
+  it("gives HA's template editor a connection that tests templates as cards render them", async () => {
     const { connection, subscriptions } = mockConnection();
-    const editor = document.createElement('view-assist-card-editor') as ViewAssistCardEditor;
-    editor.hass = hassWith(connection);
-    editor.setConfig({ type: 'custom:view-assist-card', variables: { temp: '{{ 1 }}' } });
-    document.body.appendChild(editor);
-    await editor.updateComplete;
-    (editor.shadowRoot!.querySelector('#row-variables') as HTMLElement).click();
-    await editor.updateComplete;
-    const page = editor.shadowRoot!.querySelector('va-card-variables-editor') as Updatable;
-    await page.updateComplete;
-    const toggle = () => page.shadowRoot!.querySelector('.preview-toggle') as HTMLElement;
-    expect(toggle().getAttribute('aria-expanded')).toBe('true');
-    expect(toggle().textContent).toContain('Live value');
-    expect(subscriptions).toHaveLength(1);
-
-    toggle().click();
-    await page.updateComplete;
-    await flush();
-    expect(toggle().getAttribute('aria-expanded')).toBe('false');
-    expect(page.shadowRoot!.querySelector('.result')).toBeNull();
-    expect(subscriptions[0]!.unsubscribe).toHaveBeenCalled();
-    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY)!)).toEqual(['temp']);
-
-    // Remembered when the page opens again.
-    document.body.innerHTML = '';
-    const again = document.createElement('va-card-variables-editor') as Updatable & {
+    const page = document.createElement('va-card-variables-editor') as Updatable & {
       hass?: HomeAssistant;
       variables?: unknown;
     };
-    again.hass = hassWith(mockConnection().connection);
-    again.variables = { temp: '{{ 1 }}' };
-    document.body.appendChild(again);
-    await again.updateComplete;
-    expect(again.shadowRoot!.querySelector('.preview-toggle')!.getAttribute('aria-expanded')).toBe(
-      'false',
-    );
+    page.hass = hassWith(connection);
+    page.variables = { room: 'Kitchen', count: '{va:volume}', temp: '{{ {va:cameras} }}' };
+    document.body.appendChild(page);
+    await page.updateComplete;
+    const form = page.shadowRoot!.querySelectorAll('.variable ha-form')[2]!;
+    const values = requestConnection(form);
+    expect(values).toHaveLength(1);
+    const test = values[0]!.connection as typeof connection;
+    void test.subscribeMessage(() => undefined, {
+      type: 'render_template',
+      template: '{{ room }}: {{ {va:cameras} | count }} in {va:mode}',
+      timeout: 3,
+      report_errors: true,
+    });
+    // Off-device: no View Assist values (none in code, empty text).
+    expect(subscriptions[0]!.message).toEqual({
+      type: 'render_template',
+      template: '{{ room }}: {{ _va_0 | count }} in ',
+      timeout: 3,
+      report_errors: true,
+      variables: { room: 'Kitchen', _va_0: null },
+    });
+    // Older HA: the hass given to ha-form has the same connection.
+    expect((form as unknown as { hass: HomeAssistant }).hass.connection).toBe(test);
+    // Other messages go through unchanged.
+    void test.subscribeMessage(() => undefined, { type: 'subscribe_events' });
+    expect(subscriptions[1]!.message).toEqual({ type: 'subscribe_events' });
+  });
 
-    (again.shadowRoot!.querySelector('.preview-toggle') as HTMLElement).click();
-    await again.updateComplete;
-    expect(again.shadowRoot!.querySelector('.result')!.textContent).toContain('Rendering');
-    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY)!)).toEqual([]);
+  it("wraps the connection from HA's own context when there is one", async () => {
+    const upstream = mockConnection();
+    const provide = (event: Event) => {
+      const request = event as Event & {
+        context: unknown;
+        callback: (value: unknown, unsubscribe?: () => void) => void;
+      };
+      if (request.context !== CONNECTION_CONTEXT) return;
+      event.stopPropagation();
+      request.callback({ connection: upstream.connection, connected: true, hassUrl: 'x' });
+    };
+    document.body.addEventListener('context-request', provide);
+    const page = document.createElement('va-card-variables-editor') as Updatable & {
+      hass?: HomeAssistant;
+      variables?: unknown;
+    };
+    page.hass = hassWith(mockConnection().connection);
+    page.variables = { a: '{{ 1 }}' };
+    document.body.appendChild(page);
+    await page.updateComplete;
+    const [value] = requestConnection(page.shadowRoot!.querySelector('.variable ha-form')!);
+    expect(value).toMatchObject({ connected: true, hassUrl: 'x' });
+    void (value!.connection as typeof upstream.connection).subscribeMessage(() => undefined, {
+      type: 'render_template',
+      template: '{{ 1 }}',
+    });
+    expect(upstream.subscriptions).toHaveLength(1);
+    document.body.removeEventListener('context-request', provide);
   });
 
   it('keeps a typed YAML value until its text changes', async () => {
