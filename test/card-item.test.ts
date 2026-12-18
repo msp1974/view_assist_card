@@ -81,6 +81,22 @@ describe('embedded card item', () => {
     expect(inner.hass).toBe(next);
   });
 
+  it("gives the card HA's grid layout while it fills its box, not when anchored", async () => {
+    const { card, item } = await createCard([{ type: 'card', card: { type: 'map' } }]);
+    // As a sections view cell: e.g. the map card then fills the box instead of adding a ratio.
+    expect((embedded(item) as FakeCard & { layout?: string }).layout).toBe('grid');
+    card.setConfig({
+      type: 'custom:view-assist-card',
+      widgets: [{ type: 'card', card: { type: 'map' }, placement: { align: 'start' } }] as never,
+    });
+    await card.updateComplete;
+    const anchored = card.shadowRoot!.querySelector('va-card-widget-card') as Updatable;
+    await flush();
+    await anchored.updateComplete;
+    expect(anchored.style.getPropertyValue('--va-item-height')).toBe('auto');
+    expect((embedded(anchored) as FakeCard & { layout?: string }).layout).toBeUndefined();
+  });
+
   it('renders in its layout slot like a widget', async () => {
     const { item } = await createCard([{ type: 'card', card: { type: 'markdown' } }]);
     expect(item.getAttribute('slot')).toBe('main');

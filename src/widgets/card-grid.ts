@@ -56,7 +56,8 @@ export const MIN_CARD_WIDTH = 180;
 /**
  * Cards in a 1 or 2 column layout are capped (a button card shouldn't fill the screen): as grid
  * tracks, a card spans `span` of `tracks`. One column: up to 50% of the width (2 of 4 tracks);
- * two: up to 40% each (4 of 10). Only where 3 cards would fit, else they share the width.
+ * two: up to 40% each (4 of 10). Only where 3 cards would fit, else they share the width, and
+ * never with `max_size`.
  */
 const CAPPED_TRACKS: Record<number, { tracks: number; span: number }> = {
   1: { tracks: 4, span: 2 },
@@ -65,8 +66,8 @@ const CAPPED_TRACKS: Record<number, { tracks: number; span: number }> = {
 const CAP_MIN_FIT = 3;
 /** The narrowest (% of the widget's width) `_fit()` makes the cards to avoid clipping. */
 export const MIN_FIT_WIDTH = 20;
-/** `_fit()` passes: each narrows by the overflow ratio, as card heights needn't follow widths. */
-const FIT_PASSES = 4;
+/** `_fit()`'s search steps for the widest width that fits (80% / 2^7: within 1% of it). */
+const FIT_STEPS = 7;
 /** `.scroller`'s padding (top + bottom), room for the cards' shadows. */
 const SCROLLER_PADDING = 8;
 /** The default `--va-card-grid-gap` (px), for counting the columns that fit. */
@@ -107,14 +108,16 @@ export function cardGridShape(width: number, height: number): CardGridShape {
  * rows (more rows than columns in a portrait box), preferring a column count that fills every row
  * (3 cards: one row of 3; 8: 4 + 4; 10: 5 + 5), never more columns than fit. Rows are balanced
  * (they differ by at most one card) and the longer ones are placed symmetrically where they can
- * be (7 cards: 2, 3, 2; 11: 4, 3, 4), else at the top.
+ * be (7 cards: 2, 3, 2; 11: 4, 3, 4), else at the top. `capped: false` (`max_size`) keeps that
+ * arrangement but lets 1 or 2 columns share the whole width.
  */
 export function cardGridLayout(
   count: number,
   shape: CardGridShape = { maxColumns: MAX_COLUMNS, portrait: false },
+  capped = true,
 ): CardGridLayout {
   const grid = (columns: number) =>
-    (shape.maxColumns >= CAP_MIN_FIT && CAPPED_TRACKS[columns]) || {
+    (capped && shape.maxColumns >= CAP_MIN_FIT && CAPPED_TRACKS[columns]) || {
       tracks: columns * 2,
       span: 2,
     };
@@ -158,6 +161,11 @@ export interface CardGridWidgetConfig extends WidgetConfig {
   transparency?: number;
   /** Each card's own background, as a card item's `transparency` (default 0: solid). */
   card_transparency?: number;
+  /**
+   * Cards fill the width, keeping their own height / aspect ratio (no 40% / 50% cap in 1 or 2
+   * columns; still narrowed if the rows would run off the bottom); default false.
+   */
+  max_size?: boolean;
 }
 
 const isCardConfig = (card: unknown): card is LovelaceCardConfig =>
@@ -238,9 +246,11 @@ class CardGridWidget extends VAWidget<CardGridWidgetConfig> {
   /**
    * Cards whose height follows their width (button cards, pictures) can make the rows taller
    * than the widget's box, clipping the last row. Narrows the grid (a % width, placed by
-   * `align`) until they fit, down to MIN_FIT_WIDTH; if narrowing doesn't help (fixed-height
-   * cards), the full width is kept and the box scrolls. Synchronous layout reads, so no frame is
-   * drawn in between.
+   * `align`) to the widest that fits, down to MIN_FIT_WIDTH. Heights needn't be proportional
+   * (HA's camera player caps a video's height, so a slightly narrower camera card is no
+   * shorter), so it first checks the narrowest width: if that isn't shorter either (fixed-height
+   * cards), narrowing can't help and the full width is kept (the box scrolls); else it searches
+   * between the two. Synchronous layout reads, so no frame is drawn in between.
    */
   private _fit(): void {
     const grid = this._observedGrid;
@@ -248,23 +258,27 @@ class CardGridWidget extends VAWidget<CardGridWidgetConfig> {
     if (!grid || !scroller) return;
     grid.style.removeProperty('width');
     const room = scroller.clientHeight - SCROLLER_PADDING;
-    let height = grid.offsetHeight;
+    const height = grid.offsetHeight;
     if (room <= 0 || height <= room) return;
-    let width = 100;
-    for (let pass = 0; pass < FIT_PASSES && height > room; pass++) {
-      const next = Math.max(MIN_FIT_WIDTH, Math.floor(width * (room / height) * 10) / 10);
-      if (next >= width) break;
-      grid.style.width = `${next}%`;
-      const after = grid.offsetHeight;
-      // No shorter (fixed-height cards): narrowing can't help.
-      if (after >= height) {
-        if (width < 100) grid.style.width = `${width}%`;
-        else grid.style.removeProperty('width');
-        break;
-      }
-      width = next;
-      height = after;
+    const heightAt = (width: number) => {
+      grid.style.width = `${width}%`;
+      return grid.offsetHeight;
+    };
+    const narrowest = heightAt(MIN_FIT_WIDTH);
+    if (narrowest >= height) {
+      grid.style.removeProperty('width');
+      return;
     }
+    if (narrowest > room) return; // Kept at the narrowest: as little overflow as there can be.
+    let fits = MIN_FIT_WIDTH;
+    let tooWide = 100;
+    for (let step = 0; step < FIT_STEPS; step++) {
+      const width = Math.round(((fits + tooWide) / 2) * 10) / 10;
+      if (width <= fits || width >= tooWide) break;
+      if (heightAt(width) <= room) fits = width;
+      else tooWide = width;
+    }
+    grid.style.width = `${fits}%`;
   }
 
   /** Re-renders only when the shape changes, not on every pixel of a resize. */
@@ -336,7 +350,11 @@ class CardGridWidget extends VAWidget<CardGridWidgetConfig> {
       ? this.config.card_vertical_align!
       : 'middle';
     const align = isHorizontalAlign(this.config.align) ? this.config.align : 'center';
-    const { tracks, span, rows } = cardGridLayout(this._items.length, this._shape);
+    const { tracks, span, rows } = cardGridLayout(
+      this._items.length,
+      this._shape,
+      !this.config.max_size,
+    );
     // Each card spans `span` tracks (two half-columns, or a capped width); the free tracks of a
     // row go before it (right), split either side (centre, so a row one card short sits between
     // the cards of a full row) or after it (left).
@@ -509,6 +527,7 @@ export const cardGridWidget = defineWidget<CardGridWidgetConfig>(
       card_vertical_align: 'middle',
       transparency: MAX_TRANSPARENCY,
       card_transparency: 0,
+      max_size: false,
     },
     stub: { type: CARD_GRID_TYPE },
     // The cards list, with HA's card picker and card editor.
@@ -529,6 +548,9 @@ export const cardGridWidget = defineWidget<CardGridWidgetConfig>(
         );
       }
       validateTransparency('card_grid', config.transparency);
+      if (config.max_size !== undefined && typeof config.max_size !== 'boolean') {
+        throw new Error('card_grid: max_size must be true or false');
+      }
       if (
         config.card_transparency !== undefined &&
         (typeof config.card_transparency !== 'number' ||
@@ -577,6 +599,7 @@ export const cardGridWidget = defineWidget<CardGridWidgetConfig>(
             icon: CARD_VERTICAL_ICONS[value],
           })),
         ),
+        { name: 'max_size', selector: { boolean: {} } },
         { name: 'transparency', selector: transparencySelector },
         { name: 'card_transparency', selector: transparencySelector },
       ]),

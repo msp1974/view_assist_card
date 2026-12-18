@@ -482,7 +482,10 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   columns, or one more if that fills every row; transposed in a `portrait` box; capped at
   `shape.maxColumns` (`cardGridShape()`: how many `MIN_CARD_WIDTH` (180px) cards fit, max 6);
   `tracks` / `span`: `2 × columns` tracks, 2 per card, except 1 column (2 of 4: up to 50%) and
-  2 columns (4 of 10: up to 40%), the `CAPPED_TRACKS`, used only while `maxColumns` >= 3; rows balanced (differ by at most 1) with the longer ones placed symmetrically (middle block, or
+  2 columns (4 of 10: up to 40%), the `CAPPED_TRACKS`, used only while `maxColumns` >= 3 and
+  `max_size` is off (`max_size: true`, a Style switch, default false: `cardGridLayout(..., capped
+= false)`, same arrangement, cards share the full width at their own height / aspect ratio; `_fit()` still
+  narrows to stop clipping); rows balanced (differ by at most 1) with the longer ones placed symmetrically (middle block, or
   top and bottom), else first. The shape is measured in `willUpdate` before the first render
   (`getBoundingClientRect`) and by a ResizeObserver on the host, re-rendering only when the shape
   changes. An intended exception to the full / panel rule: one mode only (the
@@ -499,7 +502,8 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   CSS grid of those `tracks` (`--va-card-grid-gap`; `width: 100%` and auto margins by `align`, so `_fit()` can narrow it:
   in `updated` on config / va / shape changes and from `_fitObserver` (host + `.grid`, as cards
   load), it removes the width, compares `.grid` `offsetHeight` with the `.scroller` room, and
-  narrows it by the overflow ratio up to `FIT_PASSES` times (min `MIN_FIT_WIDTH` %), keeping the
+  checks `MIN_FIT_WIDTH` % first (no shorter: fixed height) then searches `FIT_STEPS` times for the
+  widest that fits (heights needn't be proportional: HA caps camera video heights), keeping the
   full width when narrowing doesn't shorten it (fixed-height cards scroll)); each card spans `span` at an inline
   `grid-row` / `grid-column`, a row's free tracks before it (right), split (centre) or after (left), with no DOM moves (cards aren't rebuilt when the arrangement changes); cards get `--va-item-height: auto` etc., so each is its own height whatever its grid
   box sets. `.scroller` scrolls (`--va-item-overflow`, default auto). `cards` may be a whole-value `{va:path}` placeholder
@@ -521,7 +525,12 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   `card: <any card config>`, so slots, ordering and the add menu work identically. The item renders
   through HA's `loadCardHelpers().createCardElement()` (core, custom and error cards), forwards
   every `hass` (the inner card filters itself), rebuilds only when `card` changes or on
-  `ll-rebuild`, and passes `preview`. Its editor is HA's own `hui-card-picker` (in the Add card window) /
+  `ll-rebuild`, and passes `preview`. While the item fills its box (`--va-item-height` not `auto`, read with
+  `getComputedStyle` on build and config change, `_setLayout`) the card gets `layout = 'grid'`,
+  as HA's sections view sets on its cards: the map / iframe / area cards then drop their
+  aspect-ratio padding (the map card's `padding-bottom` under `height: 100%` made it far taller
+  than the box), calendars / logbooks fill, tiles fix their info height (most other `grid`
+  changes need `grid_options.rows`). Anchored or in a Card Grid it stays unset (own height). Its editor is HA's own `hui-card-picker` (in the Add card window) /
   `hui-card-element-editor`, as in HA's stack card editor. These fire `config-changed`, which must
   be stopped inside our editor and re-emitted (`widget-config-changed`), or HA would treat it as
   this card's config. `loadHaComponents()` loads them via the vertical-stack editor. The main

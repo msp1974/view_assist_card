@@ -303,6 +303,11 @@ opens with Home Assistant's own card picker. Pick a card and its editor (visual 
 **Change card type** in that editor uses the same window, keeping the card's transparency, scale and
 border.
 
+In a grid box with vertical alignment **Stretch** (the default), the card fills the box the way
+a sections view fills its cells: cards that normally keep an aspect ratio, such as the map, iframe
+and area cards, fill the whole box instead. With top, middle or bottom alignment, or inside a
+Card Grid, the card keeps its own height (for the map, its `aspect_ratio`, square by default).
+
 If a custom card (`custom:...`) isn't installed, a large error bar at the bottom of its area says
 so, instead of Home Assistant's configuration error. It shows the card as soon as it is installed.
 
@@ -646,7 +651,9 @@ preferring full rows (3 cards: one row of 3; 8: two rows of 4), with rows that d
 one card and shorter rows centred between the cards above (7 cards: 2, 3, 2). It never puts more
 cards side by side than fit at about 180px each (at most 6), and so a button doesn't grow to fill
 the width, cards are at most 40% of it in a 2 column layout and 50% with a single column (where
-3 cards would fit; in a narrower area they share the width). If cards whose height follows
+3 cards would fit; in a narrower area they share the width). With `max_size: true` (**Max size**)
+there is no such limit: the cards fill the width, keeping their own height or aspect ratio, in the
+same arrangement. If cards whose height follows
 their width (such as button cards) would run off the bottom of the widget's area, the cards are
 made narrower until every row fits; cards of a fixed height (such as tiles) scroll instead. Each card is as tall as it draws itself; a grid with more cards
 than fit scrolls inside its area.
@@ -658,6 +665,7 @@ widgets:
     card_vertical_align: middle # top | middle | bottom: the cards in the widget's box, when it fills the box (default middle)
     transparency: 100 # 0-100: the widget's background; 100 (default) is none
     card_transparency: 0 # 0-100: each card's own background (default 0, solid)
+    max_size: false # true: cards fill the width, keeping their aspect ratio (no 40% / 50% limit)
     cards:
       - type: tile
         entity: light.kitchen
@@ -668,7 +676,7 @@ widgets:
 In the editor the horizontal alignment is under **Layout and Positioning** (with the grid
 layout's own vertical alignment: with **Stretch**, the widget fills its box and **Card vertical
 alignment** puts the cards at its top, middle or bottom), the card
-vertical alignment and both transparencies under **Style**, and the cards in a **Cards** panel: **Add card** opens Home
+vertical alignment, **Max size** and both transparencies under **Style**, and the cards in a **Cards** panel: **Add card** opens Home
 Assistant's card picker, and selecting a card opens its editor there (visual or code, with
 **Change card type**). Cards can be moved and removed (after a confirmation). `{va:...}` values
 work in its cards' options as for a single card.

@@ -131,7 +131,23 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
     if (this._element) {
       if (changedProps.has('hass') && this.hass) this._element.hass = this.hass;
       if (changedProps.has('preview')) this._element.preview = this.preview;
+      // A new placement (anchored or filling) comes with a new config.
+      if (changedProps.has('config')) this._setLayout(this._element);
     }
+  }
+
+  /**
+   * HA's sections view sets `layout = "grid"` on its cards, which makes them fill their grid
+   * cell: e.g. the map, iframe and area cards drop their aspect-ratio padding (the map card
+   * otherwise adds it under a 100% height, so the map is far taller than its box and centred
+   * below the visible part), calendars and logbooks fill and scroll, tiles fix their info
+   * height. The same applies here while the card fills its box (`--va-item-height` not auto);
+   * anchored (or in a Card Grid) it keeps its own height, so it is left unset.
+   */
+  private _setLayout(element: LovelaceCard): void {
+    const fills = getComputedStyle(this).getPropertyValue('--va-item-height').trim() !== 'auto';
+    const layout = fills ? 'grid' : undefined;
+    if (element.layout !== layout) element.layout = layout;
   }
 
   /**
@@ -245,6 +261,7 @@ class CardWidget extends VAWidget<CardWidgetConfig> {
       onRebuild: () => void this._build(),
     });
     if (element && id === this._buildId) {
+      this._setLayout(element);
       this._element = element;
       this._builtId = id;
     }

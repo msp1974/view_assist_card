@@ -109,6 +109,7 @@ describe('card grid widget', () => {
       card_vertical_align: 'middle',
       transparency: 100,
       card_transparency: 0,
+      max_size: false,
     });
     // Filling its box, the cards sit in the middle (scrolling from the top when they overflow),
     // or at the top / bottom.
@@ -136,6 +137,34 @@ describe('card grid widget', () => {
     expect(left.items.map((item) => item.style.gridColumn)).toEqual(['1 / span 4', '5 / span 4']);
   });
 
+  it('lets the cards fill the width with max_size, at their own height, in the same arrangement', async () => {
+    const two = await createCard({ cards: CARDS.slice(0, 2), max_size: true });
+    const row = two.grid.shadowRoot!.querySelector('.grid') as HTMLElement;
+    expect(row.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
+    // Rows aren't stretched: each card keeps its height (aspect ratio), as without max_size.
+    expect(row.style.gridTemplateRows).toBe('');
+    // Still narrowed when width-driven cards would run off the bottom.
+    const scroller = two.grid.shadowRoot!.querySelector('.scroller') as HTMLElement;
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 408 });
+    Object.defineProperty(row, 'offsetHeight', {
+      configurable: true,
+      get: () => 6 * (parseFloat(row.style.width) || 100),
+    });
+    (two.grid as unknown as { _fit(): void })._fit();
+    expect(parseFloat(row.style.width)).toBeLessThanOrEqual(66.7);
+    expect(two.items.map((item) => item.style.gridColumn)).toEqual(['1 / span 2', '3 / span 2']);
+    document.body.innerHTML = '';
+    const one = await createCard({ cards: CARDS.slice(0, 1), max_size: true });
+    expect(one.items[0]!.style.gridColumn).toBe('1 / span 2');
+    document.body.innerHTML = '';
+    const three = await createCard({ cards: CARDS.slice(0, 3), max_size: true });
+    expect(three.items.map((item) => item.style.gridColumn)).toEqual([
+      '1 / span 2',
+      '3 / span 2',
+      '5 / span 2',
+    ]);
+  });
+
   it('narrows the cards until their rows fit the box, unless that does not help', async () => {
     const { grid } = await createCard({ cards: CARDS.slice(0, 2) });
     const row = grid.shadowRoot!.querySelector('.grid') as HTMLElement;
@@ -157,6 +186,15 @@ describe('card grid widget', () => {
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 1000 });
     fit();
     expect(row.style.width).toBe('');
+    // Capped heights (HA's camera player): no shorter until much narrower, still narrowed to fit.
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 408 });
+    Object.defineProperty(row, 'offsetHeight', {
+      configurable: true,
+      get: () => Math.min(500, 6 * (parseFloat(row.style.width) || 100)),
+    });
+    fit();
+    expect(parseFloat(row.style.width)).toBeGreaterThan(66);
+    expect(parseFloat(row.style.width)).toBeLessThanOrEqual(66.7);
     // Fixed-height cards: narrowing doesn't help, so the full width stays (and it scrolls).
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 408 });
     Object.defineProperty(row, 'offsetHeight', { configurable: true, get: () => 600 });
@@ -277,6 +315,8 @@ describe('card grid widget', () => {
       /card_vertical_align must be one of top, middle, bottom/,
     );
     expect(validate({ card_transparency: 120 })).toThrow(/card_transparency must be a number/);
+    expect(validate({ max_size: true })).not.toThrow();
+    expect(validate({ max_size: 'yes' as never })).toThrow(/max_size must be true or false/);
     expect(validate({ cards: {} as never })).toThrow(/cards must be a list/);
     expect(validate({ cards: [{ entity: 'x' }] as never })).toThrow(/cards\[0\] must be a card/);
     expect(validate({ transparency: 120 })).toThrow(/transparency/);
@@ -304,7 +344,12 @@ describe('card grid widget', () => {
         schema.filter((s) => (s as { name?: string }).name === section) as never,
       ).map((field) => field.name);
     expect(names('layout')).toEqual(['align']);
-    expect(names('style')).toEqual(['card_vertical_align', 'transparency', 'card_transparency']);
+    expect(names('style')).toEqual([
+      'card_vertical_align',
+      'max_size',
+      'transparency',
+      'card_transparency',
+    ]);
     expect(schema.map((s) => (s as { name?: string }).name)).toEqual(['layout', 'style']);
     expect(cardGridWidget.describe!((key) => key, { type: 'card_grid', cards: CARDS })).toBe(
       'summary',
@@ -602,6 +647,22 @@ describe('cardGridLayout', () => {
       tracks: 2,
       span: 2,
     });
+  });
+
+  it('does not cap 1 or 2 columns when uncapped (max_size), keeping the arrangement', () => {
+    expect(cardGridLayout(2, undefined, false)).toEqual({
+      columns: 2,
+      rows: [2],
+      tracks: 4,
+      span: 2,
+    });
+    expect(cardGridLayout(1, undefined, false)).toEqual({
+      columns: 1,
+      rows: [1],
+      tracks: 2,
+      span: 2,
+    });
+    expect(cardGridLayout(7, undefined, false)).toEqual(cardGridLayout(7));
   });
 
   it('measures how many cards fit across and whether the box is portrait', () => {
