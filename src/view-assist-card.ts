@@ -53,6 +53,7 @@ import type {
 import { safeDefine } from './utils/define';
 import { ViewportFitController } from './utils/viewport-fit';
 import { ViewAssistController } from './viewassist/controller';
+import { ScreenTapController } from './viewassist/screen-taps';
 import { validateVariables, type CardVariablesConfig } from './variables/config';
 import { VariablesController } from './variables/controller';
 import { resolveWidgetVars, usesVarOptions, withoutVarOptions } from './variables/widgets';
@@ -149,6 +150,9 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
     { values: unknown; config: WidgetConfig; error?: string }
   >();
 
+  /** Screen taps / long presses, passed to View Assist (not while previewing in the editor). */
+  private _screenTaps = new ScreenTapController(this, () => !this.preview);
+
   /** In a panel view (how View Assist shows the card), fill the screen below the card's top. */
   private _fit = new ViewportFitController(this, () => this.layout === 'panel');
 
@@ -228,6 +232,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       this.toggleAttribute('ispanel', this.layout === 'panel');
       this._fit.schedule();
     }
+    this.toggleAttribute('screen-taps', this._screenTaps.active);
   }
 
   /* ---------- Render ---------- */
@@ -399,6 +404,16 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
        */
       --va-theme-primary-text-color: var(--primary-text-color);
       --va-theme-secondary-text-color: var(--secondary-text-color);
+    }
+    /*
+     * Screen gestures (ScreenTapController): no double-tap zoom, and no text selection or callout
+     * from a long press.
+     */
+    :host([screen-taps]) {
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     /* Measured by ViewportFitController; themes can override with --va-card-panel-height. */
     :host([ispanel]) {

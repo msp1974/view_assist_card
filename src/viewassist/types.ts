@@ -111,6 +111,14 @@ export interface VAGlobal {
   registered?: boolean;
   /** Every View Assist device set up in HA (newer view_assist.js; undefined on error). */
   getAllInstances?: () => Promise<VAInstances | undefined>;
+  /** Helper functions for cards (newer view_assist.js). */
+  helpers?: VAHelpers;
+}
+
+/** `window.viewassist.helpers`. */
+export interface VAHelpers {
+  /** A screen gesture on the card: View Assist performs the device's action for it (if any). */
+  screenTapAction?: (action: ScreenTapName) => unknown;
 }
 
 declare global {
@@ -128,3 +136,6 @@ export function getStatusValue(status: VAStatus | undefined, path: string): unkn
   }
   return node;
 }
+
+/** The screen gestures passed to View Assist's `screenTapAction()` helper. */
+export type ScreenTapName = 'single-tap' | 'double-tap' | 'triple-tap' | 'long-press';

@@ -58,6 +58,7 @@ src/
     timers.ts                 Timer selection (pill / list) + countdown formatting
     status-items.ts           VA status bar items (status_icons/menu) -> icons + actions
     placeholders.ts           {va:path} placeholders in embedded card configs
+    screen-taps.ts            ScreenTapController: screen taps / long press to VA helpers.screenTapAction()
     devices.ts                loadViewAssistDeviceNames(): VA device names (getAllInstances), editor
     card-menu.ts              resolveCardMenuItems(): VA config.dashboard.menu -> rows with actions
   layouts/
@@ -412,6 +413,18 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   limit) from opening, unless an item is chosen (`_startTimeout()` on open, cleared on close and
   disconnect). Off-device (no `va`) it explains where
   items come from.
+- **Screen taps** (`viewassist/screen-taps.ts`): `ScreenTapController` (the card's; disabled in
+  `preview`, and inactive without VA's `window.viewassist.helpers.screenTapAction()`) listens to
+  pointer events on the card host and calls `screenTapAction('single-tap' | 'double-tap' |
+'triple-tap' | 'long-press')` (`screenTapHelper()`: called on `window.viewassist.helpers`, throws and
+  rejections swallowed). VA decides the action; the card has no option. Presses whose
+  `composedPath()` hits `OWN_TAPS` (embedded cards `va-card-widget-card`, `va-card-menu`, links,
+  buttons, form controls, `role` button / link / checkbox / switch / slider) don't count, a move
+  over `MOVE_TOLERANCE` px or pointercancel resets, `LONG_PRESS_MS` (500) held reports
+  `long-press` (the release and earlier taps dropped; `contextmenu` prevented while active), and
+  taps count within `MULTI_TAP_MS` (300): a third reports `triple-tap` at once, fewer after the
+  window. While active the card reflects `screen-taps` (`touch-action: manipulation`, no text
+  selection / touch callout).
 - **Night mode** (`night-mode.ts`, card-wide): always on while the VA device status `night_mode` is
   true (VA sets it for mode `night` without changing `mode`, clears it for `normal`); the only
   option is `night_mode.brightness` (0-50, default 10; an old `enabled` key is ignored and dropped

@@ -116,6 +116,17 @@ night_mode:
 The options are on the editor's **Night mode** page (under **Card settings**). Colours can be themed with `--va-night-background`,
 `--va-night-surface-color`, `--va-night-text-color` and `--va-night-secondary-text-color`.
 
+### Screen taps
+
+On a View Assist device, a single, double or triple tap or a long press anywhere on the card is
+passed to View Assist, which performs the action set for that gesture on the device (if any).
+
+Taps on things that have their own taps don't count: embedded Home Assistant cards, the menu,
+header icons, buttons and other controls. A press that moves is a scroll, not a tap. A tap waits
+0.3 seconds for another, so a single tap is passed on after that; a long press is half a second.
+Nothing happens in the editor preview, off a View Assist device, or with a View Assist version
+that doesn't handle screen taps.
+
 ### Alternate configurations (experimental)
 
 A card can hold alternate configurations for particular View Assist devices, each with its own
