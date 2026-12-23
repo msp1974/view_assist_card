@@ -3,6 +3,7 @@
  * `defineWidget()`, add it to WIDGET_LIST below, and add its strings under `widgets.<name>` in the
  * language files.
  */
+import { alertWidget } from './alert';
 import { cardWidget } from './card';
 import { cardGridWidget } from './card-grid';
 import { clockWidget } from './clock';
@@ -19,6 +20,7 @@ const WIDGET_LIST: readonly WidgetDefinition[] = [
   weatherWidget,
   timersWidget,
   todoWidget,
+  alertWidget,
   cardGridWidget,
   cardWidget,
 ];

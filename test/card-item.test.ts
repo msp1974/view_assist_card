@@ -339,6 +339,7 @@ describe('card item editor', () => {
       'weather',
       'timers',
       'todo',
+      'alert',
       'card_grid',
       'card',
     ]);
@@ -347,6 +348,7 @@ describe('card item editor', () => {
       'Weather',
       'Timers',
       'To-do list',
+      'Alert',
       'Card Grid',
       'Home Assistant card',
     ]);

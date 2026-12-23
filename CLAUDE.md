@@ -70,7 +70,7 @@ src/
     index.ts                  Widget registry
     types.ts                  WidgetConfig, WidgetDefinition
     base-widget.ts            VAWidget base element + defineWidget()
-    <name>.ts                 One file per widget (clock, weather, timers, todo)
+    <name>.ts                 One file per widget (clock, weather, timers, todo, alert)
     card.ts                   Built-in `card` item: embeds any HA/custom card
     card-grid.ts              `card_grid`: HA cards, arranged automatically
   editor/
@@ -203,6 +203,28 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   that cell). Once a column is full (`fill`) the rows are `1fr` over the whole area, so no part-row
   is left empty at the bottom. Ticking fires `todo.update_item` through `fireTapAction`, only with
   `UPDATE_TODO_ITEM` support; the item is shown pending until HA reports it.
+- **Alert widget** (`widgets/alert.ts`): `icon` (default `mdi:alert-circle-outline`),
+  `icon_color` (Style; a `text` field: any CSS colour used as written, names / hex / `rgb()` /
+  `var(--x)`, checked with `isCssColor()` in `utils/css.ts` (`CSS.supports`; a `{va:...}` value
+  is checked at render and ignored if invalid; happy-dom accepts anything, so tests stub it);
+  `--alert-icon-color` wins over the theme's `--va-alert-icon-color`; unset is the white text),
+  `show_divider` (default true; only with an icon), `header` (the `.header`, bold,
+  `role="heading"`; `alertHeader()`, none when empty) and `lines` (under it; a list, or one value
+  such as a whole `{var:...}` holding a list; `alertLines()` makes text of them, skipping empty
+  rows). Either may be missing: without a header the lines size up to fill. Its own black background (`--va-alert-background-color`, white text), an
+  intended exception to "theme colours only" like notepaper: `transparency` mixes it with
+  `transparent` (`--alert-opacity`); no `show_background`, and no night code (already dark).
+  Icon, icon colour, header and lines take `{var:...}` (filled by the card as for any widget) and `{va:...}`, which
+  only this widget fills itself in render (`resolvePlaceholdersDetailed` with `va`; a missing whole
+  icon falls back to the default). Layouts: `full` (a row: the icon box `30cqw - 2 × pad`, a
+  vertical divider, the text; 16:9) and `panel` (stacked: icon in the top 30cqh, a horizontal
+  divider, the text centred; 3:4); the user chose the stacked panel. `--alert-pad` is the same
+  space at the edges and between parts. Auto header size: `min(width share, budget cqh /
+--alert-text-em, cap)`, where `alertTextHeightEm(header, lines)` is the text's height in header em
+  (header 1.2, then a 0.25 gap and 0.75 per line; no gap without a header); lines are 0.6 of the header (so a set
+  `header_font_size` scales them too), and all lines ellipsise. `align` defaults by mode
+  (`defaultAlertAlign()`: left / center, through the field's `default`, dropped by `normalize()`,
+  which keeps empty rows, since HA's list editor adds a row as `''`, and drops only an empty list; `alertLines()` skips empty rows). In preview, no header and no lines shows a `.hint` (`widgets.alert.empty`).
 - **View layout** (`layouts/view.ts`) shows an existing dashboard view. Dashboard configs come
   from `utils/lovelace.ts`: fetched once per page with `lovelace/config`, refetched on
   `lovelace_updated`, failures retried by the next subscriber. Cards are built with

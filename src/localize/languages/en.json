@@ -489,6 +489,46 @@
       "no_lists": "No to-do lists found",
       "change_list": "Choose another list"
     },
+    "alert": {
+      "name": "Alert",
+      "empty": "Add the alert's text in Settings.",
+      "fields": {
+        "align": "Text alignment",
+        "layout": "Mode",
+        "transparency": "Background transparency",
+        "header_font_size": "Header font size",
+        "header_font_weight": "Header font weight",
+        "text_font_size": "Text font size",
+        "text_font_weight": "Text font weight",
+        "icon": "Icon",
+        "icon_color": "Icon colour",
+        "show_divider": "Show divider",
+        "header": "Header",
+        "lines": "Text lines"
+      },
+      "helpers": {
+        "layout": "Full page: the icon on the left, then the text. Panel: the icon on top and the text below, for a narrow column.",
+        "transparency": "Makes the black background see-through, e.g. over the View Assist background.",
+        "header_font_size": "e.g. 48px, 3rem or 10cqi. Leave empty to fit the box.",
+        "text_font_size": "e.g. 24px, 1.5rem or 5cqi. Leave empty for 60% of the header.",
+        "icon": "Can be a variable, e.g. {var:alert_icon}, or a View Assist value, e.g. {va:alert.icon}.",
+        "icon_color": "A colour name, hex or rgb, e.g. red, #ff0000, rgb(255, 0, 0) or var(--primary-color). Leave empty for white. Can use {var:name} and {va:path}.",
+        "show_divider": "A line between the icon and the text.",
+        "header": "The heading, larger and bold. Can use {var:name} and {va:path}.",
+        "lines": "The text under the header, one line per entry. Each can use {var:name} and {va:path}."
+      },
+      "options": {
+        "layout": {
+          "full": "Full page",
+          "panel": "Panel"
+        }
+      },
+      "sections": {
+        "style": {
+          "help": "Leave sizes empty to fit the text to the box."
+        }
+      }
+    },
     "card_grid": {
       "name": "Card Grid",
       "summary": "{count} cards",

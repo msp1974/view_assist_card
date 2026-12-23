@@ -18,6 +18,16 @@ export function cssSize(value: CssSize | undefined | null): string | undefined {
   return /\d$/.test(text) ? `${text}px` : text;
 }
 
+/**
+ * Any CSS colour: a name (`crimson`), hex, `rgb()` / `hsl()` / ..., or `var(--primary-color)`.
+ * Checked with the browser's own parser; where there is none, any non-empty text passes.
+ */
+export function isCssColor(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return true;
+  return CSS.supports('color', value.trim());
+}
+
 export const CSS_SIZE_UNITS: readonly string[] = SIZE_UNITS;
 
 /** Named font weights (readable in YAML) and their CSS values. */

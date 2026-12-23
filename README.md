@@ -393,7 +393,8 @@ widgets:
 - In a widget's own options (e.g. `time_format: '{var:clock_format}'` on the clock), a missing
   value uses the option's default, and a value the widget doesn't accept shows a warning in its
   place. These are YAML only: the visual editor can't show them, and changing that option there
-  replaces the variable. `{va:...}` isn't filled in widget options (use a variable holding it).
+  replaces the variable. `{va:...}` isn't filled in widget options (use a variable holding it), except in the
+  alert widget's icon and lines.
 - The Card Grid's `cards` can be a variable, e.g. a template returning a list of card configs
   (`cards: '{var:my_cards}'`); entries that aren't cards are left out.
 - In the editor they are under **Card settings → Variables**. Each value is in Home Assistant's
@@ -493,6 +494,7 @@ instead with `--va-card-panel-height`.
 | `weather`   | Current weather, optional hourly forecast and an N-day forecast                                   |
 | `timers`    | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
 | `todo`      | A Home Assistant to-do list, with a button to tick off each item                                  |
+| `alert`     | An icon and lines of text (a bold header first) on a black background                             |
 | `card`      | Any Home Assistant or custom card (`card:` holds its config)                                      |
 | `card_grid` | Several Home Assistant cards, arranged automatically by how many there are                        |
 
@@ -653,6 +655,52 @@ its grid box; elsewhere its shape (`--va-todo-aspect-ratio`, 3:4 by default) is 
 available height. Sizes can be changed with `scale`, or `--va-todo-font-size` for the base size (the rows and the
 title, about a third larger than the items, scale with both); `--va-todo-title-font-size` sets the
 title on its own, colours with `--va-todo-check-color` and `--va-todo-done-color`.
+
+#### Alert widget
+
+```yaml
+widgets:
+  - type: alert
+    layout: full # full | panel
+    icon: mdi:alert-circle-outline # the default
+    icon_color: red # optional: any CSS colour (red, '#ff0000', rgb(255, 0, 0)); default white
+    show_divider: true # a line between the icon and the text
+    header: Smoke detected # optional: larger and bold
+    lines: # optional: the text under the header
+      - Kitchen
+      - '{var:alarm_time}'
+    align: left # left | center | right; default left in full, center in panel
+    transparency: 0 # 0-100, how see-through the black background is
+    header_font_size: 48px # optional; empty fits the box
+    header_font_weight: bold # the default
+    text_font_size: 24px # optional; empty is 60% of the header
+    text_font_weight: regular
+```
+
+An alert box: an icon, an optional divider, a larger, bold `header` and the `lines` of text under
+it (either can be left out), on a black background with white text (the same on every theme). `transparency` makes the
+black see-through.
+
+`icon_color` takes any CSS colour, used as written: a colour name (`crimson`), hex (`'#ff0000'`,
+quoted in YAML), `rgb(...)`, `hsl(...)`, or a theme colour such as `var(--primary-color)`. The icon, its colour, the header and each line can be a card variable (`{var:name}`) or a View Assist value
+(`{va:path}`), whole or inside text (`'In the {va:alert.room}'`). Unlike other widgets, this one
+fills `{va:...}` in its own options, and updates as the device's values change. `lines` can also be
+one variable holding a list (`lines: '{var:alert_lines}'`, YAML only). An icon with no value uses
+the default icon, and a missing value inside text is left empty.
+
+Layouts:
+
+- `full` (default): a row. The icon fills the left 30% of the box, with the same space to the
+  box's edge as round the text, then the divider, then the lines stacked vertically. Without a
+  given height it is 16:9.
+- `panel`: stacked for a narrow column. The icon across the top 30%, a horizontal divider, then
+  the lines, centred. Without a given height it is 3:4.
+
+Unless sizes are set, the header is sized so that every line fits the box, and the other lines
+are 60% of it. Lines too long for the width end with "…". It can be themed with
+`--va-alert-background-color`, `--va-alert-text-color`, `--va-alert-secondary-text-color`,
+`--va-alert-icon-color`, `--va-alert-divider-color`, `--va-alert-divider-width`,
+`--va-alert-padding` and `--va-alert-aspect-ratio`.
 
 #### Card Grid widget
 
