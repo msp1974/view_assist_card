@@ -180,7 +180,7 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   localStorage (`CHOSEN_LIST_KEY`), used only while the device has no list and the entity is
   available, and the title's swap button (shown only with more than one available list) clears it. A
   single available list is shown without the picker (not saved as a choice). The device list is read
-  fresh from `getViewAssistStatus()` in `willUpdate` (not from `va`, which the 1 s watcher may not
+  fresh from `getViewAssistStatus()` in `willUpdate` (not from `va`, which the watcher may not
   have refreshed yet), `shouldUpdate` also renders when the live list differs from the drawn one, a
   re-attach calls `requestUpdate()`, and subscribing happens only in `updated` (after the read),
   with messages from a left list ignored, so the previous list isn't drawn when the view opens.
@@ -663,10 +663,14 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   `registered` / `status_change` websocket events. It is the device `Status.as_dict()`
   (`devices/status.py`): `muted`, `do_not_disturb`, `mode`, `timers`, `status_icons`, ... and
   `config.{core,dashboard,default}`.
-- VA replaces the object on every change but dispatches no event, so `store.ts` runs **one** shared
-  1 s interval comparing references, and notifies subscribers. Use `ViewAssistController` in
-  elements and never read `window.viewassist` directly in render code. If VA later dispatches an
-  event, add a listener in `store.ts` only.
+- VA replaces the object on every change. `store.ts` (one shared watcher) notifies subscribers
+  at once, in a microtask (a burst notifies once), on whichever comes first: VA's
+  `viewassist-status-changed` window event (`VA_STATUS_EVENT`, dispatched by newer view_assist.js
+  after `process_config` / unregistering), or a setter `hookConfig()` installs on
+  `window.viewassist.config` (older VA, no event; skipped if not configurable). A 1 s interval
+  comparing references remains the safety net (VA not loaded yet, object replaced), and hooks a
+  newly found object. Use `ViewAssistController` in elements and never read `window.viewassist`
+  directly in render code.
 - The card owns one controller and passes `va` down to the header and every widget (`VAWidget.va`).
   `va` is `undefined` off-device (desktop, editor), so everything must render sensibly without it.
 - Timers: datetimes are ISO strings. Apply `server_time_delta` (`getServerTimeDelta()`) to
@@ -990,7 +994,8 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
 - HA's own elements (`ha-card`, `ha-form`, …) are not defined in tests. Assert on our DOM and
   events, not on their internals.
 - View Assist data in tests: set `window.viewassist = { config: {...}, server_time_delta }` and
-  advance fake timers by `POLL_INTERVAL_MS` to propagate changes. Reset it in `afterEach`.
+  advance fake timers by `POLL_INTERVAL_MS` to propagate changes (or set
+  `window.viewassist.config` and await a microtask once hooked; `test/viewassist-store.test.ts`). Reset it in `afterEach`.
 
 ### Dependencies
 
