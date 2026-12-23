@@ -503,6 +503,8 @@
         "text_font_weight": "Text font weight",
         "icon": "Icon",
         "icon_color": "Icon colour",
+        "header_color": "Header colour",
+        "lines_color": "Lines colour",
         "show_divider": "Show divider",
         "header": "Header",
         "lines": "Text lines"
@@ -514,6 +516,8 @@
         "text_font_size": "e.g. 24px, 1.5rem or 5cqi. Leave empty for 60% of the header.",
         "icon": "Built in: pick an icon. Placeholder: a variable or View Assist value holding an icon name, e.g. {var:alert_icon} or {va:alert.icon}. Leave empty for the default icon.",
         "icon_color": "A colour name, hex or rgb, e.g. red, #ff0000, rgb(255, 0, 0) or var(--primary-color). Leave empty for the text colour. Can use {var:name} and {va:path}.",
+        "header_color": "A colour name, hex or rgb, as the icon colour. Leave empty for the theme's text colour. Can use {var:name} and {va:path}.",
+        "lines_color": "A colour name, hex or rgb, as the icon colour. Leave empty for the theme's secondary text colour. Can use {var:name} and {va:path}.",
         "show_divider": "A line between the icon and the text.",
         "header": "The heading, larger and bold. Can use {var:name} and {va:path}.",
         "lines": "The text under the header, one line per entry. Each can use {var:name} and {va:path}."

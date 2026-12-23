@@ -673,9 +673,11 @@ widgets:
     icon_color: red # optional: any CSS colour (red, '#ff0000', rgb(255, 0, 0)); default the text colour
     show_divider: true # a line between the icon and the text
     header: Smoke detected # optional: larger and bold
+    header_color: '#ff0000' # optional, as icon_color; default the theme's text colour
     lines: # optional: the text under the header
       - Kitchen
       - '{var:alarm_time}'
+    lines_color: orange # optional, as icon_color; default the theme's secondary text colour
     align: left # left | center | right; default left in full, center in panel
     transparency: 0 # 0-100, how see-through the background is
     header_font_size: 48px # optional; empty fits the box
@@ -689,8 +691,9 @@ it (either can be left out), on the theme's card background with the theme's tex
 (so dark and night mode apply too). `transparency` makes the background see-through, e.g. over
 the View Assist background image.
 
-`icon_color` takes any CSS colour, used as written: a colour name (`crimson`), hex (`'#ff0000'`,
-quoted in YAML), `rgb(...)`, `hsl(...)`, or a theme colour such as `var(--primary-color)`. The icon, its colour, the header and each line can be a card variable (`{var:name}`) or a View Assist value
+`icon_color`, `header_color` and `lines_color` take any CSS colour, used as written: a colour
+name (`crimson`), hex (`'#ff0000'`, quoted in YAML), `rgb(...)`, `hsl(...)`, or a theme colour such
+as `var(--primary-color)`. The icon, the colours, the header and each line can be a card variable (`{var:name}`) or a View Assist value
 (`{va:path}`), whole or inside text (`'In the {va:alert.room}'`). Unlike other widgets, this one
 fills `{va:...}` in its own options, and updates as the device's values change. `lines` can also be
 one variable holding a list (`lines: '{var:alert_lines}'`, YAML only). An icon with no value uses

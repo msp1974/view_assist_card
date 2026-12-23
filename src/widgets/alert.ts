@@ -58,6 +58,10 @@ export interface AlertWidgetConfig extends WidgetConfig {
    * used as written; unset is the text colour. `{var:...}` / `{va:...}` allowed.
    */
   icon_color?: string;
+  /** The header's colour, as `icon_color`; unset is the theme's text colour. */
+  header_color?: string;
+  /** The lines' colour, as `icon_color`; unset is the theme's secondary text colour. */
+  lines_color?: string;
   /** A line between the icon and the text. */
   show_divider?: boolean;
   /** The heading, larger and bold, above the lines; `{var:...}` / `{va:...}` allowed. */
@@ -85,6 +89,13 @@ const WEIGHT_FIELDS = ['header_font_weight', 'text_font_weight'] as const;
  * placeholder and the placeholder text box starts empty; '' (YAML) means no icon.
  */
 export const DEFAULT_ALERT_ICON = 'mdi:alert-circle-outline';
+
+/**
+ * Colour options: any CSS colour used as written (validated by setConfig unless it holds a
+ * placeholder, which is checked at render and ignored if invalid); unset is the theme's.
+ */
+export const ALERT_COLOR_OPTIONS = ['icon_color', 'header_color', 'lines_color'] as const;
+export type AlertColorOption = (typeof ALERT_COLOR_OPTIONS)[number];
 
 /** How the editor edits the icon: HA's icon picker, or a placeholder in a text box. */
 type IconSource = 'builtin' | 'placeholder';
@@ -142,27 +153,38 @@ export function alertTextHeightEm(header: boolean, lines: number): number {
  * device status.
  */
 class AlertWidget extends VAWidget<AlertWidgetConfig> {
-  private _content(): { icon?: string; iconColor?: string; header?: string; lines: string[] } {
-    let { icon, icon_color: iconColor, header, lines }: Record<string, unknown> = this.config;
-    icon ??= DEFAULT_ALERT_ICON;
-    if ([icon, iconColor, header, lines].some(hasVaPlaceholders)) {
-      const resolved = resolvePlaceholdersDetailed(
-        { icon, icon_color: iconColor, header, lines },
-        { va: this.va },
-      ).config;
+  private _content(): {
+    icon?: string;
+    colors: Partial<Record<AlertColorOption, string>>;
+    header?: string;
+    lines: string[];
+  } {
+    const config = this.config as Record<string, unknown>;
+    const options: Record<string, unknown> = {
+      icon: config.icon ?? DEFAULT_ALERT_ICON,
+      header: config.header,
+      lines: config.lines,
+    };
+    for (const name of ALERT_COLOR_OPTIONS) options[name] = config[name];
+    let values = options;
+    if (Object.values(options).some(hasVaPlaceholders)) {
+      values = resolvePlaceholdersDetailed(options, { va: this.va }).config;
       // A whole `{va:...}` icon with no value falls back to the default, as a missing variable.
-      icon = 'icon' in resolved ? resolved.icon : DEFAULT_ALERT_ICON;
-      iconColor = resolved.icon_color;
-      header = resolved.header;
-      lines = resolved.lines;
+      if (!('icon' in values)) values.icon = DEFAULT_ALERT_ICON;
     }
-    const color = typeof iconColor === 'string' ? iconColor.trim() : '';
+    const colors: Partial<Record<AlertColorOption, string>> = {};
+    for (const name of ALERT_COLOR_OPTIONS) {
+      const color = values[name];
+      const value = typeof color === 'string' ? color.trim() : '';
+      // A `{va:...}` value isn't validated by setConfig: an invalid one is ignored here.
+      if (isCssColor(value)) colors[name] = value;
+    }
+    const { icon } = values;
     return {
       icon: typeof icon === 'string' && icon.trim() ? icon.trim() : undefined,
-      // A `{va:...}` value isn't validated by setConfig: an invalid one is ignored here.
-      iconColor: isCssColor(color) ? color : undefined,
-      header: alertHeader(header),
-      lines: alertLines(lines),
+      colors,
+      header: alertHeader(values.header),
+      lines: alertLines(values.lines),
     };
   }
 
@@ -174,7 +196,7 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
   protected override render() {
     const config = this.config;
     const layout = layoutOf(config);
-    const { icon, iconColor, header, lines } = this._content();
+    const { icon, colors, header, lines } = this._content();
     const align = isHorizontalAlign(config.align) ? config.align : defaultAlertAlign(layout);
     const empty = header === undefined && !lines.length;
 
@@ -185,7 +207,9 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
         }"
         style=${styleMap({
           '--surface-background': surfaceBackground(config.transparency),
-          '--alert-icon-color': iconColor,
+          '--alert-icon-color': colors.icon_color,
+          '--alert-header-color': colors.header_color,
+          '--alert-lines-color': colors.lines_color,
           '--alert-text-em': String(alertTextHeightEm(header !== undefined, lines.length)),
           '--alert-align': FLEX_ALIGN[align],
           '--alert-text-align': align,
@@ -297,6 +321,7 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
           var(--va-alert-header-font-weight, var(--ha-font-weight-bold, 700))
         );
         line-height: 1.2;
+        color: var(--alert-header-color, var(--va-alert-text-color, var(--primary-text-color)));
       }
       .line {
         font-size: var(
@@ -306,7 +331,10 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
         font-weight: var(--alert-text-weight, var(--va-alert-text-font-weight, normal));
         line-height: 1.25;
         min-height: 1.25em;
-        color: var(--va-alert-secondary-text-color, var(--secondary-text-color));
+        color: var(
+          --alert-lines-color,
+          var(--va-alert-secondary-text-color, var(--secondary-text-color))
+        );
       }
       .header + .line {
         margin-top: calc(var(--alert-header-size, var(--alert-auto-size)) * 0.25);
@@ -386,16 +414,18 @@ export const alertWidget = defineWidget<AlertWidgetConfig>(
       if (config.icon !== undefined && typeof config.icon !== 'string') {
         throw new Error('alert: icon must be text, e.g. mdi:alert');
       }
-      const iconColor: unknown = config.icon_color;
-      if (
-        iconColor !== undefined &&
-        iconColor !== '' &&
-        !hasVaPlaceholders(iconColor) &&
-        !isCssColor(iconColor)
-      ) {
-        throw new Error(
-          'alert: icon_color must be a CSS colour, e.g. red, #ff0000 or rgb(255, 0, 0)',
-        );
+      for (const name of ALERT_COLOR_OPTIONS) {
+        const color: unknown = config[name];
+        if (
+          color !== undefined &&
+          color !== '' &&
+          !hasVaPlaceholders(color) &&
+          !isCssColor(color)
+        ) {
+          throw new Error(
+            `alert: ${name} must be a CSS colour, e.g. red, #ff0000 or rgb(255, 0, 0)`,
+          );
+        }
       }
       if (config.show_divider !== undefined && typeof config.show_divider !== 'boolean') {
         throw new Error('alert: show_divider must be true or false');
@@ -467,7 +497,9 @@ export const alertWidget = defineWidget<AlertWidgetConfig>(
           { name: 'icon_color', selector: { text: {} } },
           { name: 'show_divider', selector: { boolean: {} } },
           { name: 'header', selector: { text: {} } },
+          { name: 'header_color', selector: { text: {} } },
           { name: 'lines', selector: { text: { multiple: true } } },
+          { name: 'lines_color', selector: { text: {} } },
         ]),
       ];
     },

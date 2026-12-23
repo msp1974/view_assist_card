@@ -144,6 +144,40 @@ describe('alert widget', () => {
     expect(iconColor(fromVa)).toBe('amber');
   });
 
+  it('colours the header and the lines, as the icon', async () => {
+    const vars = (el: HTMLElement) =>
+      ['--alert-header-color', '--alert-lines-color'].map((name) =>
+        root(el).style.getPropertyValue(name),
+      );
+    const { el: none } = await createCard({ header: 'H', lines: ['A'] });
+    expect(vars(none)).toEqual(['', '']);
+    const { el } = await createCard({
+      header: 'H',
+      header_color: '#ff0000',
+      lines: ['A'],
+      lines_color: 'var(--primary-color)',
+    });
+    expect(vars(el)).toEqual(['#ff0000', 'var(--primary-color)']);
+    // From card variables and View Assist values; an invalid View Assist value is ignored.
+    window.viewassist = {
+      config: { alert: { header: 'amber', lines: 'nope' } },
+      server_time_delta: 0,
+    } as never;
+    stubColorParser();
+    const { el: filled } = await createCard(
+      {
+        header: 'H',
+        header_color: '{va:alert.header}',
+        lines: ['A'],
+        lines_color: '{var:colour}',
+      },
+      { variables: { colour: 'blue' } },
+    );
+    expect(vars(filled)).toEqual(['amber', 'blue']);
+    const { el: invalid } = await createCard({ lines: ['A'], lines_color: '{va:alert.lines}' });
+    expect(vars(invalid)).toEqual(['', '']);
+  });
+
   it('hides the divider when turned off, and has none without an icon', async () => {
     const { el } = await createCard({ show_divider: false, lines: ['A'] });
     expect(el.shadowRoot!.querySelector('.divider')).toBeNull();
@@ -269,6 +303,9 @@ describe('alert definition', () => {
     stubColorParser();
     expect(ok({ icon_color: 'nope' })).toThrow('alert: icon_color must be a CSS colour');
     expect(ok({ icon_color: 'rgb(255 0 0)' })).not.toThrow();
+    expect(ok({ header_color: 'teal', lines_color: '{var:c}' })).not.toThrow();
+    expect(ok({ header_color: 'nope' })).toThrow('alert: header_color must be a CSS colour');
+    expect(ok({ lines_color: 'nope' })).toThrow('alert: lines_color must be a CSS colour');
     expect(ok({ show_divider: 'yes' as never })).toThrow(
       'alert: show_divider must be true or false',
     );
@@ -360,7 +397,9 @@ describe('alert definition', () => {
       'icon_color',
       'show_divider',
       'header',
+      'header_color',
       'lines',
+      'lines_color',
     ]);
     const align = flattenFormSections(schema).find((s) => s.name === 'align') as {
       default?: string;

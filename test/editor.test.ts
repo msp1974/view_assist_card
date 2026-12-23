@@ -227,7 +227,9 @@ describe('card editor', () => {
       'icon_color',
       'show_divider',
       'header',
+      'header_color',
       'lines',
+      'lines_color',
     ]);
     expect(iconForm().data.icon).toEqual({
       active_choice: 'placeholder',
