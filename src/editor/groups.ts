@@ -31,6 +31,19 @@ export function renderNavRow(row: NavRow) {
   `;
 }
 
+/** A row that only shows a value (the look of a nav row, without the chevron or a click). */
+export function renderInfoRow(row: Omit<NavRow, 'onClick' | 'description'> & { value: string }) {
+  return html`
+    <div class="nav-row info-row" id="row-${row.id}">
+      <ha-svg-icon class="nav-icon" .path=${row.icon}></ha-svg-icon>
+      <span class="nav-text">
+        <span class="nav-title">${row.title}</span>
+        <span class="nav-description">${row.value}</span>
+      </span>
+    </div>
+  `;
+}
+
 /** A page's header: back arrow, icon and title. */
 export function renderPageHeader(
   hass: HomeAssistant | undefined,
@@ -113,7 +126,11 @@ export const groupStyles = css`
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .nav-row:hover {
+  .info-row {
+    box-sizing: border-box;
+    cursor: default;
+  }
+  .nav-row:not(.info-row):hover {
     background: rgba(var(--rgb-primary-text-color, 0, 0, 0), 0.04);
   }
   .nav-row:focus-visible {

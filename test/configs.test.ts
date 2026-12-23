@@ -10,6 +10,7 @@ import {
   setDisplayConfig,
   setPreviewConfigName,
   validateConfigs,
+  validateVersion,
 } from '../src/configs';
 import type { ViewAssistCardEditor } from '../src/editor/view-assist-card-editor';
 import { migrateConfig } from '../src/migrate';
@@ -148,6 +149,26 @@ describe('configuration helpers', () => {
     expect(Object.keys(ordered.alternates![0])).toEqual(['name', 'devices', 'layout', 'widgets']);
   });
 
+  it('puts the version right after the type, before the variables', () => {
+    const ordered = orderConfig({
+      widgets: [],
+      variables: { a: 1 },
+      header: {},
+      version: '1.2.0',
+      type: 'custom:view-assist-card',
+    } as ViewAssistCardConfig);
+    expect(Object.keys(ordered)).toEqual(['type', 'version', 'variables', 'header', 'widgets']);
+  });
+
+  it('accepts a version as text or a number', () => {
+    expect(() => validateVersion(undefined)).not.toThrow();
+    expect(() => validateVersion('1.2.0')).not.toThrow();
+    expect(() => validateVersion(3)).not.toThrow();
+    for (const bad of [true, ['1'], { major: 1 }, NaN]) {
+      expect(() => validateVersion(bad)).toThrow('version must be text or a number');
+    }
+  });
+
   it('finds a free name for a new configuration', () => {
     expect(newConfigName(['default'])).toBe('Alt1');
     expect(newConfigName(['default', 'Alt1', 'Alt3'])).toBe('Alt2');
@@ -247,6 +268,65 @@ describe('card configurations', () => {
     expect(() => card.setConfig({ type: 'x', alternates: [{ name: 'a' }, { name: 'a' }] })).toThrow(
       /used twice/,
     );
+  });
+});
+
+describe('configuration version', () => {
+  it('is accepted by the card, and an invalid one is an error', () => {
+    const card = document.createElement('view-assist-card') as ViewAssistCard;
+    expect(() => card.setConfig({ ...CONFIG, version: '2.1' })).not.toThrow();
+    expect(() => card.setConfig({ ...CONFIG, version: 2 })).not.toThrow();
+    expect(() => card.setConfig({ ...CONFIG, version: true as never })).toThrow(
+      'version must be text or a number',
+    );
+  });
+
+  async function createEditor(config: ViewAssistCardConfig) {
+    const editor = document.createElement('view-assist-card-editor') as ViewAssistCardEditor;
+    editor.hass = mockHass();
+    editor.setConfig(config);
+    const changed = vi.fn();
+    editor.addEventListener('config-changed', (ev) =>
+      changed((ev as CustomEvent<{ config: ViewAssistCardConfig }>).detail.config),
+    );
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+    return { editor, changed };
+  }
+
+  it('shows in Card settings as the first entry, not editable, and is kept on save', async () => {
+    const { editor, changed } = await createEditor({ ...CONFIG, version: 1.5 });
+    const group = editor.shadowRoot!.querySelector('#group-card')!;
+    const rows = [...group.querySelectorAll('.nav-row')];
+    expect(rows[0]!.id).toBe('row-version');
+    const row = rows[0] as HTMLElement;
+    expect(row.localName).toBe('div');
+    expect(row.querySelector('.nav-title')!.textContent).toBe('Configuration version');
+    expect(row.querySelector('.nav-description')!.textContent).toBe('1.5');
+    expect(row.querySelector('.chevron')).toBeNull();
+    expect(group.querySelectorAll('input, ha-textfield, ha-form')).toHaveLength(0);
+    // Clicking it opens nothing.
+    row.click();
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('#group-card')).not.toBeNull();
+
+    // Any change saves it unchanged, right after the type.
+    (editor.shadowRoot!.querySelector('button.add-config') as HTMLElement).click();
+    const saved = changed.mock.lastCall![0] as ViewAssistCardConfig;
+    expect(saved.version).toBe(1.5);
+    expect(Object.keys(saved).slice(0, 2)).toEqual(['type', 'version']);
+
+    // Card-wide: an alternate's page shows it too.
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('#row-version .nav-description')!.textContent).toBe(
+      '1.5',
+    );
+  });
+
+  it('shows no row without a version', async () => {
+    const { editor } = await createEditor(CONFIG);
+    expect(editor.shadowRoot!.querySelector('#row-version')).toBeNull();
+    expect(editor.shadowRoot!.querySelector('#group-card .nav-row')!.id).toBe('row-header');
   });
 });
 

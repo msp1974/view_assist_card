@@ -162,6 +162,7 @@
         }
       }
     },
+    "config_version": "Configuration version",
     "variables": {
       "title": "Variables",
       "help": "Named values for the Home Assistant cards on this card, shared by every configuration: write {var:name} in a card's options to use one. A value can be plain text, a View Assist value such as {va:config.default.weather_entity}, or a Home Assistant template such as {{ states('sensor.outside_temperature') }}, which stays up to date.",

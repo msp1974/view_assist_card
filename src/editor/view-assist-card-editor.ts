@@ -3,6 +3,7 @@ import {
   mdiImageOutline,
   mdiPageLayoutHeader,
   mdiPlus,
+  mdiTagOutline,
   mdiTabletCellphone,
   mdiVariable,
   mdiWeatherNight,
@@ -39,7 +40,7 @@ import type { WidgetConfig } from '../widgets';
 import type { CardVariablesConfig } from '../variables/config';
 import { isCardItem } from '../widgets/card';
 import './background-editor';
-import { groupStyles, renderNavRow, renderPageHeader } from './groups';
+import { groupStyles, renderInfoRow, renderNavRow, renderPageHeader } from './groups';
 import './layout-picker';
 import './night-mode-editor';
 import './variables-editor';
@@ -363,6 +364,7 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
       <div class="group" id="group-card">
         <div class="group-title">${this._t('groups.card.title')}</div>
         <div class="group-help">${this._t('groups.card.help')}</div>
+        ${this._renderVersionRow()}
         ${renderNavRow({
           id: 'header',
           icon: mdiPageLayoutHeader,
@@ -614,6 +616,21 @@ export class ViewAssistCardEditor extends LitElement implements LovelaceCardEdit
     const next = { ...this._config, variables };
     if (!variables) delete next.variables;
     this._setConfig(next);
+  }
+
+  /**
+   * The configuration's `version` (card-wide, set in YAML only), shown but not editable; it is
+   * kept as written whenever the editor saves. Nothing while unset.
+   */
+  private _renderVersionRow() {
+    const version = this._config?.version;
+    if (version === undefined || version === null || String(version).trim() === '') return nothing;
+    return renderInfoRow({
+      id: 'version',
+      icon: mdiTagOutline,
+      title: this._t('config_version'),
+      value: String(version),
+    });
   }
 
   private _variablesSummary(): string {

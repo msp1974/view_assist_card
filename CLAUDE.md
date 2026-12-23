@@ -494,6 +494,12 @@ false` (the editor's panel is then just "Position") and `normalize()` drops an o
   `va` (VA fills `window.viewassist.config` only after its websocket registers), up to
   `VA_STATUS_WAIT_MS`; non-devices and the editor preview build at once. The saved config keeps
   the raw placeholders.
+- **Configuration version**: an optional top-level `version` (text or number,
+  `validateVersion()` in `configs.ts`; card-wide, not a display key) labels the configuration
+  itself, e.g. a dashboard template's version. It does nothing in the card. The editor shows it
+  read-only as the first entry of Card settings (`renderInfoRow()` in `groups.ts`: a nav row's
+  look without chevron or click, `#row-version`, `editor.config_version`; no row while unset),
+  keeps it as written on every save, and `orderConfig()` puts it right after `type`.
 - **Card variables** (`src/variables/`): `variables:` (card-wide, top level only, not a display
   key: every configuration uses it; `orderConfig` puts it right after `type`) maps names (`VARIABLE_NAME`, Jinja-safe) to a string /
   number / boolean (`validateVariables()` in `setConfig`). Embedded cards use them as
@@ -924,7 +930,8 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   `ui_action`, `boolean`, `number`, `select`, …), like core card editors. Use `grid` and
   `expandable` schema types for grouping. Write custom form controls only when no selector fits.
 - Call `loadHaComponents()` on connect so `ha-form` exists even if no core editor has been opened.
-- The main editor saves keys in a fixed order (`orderConfig()` in `configs.ts`: type, header,
+- The main editor saves keys in a fixed order (`orderConfig()` in `configs.ts`: type, version,
+  variables, header,
   background, night_mode, layout, widgets, alternates (each name, devices, then the same), then
   any other keys), since HA writes the YAML in key order. Each widget / card item is
   `orderWidget()`: `type` first, then its other keys alphabetically (nested values such as

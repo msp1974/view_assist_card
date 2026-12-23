@@ -34,6 +34,7 @@ import {
   selectConfigName,
   subscribePreviewConfigName,
   validateConfigs,
+  validateVersion,
 } from './configs';
 import { migrateConfig } from './migrate';
 import {
@@ -163,6 +164,7 @@ export class ViewAssistCard extends LitElement implements LovelaceCard {
       throw new Error('Invalid configuration');
     }
     const config = migrateConfig(rawConfig);
+    validateVersion(config.version);
     validateConfigs(config.alternates);
     validateVariables(config.variables);
     const configs = new Map<string, ResolvedConfig>();

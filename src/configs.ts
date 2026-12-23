@@ -64,8 +64,9 @@ export function setDisplayConfig(
 
 /** Key order of saved configurations (HA writes the YAML in key order). */
 const DISPLAY_KEY_ORDER = ['header', 'background', 'night_mode', 'layout', 'widgets'];
-// Card-wide variables first, as the configurations below use them.
-const CARD_KEY_ORDER = ['type', 'variables', ...DISPLAY_KEY_ORDER, 'alternates'];
+// The configuration's version right after the type; card-wide variables next, as the
+// configurations below use them.
+const CARD_KEY_ORDER = ['type', 'version', 'variables', ...DISPLAY_KEY_ORDER, 'alternates'];
 const ALTERNATE_KEY_ORDER = ['name', 'devices', ...DISPLAY_KEY_ORDER];
 
 function orderKeys<T extends object>(source: T, order: readonly string[]): T {
@@ -128,6 +129,17 @@ export function configNameError(
   if (name === DEFAULT_CONFIG_NAME) return 'reserved';
   if (others.includes(name)) return 'duplicate';
   return undefined;
+}
+
+/** Throws (for setConfig) unless `version` is text or a number. */
+export function validateVersion(version: unknown): void {
+  if (
+    version !== undefined &&
+    typeof version !== 'string' &&
+    !(typeof version === 'number' && Number.isFinite(version))
+  ) {
+    throw new Error('version must be text or a number, e.g. 1.2.0');
+  }
 }
 
 /**

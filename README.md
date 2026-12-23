@@ -6,6 +6,7 @@ A Home Assistant Lovelace card distributed with the [View Assist](https://github
 
 ```yaml
 type: custom:view-assist-card
+version: 1.2.0 # optional: your configuration's own version, shown (not editable) in the editor
 background:
   source: view_assist # view_assist (default) | image | none
   image: /local/backgrounds/kitchen.jpg # when source is image
@@ -61,6 +62,11 @@ widgets:
     time_font_weight: light # optional: thin | extra_light | light | regular | medium | semi_bold | bold | extra_bold | black
     date_font_weight: medium # optional
 ```
+
+`version` is a label for your own use, such as the version of a dashboard template the card came
+from. It is text or a number, written in YAML. The visual editor shows it at the top of Card
+settings as **Configuration version**, but can't change it, and it is always saved right after
+`type`. It does nothing else.
 
 **Text size** (`size_mode`): `auto` (the default, **Fit the box**) makes the time as large as fits
 its box, width and height, with the date at `date_ratio` % of the time's size (**Date size**,

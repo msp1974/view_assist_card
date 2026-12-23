@@ -28,6 +28,11 @@ export interface NamedDisplayConfig extends DisplayConfig {
  */
 export interface ViewAssistCardConfig extends LovelaceCardConfig, DisplayConfig {
   /**
+   * The configuration's own version (e.g. of a dashboard template it came from), written in
+   * YAML only: the editor shows it but can't change it. Card-wide; saved right after `type`.
+   */
+  version?: string | number;
+  /**
    * Named values for embedded cards (`{var:name}`): plain, `{va:...}` or HA templates. Card-wide:
    * shared by every configuration.
    */
