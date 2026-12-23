@@ -195,6 +195,80 @@ describe('card editor', () => {
     expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'clock', date_format: 'short' }]);
   });
 
+  it("saves a choose selector's chosen value only, showing the way matching it", async () => {
+    const { editor, changed } = await createEditor({
+      widgets: [{ type: 'alert', icon: '{va:alert.icon}' }],
+    });
+    editor.hass = { ...mockHass(), config: { time_zone: 'UTC', version: '2026.2.1' } } as never;
+    await editor.updateComplete;
+    shadow(editor, 'va-card-widget-list').dispatchEvent(
+      new CustomEvent('edit-widget', { detail: { index: 0 } }),
+    );
+    await editor.updateComplete;
+    const widgetEditor = shadow(editor, 'va-card-widget-editor') as Updatable;
+    await widgetEditor.updateComplete;
+    type Form = HTMLElement & {
+      schema: { name: string }[];
+      data: Record<string, unknown>;
+      localizeValue: (key: string) => string;
+    };
+    const iconForm = () =>
+      [...widgetEditor.shadowRoot!.querySelectorAll('[data-section=settings] ha-form')].find(
+        (form) => (form as Form).schema.some((field) => field.name === 'icon'),
+      ) as Form;
+    const refresh = async () => {
+      await editor.updateComplete;
+      await widgetEditor.updateComplete;
+    };
+
+    // Opened with a placeholder icon: the placeholder way, the icon colour just below.
+    expect(iconForm().schema.map((field) => field.name)).toEqual([
+      'icon',
+      'icon_color',
+      'show_divider',
+      'header',
+      'lines',
+    ]);
+    expect(iconForm().data.icon).toEqual({
+      active_choice: 'placeholder',
+      placeholder: '{va:alert.icon}',
+    });
+    expect(iconForm().localizeValue('selector.icon.choices.builtin')).toBe('Built in');
+    expect(iconForm().localizeValue('selector.icon.choices.placeholder')).toBe('Placeholder');
+
+    // Built in, as HA's selector sends it: no value for that way yet, so the icon is cleared.
+    formChange(iconForm(), {
+      type: 'alert',
+      icon: { active_choice: 'builtin', placeholder: '{va:alert.icon}' },
+    });
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'alert' }]);
+    await refresh();
+    expect(iconForm().data.icon).toEqual({ active_choice: 'builtin' });
+
+    // An icon picked: saved as plain text.
+    formChange(iconForm(), {
+      type: 'alert',
+      icon: { active_choice: 'builtin', builtin: 'mdi:fire' },
+    });
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'alert', icon: 'mdi:fire' }]);
+    await refresh();
+
+    // Placeholder again: the way is kept while an unfinished placeholder is typed.
+    formChange(iconForm(), {
+      type: 'alert',
+      icon: { active_choice: 'placeholder', builtin: 'mdi:fire' },
+    });
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'alert' }]);
+    await refresh();
+    formChange(iconForm(), {
+      type: 'alert',
+      icon: { active_choice: 'placeholder', placeholder: '{var:i' },
+    });
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'alert', icon: '{var:i' }]);
+    await refresh();
+    expect(iconForm().data.icon).toEqual({ active_choice: 'placeholder', placeholder: '{var:i' });
+  });
+
   it('drops widget options that no longer apply', async () => {
     const { editor, changed } = await createEditor({
       widgets: [{ type: 'weather', show_hourly: true, hours: 8 }],

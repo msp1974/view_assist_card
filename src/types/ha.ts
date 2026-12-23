@@ -201,6 +201,11 @@ export interface HaFormSelectorSchema extends HaFormBaseSchema {
    * utils/form-sections.ts). The selector stays a valid select for ha-form.
    */
   icon_choice?: readonly IconChoiceOption[];
+  /**
+   * Not used by HA - for a `chooseField()`: the choice matching the saved value, shown until the
+   * user picks another (the widget editor keeps that one).
+   */
+  choose_active?: string;
   /** The value shown (not saved) while the option isn't set, as in HA's ha-form. */
   default?: unknown;
 }

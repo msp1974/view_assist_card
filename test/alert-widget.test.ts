@@ -305,6 +305,39 @@ describe('alert definition', () => {
     expect(alertWidget.normalize!({ type: 'alert', lines: [''] }).lines).toEqual(['']);
     expect(alertWidget.normalize!({ type: 'alert', lines: ['A', ''] }).lines).toEqual(['A', '']);
     expect(alertWidget.normalize!({ type: 'alert', lines: [] })).toEqual({ type: 'alert' });
+    // The default icon is the unset one.
+    expect(alertWidget.normalize!({ type: 'alert', icon: 'mdi:alert-circle-outline' })).toEqual({
+      type: 'alert',
+    });
+  });
+
+  it("edits the icon with HA's choose selector, the way matching the saved icon", () => {
+    const t = scopedLocalize(undefined, 'widgets.alert');
+    const common = scopedLocalize(undefined, 'common');
+    const hass = { ...mockHass([]), config: { version: '2026.1.0' } } as never;
+    const icon = (config: Record<string, unknown>, withHass: unknown = hass) =>
+      flattenFormSections(
+        alertWidget.schema(t, { type: 'alert', ...config }, common, withHass as never),
+      ).find((s) => s.name === 'icon') as unknown as Record<string, unknown>;
+    const picker = { icon: { placeholder: 'mdi:alert-circle-outline' } };
+
+    expect(icon({}).selector).toEqual({
+      choose: {
+        choices: { builtin: { selector: picker }, placeholder: { selector: { text: {} } } },
+        translation_key: 'selector.icon',
+      },
+    });
+    // Unset or an mdi icon: built in; a placeholder of either kind: placeholder.
+    expect(icon({}).choose_active).toBe('builtin');
+    expect(icon({ icon: 'mdi:fire' }).choose_active).toBe('builtin');
+    for (const value of ['{var:alert_icon}', '{va:alert.icon}', 'mdi:{var:name}']) {
+      expect(icon({ icon: value }).choose_active).toBe('placeholder');
+    }
+    // HA before 2026.1 (or no version): the picker alone, which also takes typed text.
+    expect(icon({}, { ...mockHass([]), config: { version: '2025.12.4' } }).selector).toEqual(
+      picker,
+    );
+    expect(icon({}, null).selector).toEqual(picker);
   });
 
   it('puts its fields in the layout, style and settings panels', () => {
@@ -319,12 +352,12 @@ describe('alert definition', () => {
       'align',
       'layout',
       'transparency',
-      'icon_color',
       'header_font_size',
       'header_font_weight',
       'text_font_size',
       'text_font_weight',
       'icon',
+      'icon_color',
       'show_divider',
       'header',
       'lines',

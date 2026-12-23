@@ -6,7 +6,10 @@ import { todoWidget } from '../src/widgets/todo';
 import type { WidgetDefinition } from '../src/widgets/types';
 import { weatherWidget } from '../src/widgets/weather';
 import {
+  chooseActiveOf,
+  chooseField,
   flattenFormSections,
+  hasChooseSelector,
   formSection,
   iconChoice,
   iconChoiceOf,
@@ -146,5 +149,33 @@ describe('clock helpers', () => {
     expect(localize(hass, 'widgets.clock.helpers.show_date')).toBe(
       'Shows the date under the time, in the date format chosen below.',
     );
+  });
+});
+
+describe('chooseField', () => {
+  it("is HA's choose selector, with the way matching the saved value", () => {
+    const field = chooseField(
+      'icon',
+      { builtin: { icon: {} }, placeholder: { text: {} } },
+      { active: 'placeholder', translationKey: 'selector.icon' },
+    );
+    expect(field.selector).toEqual({
+      choose: {
+        choices: { builtin: { selector: { icon: {} } }, placeholder: { selector: { text: {} } } },
+        translation_key: 'selector.icon',
+      },
+    });
+    expect(chooseActiveOf(field)).toBe('placeholder');
+    expect(chooseActiveOf(iconChoice('x', []))).toBeUndefined();
+  });
+
+  it('knows which HA versions have the choose selector', () => {
+    const hass = (version?: string) => ({ config: { version } }) as never;
+    expect(hasChooseSelector(hass('2026.1.0'))).toBe(true);
+    expect(hasChooseSelector(hass('2026.12.0.dev20261201'))).toBe(true);
+    expect(hasChooseSelector(hass('2027.1.0'))).toBe(true);
+    expect(hasChooseSelector(hass('2025.12.4'))).toBe(false);
+    expect(hasChooseSelector(hass(undefined))).toBe(false);
+    expect(hasChooseSelector(undefined)).toBe(false);
   });
 });

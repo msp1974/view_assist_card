@@ -204,8 +204,14 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   that cell). Once a column is full (`fill`) the rows are `1fr` over the whole area, so no part-row
   is left empty at the bottom. Ticking fires `todo.update_item` through `fireTapAction`, only with
   `UPDATE_TODO_ITEM` support; the item is shown pending until HA reports it.
-- **Alert widget** (`widgets/alert.ts`): `icon` (default `mdi:alert-circle-outline`),
-  `icon_color` (Style; a `text` field: any CSS colour used as written, names / hex / `rgb()` /
+- **Alert widget** (`widgets/alert.ts`): `icon` (`DEFAULT_ALERT_ICON` while unset, applied in
+  render and deliberately not in `defaults`, so the picker shows it as its `placeholder` and the
+  placeholder text box starts empty; `normalize()` drops it; `''` in YAML is no icon). In
+  Settings it is a `chooseField()` (HA's choose selector: Built in = the icon picker,
+  Placeholder = a text box; `alertIconSource()` picks the way shown on opening: placeholder when
+  the icon holds `{va:}` / `{var:}`); HA before 2026.1 gets the picker alone (it takes typed
+  text too). Then
+  `icon_color` (Settings, under the icon; a `text` field: any CSS colour used as written, names / hex / `rgb()` /
   `var(--x)`, checked with `isCssColor()` in `utils/css.ts` (`CSS.supports`; a `{va:...}` value
   is checked at render and ignored if invalid; happy-dom accepts anything, so tests stub it);
   `--alert-icon-color` wins over the theme's `--va-alert-icon-color`; unset is the text colour),
@@ -890,7 +896,17 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   `mdiAlignHorizontal*` tiles), which `header-element-editor.ts` renders as `va-card-icon-radio`. Tests that read a widget's fields use `flattenFormSections()`. A choice can be shown
   as icon tiles with `iconChoice(name, [{ value, label, icon }])` (a plain `mode: 'list'` select
   for ha-form, plus our `icon_choice` key; the widget editor renders it as `va-card-icon-radio`
-  and writes back each option's typed `value`, so booleans stay booleans). The clock uses it for
+  and writes back each option's typed `value`, so booleans stay booleans).
+  An option edited one of several ways (e.g. an icon picker or a placeholder text box) uses
+  HA's own `choose` selector (`ha-selector-choose`, HA 2026.1+: label, toggle buttons, the
+  chosen way's selector), via `chooseField(name, { way: selector }, { active, translationKey })`
+  in `utils/form-sections.ts`, only when `hasChooseSelector(hass)` (else a single selector).
+  HA's element works on `{ active_choice, [way]: value }`; the option stays plain: the widget
+  editor gives the form that shape (`active` = the definition's `choose_active`, matching the
+  saved value, or the way picked since, kept in `_chosen`, reset when another item opens),
+  turns value changes back into the chosen way's value (a way not used yet has none, so
+  switching clears the option), and labels the buttons through the form's `localizeValue`
+  (`widgets.<type>.<translationKey>.choices.<way>`). The clock uses icon tiles for
   the date format (each tile labelled with
   today in that format, `dateFormatExample()`, from the `hass` the editor passes as `schema()`'s
   fourth argument; the format names without it) (show seconds / show

@@ -1,5 +1,5 @@
-import { css, html, LitElement, nothing } from 'lit';
-import { property } from 'lit/decorators.js';
+import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
+import { property, state } from 'lit/decorators.js';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
@@ -9,7 +9,12 @@ import { fireEvent } from '../utils/fire-event';
 import { getWidget, type WidgetConfig } from '../widgets';
 import type { LayoutConfig, LayoutDefinition } from '../layouts';
 import './events';
-import { iconChoiceOf, splitFormSections } from '../utils/form-sections';
+import {
+  chooseActiveOf,
+  flattenFormSections,
+  iconChoiceOf,
+  splitFormSections,
+} from '../utils/form-sections';
 import { groupStyles } from './groups';
 import './icon-radio';
 import { placementStyles, renderLayoutPanel } from './placement';
@@ -44,15 +49,49 @@ export class WidgetEditor extends LitElement {
   /** Lovelace context from HA, for a definition's `editorElement` (e.g. HA's card picker). */
   @property({ attribute: false }) public lovelace?: unknown;
 
+  /**
+   * The way picked in each `chooseField()` (HA's `choose` selector), which isn't saved: until
+   * one is picked, the definition's `choose_active` (matching the saved value) is shown, so
+   * reopening an item shows the right way.
+   */
+  @state() private _chosen: Record<string, string> = {};
+
+  /** The current schema's `chooseField()`s and the way each shows. */
+  private _chooseFields = new Map<string, string>();
+
+  protected override willUpdate(changedProps: PropertyValues<this>): void {
+    // Another item opened in this editor: its choices come from its own options.
+    const previous = changedProps.get('config') as WidgetConfig | undefined;
+    if (
+      changedProps.has('index') ||
+      (changedProps.has('config') && previous && previous.type !== this.config?.type)
+    ) {
+      this._chosen = {};
+    }
+  }
+
   protected override render() {
     const definition = this.config && getWidget(this.config.type);
     if (!this.hass || !definition) return nothing;
 
     const t = scopedLocalize(this.hass, `widgets.${definition.type}`);
     const data = { ...definition.defaults, ...this.config };
-    const groups = splitFormSections(
-      definition.schema(t, data, scopedLocalize(this.hass, 'common'), this.hass),
-    );
+    const schema = definition.schema(t, data, scopedLocalize(this.hass, 'common'), this.hass);
+    this._chooseFields = new Map();
+    for (const field of flattenFormSections(schema)) {
+      const active = chooseActiveOf(field);
+      if (active) this._chooseFields.set(field.name, this._chosen[field.name] ?? active);
+    }
+    // HA's choose selector takes `{ active_choice, [choice]: value }`; the option is plain.
+    const formData: Record<string, unknown> = { ...data };
+    for (const [name, active] of this._chooseFields) {
+      const value = formData[name];
+      formData[name] = {
+        active_choice: active,
+        ...(value === undefined ? {} : { [active]: value }),
+      };
+    }
+    const groups = splitFormSections(schema);
     // A position picker only when the layout has more than one slot: in the first panel.
     if (this.slots.length > 1) {
       const slot: HaFormSchema = {
@@ -66,10 +105,11 @@ export class WidgetEditor extends LitElement {
     const form = (schema: HaFormSchema[]) => html`
       <ha-form
         .hass=${this.hass}
-        .data=${data}
+        .data=${formData}
         .schema=${schema}
         .computeLabel=${this._computeLabel}
         .computeHelper=${this._computeHelper}
+        .localizeValue=${this._localizeValue}
         @value-changed=${this._valueChanged}
       ></ha-form>
     `;
@@ -161,6 +201,10 @@ export class WidgetEditor extends LitElement {
   private _computeHelper = (schema: HaFormSchema): string | undefined =>
     tryLocalize(this.hass, `widgets.${this.config.type}.helpers.${schema.name}`);
 
+  /** Selector value labels HA asks the form for, e.g. a choose selector's buttons. */
+  private _localizeValue = (key: string): string =>
+    tryLocalize(this.hass, `widgets.${this.config.type}.${key}`) ?? key;
+
   /**
    * A panel's fields in order: `iconChoice()` fields as icon tiles, runs of other fields in an
    * ha-form between them.
@@ -207,7 +251,21 @@ export class WidgetEditor extends LitElement {
 
   private _valueChanged(ev: CustomEvent<{ value: WidgetConfig }>): void {
     ev.stopPropagation();
-    this._setValue(ev.detail.value);
+    const next = { ...ev.detail.value } as Record<string, unknown>;
+    // A choose selector's `{ active_choice, [choice]: value }` back to the chosen way's value
+    // (a way not used yet has none: switching clears the option); the way itself is kept here.
+    const chosen = { ...this._chosen };
+    for (const name of this._chooseFields.keys()) {
+      const value = next[name];
+      if (!value || typeof value !== 'object' || !('active_choice' in value)) continue;
+      const choice = String((value as { active_choice: unknown }).active_choice);
+      chosen[name] = choice;
+      const picked = (value as Record<string, unknown>)[choice];
+      if (picked === undefined) delete next[name];
+      else next[name] = picked;
+    }
+    this._chosen = chosen;
+    this._setValue(next as WidgetConfig);
   }
 
   private _setValue(next: WidgetConfig): void {

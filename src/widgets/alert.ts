@@ -19,7 +19,12 @@ import {
   type CssSize,
   type FontWeight,
 } from '../utils/css';
-import { formSection, numberedChoice } from '../utils/form-sections';
+import {
+  chooseField,
+  formSection,
+  hasChooseSelector,
+  numberedChoice,
+} from '../utils/form-sections';
 import {
   isSolidSurface,
   surfaceBackground,
@@ -27,7 +32,12 @@ import {
   transparencySelector,
   validateTransparency,
 } from '../utils/surface';
-import { asText, hasVaPlaceholders, resolvePlaceholdersDetailed } from '../viewassist/placeholders';
+import {
+  asText,
+  hasVaPlaceholders,
+  hasVarPlaceholders,
+  resolvePlaceholdersDetailed,
+} from '../viewassist/placeholders';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
 
@@ -70,11 +80,21 @@ export interface AlertWidgetConfig extends WidgetConfig {
 const SIZE_FIELDS = ['header_font_size', 'text_font_size'] as const;
 const WEIGHT_FIELDS = ['header_font_weight', 'text_font_weight'] as const;
 
+/**
+ * The icon while `icon` is unset. Not in `defaults`, so the editor's icon picker shows it as its
+ * placeholder and the placeholder text box starts empty; '' (YAML) means no icon.
+ */
 export const DEFAULT_ALERT_ICON = 'mdi:alert-circle-outline';
+
+/** How the editor edits the icon: HA's icon picker, or a placeholder in a text box. */
+type IconSource = 'builtin' | 'placeholder';
+
+/** The icon is edited as a placeholder when it holds one, else with the icon picker. */
+export const alertIconSource = (icon: unknown): IconSource =>
+  hasVaPlaceholders(icon) || hasVarPlaceholders(icon) ? 'placeholder' : 'builtin';
 
 const DEFAULTS: Partial<AlertWidgetConfig> = {
   layout: 'full',
-  icon: DEFAULT_ALERT_ICON,
   show_divider: true,
   transparency: 0,
 };
@@ -124,6 +144,7 @@ export function alertTextHeightEm(header: boolean, lines: number): number {
 class AlertWidget extends VAWidget<AlertWidgetConfig> {
   private _content(): { icon?: string; iconColor?: string; header?: string; lines: string[] } {
     let { icon, icon_color: iconColor, header, lines }: Record<string, unknown> = this.config;
+    icon ??= DEFAULT_ALERT_ICON;
     if ([icon, iconColor, header, lines].some(hasVaPlaceholders)) {
       const resolved = resolvePlaceholdersDetailed(
         { icon, icon_color: iconColor, header, lines },
@@ -352,6 +373,7 @@ export const alertWidget = defineWidget<AlertWidgetConfig>(
     normalize(config) {
       const next = { ...config };
       if (next.align === defaultAlertAlign(next.layout)) delete next.align;
+      if (next.icon === DEFAULT_ALERT_ICON) delete next.icon;
       // Empty rows are kept: HA's list editor adds a row as '' and would lose it if dropped
       // here (rendering skips them). Only a list with no rows at all is removed.
       if (Array.isArray(next.lines) && next.lines.length === 0) delete next.lines;
@@ -402,42 +424,53 @@ export const alertWidget = defineWidget<AlertWidgetConfig>(
         }
       }
     },
-    schema: (t, config, common) => [
-      formSection('layout', [
-        { ...horizontalAlignField(common), default: defaultAlertAlign(config.layout) },
-      ]),
-      formSection('style', [
-        // The `layout` option, shown as "Mode".
-        numberedChoice(
-          'layout',
-          ALERT_LAYOUTS.map((value) => ({ value, label: t(`options.layout.${value}`) })),
-        ),
-        { name: 'transparency', selector: transparencySelector },
-        { name: 'icon_color', selector: { text: {} } },
-        {
-          name: '',
-          type: 'grid' as const,
-          schema: [
-            { name: 'header_font_size', selector: { text: {} } },
-            { name: 'header_font_weight', selector: fontWeightSelector(common) },
-          ],
-        },
-        {
-          name: '',
-          type: 'grid' as const,
-          schema: [
-            { name: 'text_font_size', selector: { text: {} } },
-            { name: 'text_font_weight', selector: fontWeightSelector(common) },
-          ],
-        },
-      ]),
-      formSection('settings', [
-        { name: 'icon', selector: { icon: {} } },
-        { name: 'show_divider', selector: { boolean: {} } },
-        { name: 'header', selector: { text: {} } },
-        { name: 'lines', selector: { text: { multiple: true } } },
-      ]),
-    ],
+    schema: (t, config, common, hass) => {
+      const iconPicker = { icon: { placeholder: DEFAULT_ALERT_ICON } };
+      return [
+        formSection('layout', [
+          { ...horizontalAlignField(common), default: defaultAlertAlign(config.layout) },
+        ]),
+        formSection('style', [
+          // The `layout` option, shown as "Mode".
+          numberedChoice(
+            'layout',
+            ALERT_LAYOUTS.map((value) => ({ value, label: t(`options.layout.${value}`) })),
+          ),
+          { name: 'transparency', selector: transparencySelector },
+          {
+            name: '',
+            type: 'grid' as const,
+            schema: [
+              { name: 'header_font_size', selector: { text: {} } },
+              { name: 'header_font_weight', selector: fontWeightSelector(common) },
+            ],
+          },
+          {
+            name: '',
+            type: 'grid' as const,
+            schema: [
+              { name: 'text_font_size', selector: { text: {} } },
+              { name: 'text_font_weight', selector: fontWeightSelector(common) },
+            ],
+          },
+        ]),
+        formSection('settings', [
+          // HA's choose selector (2026.1+): the icon picker or a placeholder text box. Older HA
+          // gets the picker, which also takes a typed placeholder.
+          hasChooseSelector(hass)
+            ? chooseField(
+                'icon',
+                { builtin: iconPicker, placeholder: { text: {} } },
+                { active: alertIconSource(config.icon), translationKey: 'selector.icon' },
+              )
+            : { name: 'icon', selector: iconPicker },
+          { name: 'icon_color', selector: { text: {} } },
+          { name: 'show_divider', selector: { boolean: {} } },
+          { name: 'header', selector: { text: {} } },
+          { name: 'lines', selector: { text: { multiple: true } } },
+        ]),
+      ];
+    },
   },
   AlertWidget,
 );

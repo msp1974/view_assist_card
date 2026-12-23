@@ -10,6 +10,7 @@ import type {
   HaFormExpandableSchema,
   HaFormSchema,
   HaFormSelectorSchema,
+  HomeAssistant,
   IconChoiceOption,
 } from '../types/ha';
 
@@ -92,6 +93,53 @@ export function iconChoice(
 /** The field's icon tiles, if it is an `iconChoice()`. */
 export function iconChoiceOf(field: HaFormSchema): readonly IconChoiceOption[] | undefined {
   return 'selector' in field ? field.icon_choice : undefined;
+}
+
+/** The first HA release with the `choose` selector (`ha-selector-choose`). */
+const CHOOSE_SELECTOR_SINCE = [2026, 1] as const;
+
+/** Whether this HA has the `choose` selector (its version is `YYYY.M.patch`, maybe `.devN`). */
+export function hasChooseSelector(hass: HomeAssistant | undefined): boolean {
+  const [year, month] = String(hass?.config?.version ?? '')
+    .split('.')
+    .map((part) => parseInt(part, 10));
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return false;
+  return (
+    year! > CHOOSE_SELECTOR_SINCE[0] ||
+    (year === CHOOSE_SELECTOR_SINCE[0] && month! >= CHOOSE_SELECTOR_SINCE[1])
+  );
+}
+
+/**
+ * One option edited one of several ways, with HA's `choose` selector (label, toggle buttons for
+ * the ways, the chosen way's selector below; e.g. an icon picker or a placeholder text box). The
+ * option stays a plain value: the widget editor gives the element `{ active_choice, [choice]:
+ * value }` and saves only the chosen way's value. `active` is the choice matching the saved
+ * value, so reopening shows the right one. Button labels come from
+ * `widgets.<type>.<translationKey>.choices.<choice>`. Check `hasChooseSelector()` first.
+ */
+export function chooseField(
+  name: string,
+  choices: Readonly<Record<string, Record<string, unknown>>>,
+  { active, translationKey }: { active: string; translationKey: string },
+): HaFormSelectorSchema {
+  return {
+    name,
+    selector: {
+      choose: {
+        choices: Object.fromEntries(
+          Object.entries(choices).map(([choice, selector]) => [choice, { selector }]),
+        ),
+        translation_key: translationKey,
+      },
+    },
+    choose_active: active,
+  };
+}
+
+/** The choice matching the saved value, if the field is a `chooseField()`. */
+export function chooseActiveOf(field: HaFormSchema): string | undefined {
+  return 'selector' in field ? field.choose_active : undefined;
 }
 
 const NUMBER_ICONS = [
