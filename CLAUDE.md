@@ -70,7 +70,7 @@ src/
     index.ts                  Widget registry
     types.ts                  WidgetConfig, WidgetDefinition
     base-widget.ts            VAWidget base element + defineWidget()
-    <name>.ts                 One file per widget (clock, weather, timers, todo, alert)
+    <name>.ts                 One file per widget (clock, weather, timers, todo, alert, html)
     card.ts                   Built-in `card` item: embeds any HA/custom card
     card-grid.ts              `card_grid`: HA cards, arranged automatically
   editor/
@@ -102,7 +102,8 @@ src/
                               datetime (locale/12-24h/time zone), config (stripEmpty/stripDefaults),
                               css (isCssSize/cssSize, FONT_WEIGHTS/cssFontWeight), clock (ClockController/withoutDayPeriod),
                               action (fireTapAction/hasAction/activateOnKey), cards (createCard),
-                              lovelace (dashboard config cache, findView), surface (widget backgrounds)
+                              lovelace (dashboard config cache, findView), surface (widget backgrounds),
+                              html (sanitizeHtml/escapeHtml for the HTML widget)
 test/                         Vitest specs + mock hass helpers
 scripts/deploy.mjs            Copy bundle into View Assist
 ```
@@ -225,6 +226,21 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   `header_font_size` scales them too), and all lines ellipsise. `align` defaults by mode
   (`defaultAlertAlign()`: left / center, through the field's `default`, dropped by `normalize()`,
   which keeps empty rows, since HA's list editor adds a row as `''`, and drops only an empty list; `alertLines()` skips empty rows). In preview, no header and no lines shows a `.hint` (`widgets.alert.empty`).
+- **HTML widget** (`widgets/html.ts`): `html` (HA's code editor: a `template` selector with
+  `preview: false`, as the core Markdown card's content but without the Jinja test rendering), full / panel as usual
+  (`show_background` full only, `transparency`, panel `title` with no default: empty shows none,
+  a deliberate exception since a generic "HTML" heading would be noise), `align` (`text-align`),
+  `font_size`. Safety: `utils/html.ts` `sanitizeHtml()` parses in an inert `<template>` and
+  removes `BLOCKED_ELEMENTS` (script, iframe, object, embed, base, link, meta, template, ...),
+  `on*` / `srcdoc` attributes, script and non-image `data:` URLs in `URL_ATTRIBUTES`, and SVG
+  animations targeting `href`. Placeholders: `fillTextPlaceholders()` (`placeholders.ts`) fills
+  `{va:}` and `{var:}` through `escapeHtml`, so values are text, never markup; `html` is in
+  `SELF_RESOLVED_KEYS` (`variables/widgets.ts`) so the card doesn't fill `{var:}` in it
+  unescaped. `shouldUpdate` also renders on a `variables` change when `html` uses them; while
+  `variables.pending` the content isn't built (first paint waits). `willUpdate` rebuilds the
+  fragment only when the filled HTML string changes; `updated` (before paint) mounts it in the
+  `.content` div's own shadow root after `CONTENT_BASE_STYLE`, so user `<style>` reaches only the
+  content and wins over the base. Overflow scrolls in `.scroller`.
 - **View layout** (`layouts/view.ts`) shows an existing dashboard view. Dashboard configs come
   from `utils/lovelace.ts`: fetched once per page with `lovelace/config`, refetched on
   `lovelace_updated`, failures retried by the next subscriber. Cards are built with

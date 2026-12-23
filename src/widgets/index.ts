@@ -7,6 +7,7 @@ import { alertWidget } from './alert';
 import { cardWidget } from './card';
 import { cardGridWidget } from './card-grid';
 import { clockWidget } from './clock';
+import { htmlWidget } from './html';
 import { timersWidget } from './timers';
 import { todoWidget } from './todo';
 import { weatherWidget } from './weather';
@@ -21,6 +22,7 @@ const WIDGET_LIST: readonly WidgetDefinition[] = [
   timersWidget,
   todoWidget,
   alertWidget,
+  htmlWidget,
   cardGridWidget,
   cardWidget,
 ];

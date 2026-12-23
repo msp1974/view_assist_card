@@ -495,6 +495,7 @@ instead with `--va-card-panel-height`.
 | `timers`    | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
 | `todo`      | A Home Assistant to-do list, with a button to tick off each item                                  |
 | `alert`     | An icon and lines of text (a bold header first) on a black background                             |
+| `html`      | Your own HTML, with View Assist values and card variables filled in                               |
 | `card`      | Any Home Assistant or custom card (`card:` holds its config)                                      |
 | `card_grid` | Several Home Assistant cards, arranged automatically by how many there are                        |
 
@@ -701,6 +702,50 @@ are 60% of it. Lines too long for the width end with "…". It can be themed wit
 `--va-alert-background-color`, `--va-alert-text-color`, `--va-alert-secondary-text-color`,
 `--va-alert-icon-color`, `--va-alert-divider-color`, `--va-alert-divider-width`,
 `--va-alert-padding` and `--va-alert-aspect-ratio`.
+
+#### HTML widget
+
+```yaml
+widgets:
+  - type: html
+    layout: full # full | panel
+    html: |
+      <style>
+        h2 { margin: 0; color: var(--primary-color); }
+        .room { color: var(--secondary-text-color); }
+      </style>
+      <h2>Good morning</h2>
+      <p>Mode: {va:mode}</p>
+      <p class="room">{var:room}</p>
+    align: left # left | center | right
+    font_size: 24px # optional; empty suits the box
+    show_background: false # full only; the panel always has one
+    transparency: 0 # 0-100, how see-through the background is
+    title: Notes # panel only; empty for no title
+```
+
+Shows your own HTML. `{va:path}` (a View Assist value) and `{var:name}` (a card variable) can go
+anywhere in it, in text or attributes. Their values are inserted as text, so a value containing
+`<b>` shows the characters instead of bold text, and a value can't add markup. A missing value is
+left empty. The content updates as the values change, and is only redrawn when the result
+changes.
+
+The HTML is cleaned before it is shown. Scripts, iframes, `object` / `embed`, `on...` event
+handler attributes and `javascript:` links are removed. Everything else works, including Home
+Assistant elements such as `<ha-icon icon="mdi:fire"></ha-icon>`, images from `/local/`, and a
+`<style>` block. The content sits in its own isolated area, so its styles affect only the content
+and not the rest of the card. Theme variables (`var(--primary-color)` etc.) work in it.
+
+Layouts:
+
+- `full` (default): the content over the whole box, with no background unless `show_background`
+  is on. Without a given height it is 16:9.
+- `panel`: a column for a narrow box, on the theme's card background, with an optional `title`
+  above the content. Without a given height it is 3:4.
+
+Content longer than the box scrolls inside it. Text sizes follow the box unless `font_size` is
+set. It can be themed with `--va-html-font-size`, `--va-html-title-font-size`,
+`--va-html-padding` and `--va-html-aspect-ratio`.
 
 #### Card Grid widget
 

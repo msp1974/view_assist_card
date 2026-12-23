@@ -80,6 +80,22 @@ export const asText = (value: unknown): string => {
   return String(value);
 };
 
+/**
+ * Every `{va:...}` / `{var:...}` in a text replaced by its value as text passed through `format`
+ * (e.g. HTML escaping), a missing value as ''. Kinds absent from `sources` are left as written.
+ */
+export function fillTextPlaceholders(
+  text: string,
+  sources: PlaceholderSources,
+  format: (value: string) => string = (value) => value,
+): string {
+  if (!text.includes('{va')) return text;
+  return text.replace(ANY_KIND, (match, kind: string, path: string) => {
+    if (kind === 'var' ? !sources.vars : !('va' in sources)) return match;
+    return format(asText(lookup(kind, path, sources)));
+  });
+}
+
 type OnMissing = () => void;
 
 function resolve(value: unknown, sources: PlaceholderSources, missing: OnMissing): unknown {

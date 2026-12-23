@@ -2,13 +2,14 @@ import { hasVarPlaceholders, resolvePlaceholdersDetailed } from '../viewassist/p
 import type { WidgetConfig } from '../widgets/types';
 
 /**
- * Embedded card configs, which the card item and the Card Grid resolve themselves (waiting for
- * a template's first result, updating the built card in place).
+ * Options their widget fills itself: embedded card configs (the card item and the Card Grid wait
+ * for a template's first result and update the built card in place) and the HTML widget's
+ * `html`, whose values must be escaped as they go into the markup.
  */
-const EMBEDDED_KEYS = new Set(['card', 'cards']);
+const SELF_RESOLVED_KEYS = new Set(['card', 'cards', 'html']);
 
 const optionEntries = (widget: WidgetConfig) =>
-  Object.entries(widget).filter(([key]) => !EMBEDDED_KEYS.has(key));
+  Object.entries(widget).filter(([key]) => !SELF_RESOLVED_KEYS.has(key));
 
 /** Whether a widget's own options use card variables (`{var:...}`). */
 export const usesVarOptions = (widget: WidgetConfig): boolean =>
@@ -27,8 +28,8 @@ export function withoutVarOptions(widget: WidgetConfig): WidgetConfig {
 }
 
 /**
- * A widget's options with `{var:...}` filled in (`{va:...}` is left alone; embedded cards are
- * left for the widget). An option with no value falls back to the widget's default.
+ * A widget's options with `{var:...}` filled in (`{va:...}` is left alone; self-resolved options
+ * are left for the widget). An option with no value falls back to the widget's default.
  */
 export function resolveWidgetVars(
   widget: WidgetConfig,
@@ -38,7 +39,7 @@ export function resolveWidgetVars(
   const options = Object.fromEntries(optionEntries(widget));
   const { config } = resolvePlaceholdersDetailed(options, { vars: values });
   const embedded = Object.fromEntries(
-    Object.entries(widget).filter(([key]) => EMBEDDED_KEYS.has(key)),
+    Object.entries(widget).filter(([key]) => SELF_RESOLVED_KEYS.has(key)),
   );
   return { ...defaults, ...config, ...embedded } as WidgetConfig;
 }
