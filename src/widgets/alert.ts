@@ -20,7 +20,13 @@ import {
   type FontWeight,
 } from '../utils/css';
 import { formSection, numberedChoice } from '../utils/form-sections';
-import { MAX_TRANSPARENCY, transparencySelector, validateTransparency } from '../utils/surface';
+import {
+  isSolidSurface,
+  surfaceBackground,
+  surfaceStyles,
+  transparencySelector,
+  validateTransparency,
+} from '../utils/surface';
 import { asText, hasVaPlaceholders, resolvePlaceholdersDetailed } from '../viewassist/placeholders';
 import { VAWidget, defineWidget } from './base-widget';
 import type { WidgetConfig } from './types';
@@ -53,7 +59,7 @@ export interface AlertWidgetConfig extends WidgetConfig {
   lines?: unknown;
   /** Where the text sits across its area; unset is the mode's own (`defaultAlertAlign()`). */
   align?: HorizontalAlign;
-  /** 0-100: how see-through the black background is. */
+  /** 0-100: how see-through the background (the theme's card background) is. */
   transparency?: number;
   header_font_size?: CssSize;
   header_font_weight?: FontWeight;
@@ -109,9 +115,9 @@ export function alertTextHeightEm(header: boolean, lines: number): number {
 }
 
 /**
- * An alert: an icon, an optional divider, a bold header and lines of text on a black
- * background. The black is the widget's own (an intended exception to "theme colours only",
- * themable with `--va-alert-background-color`), so the white text reads the same on any theme.
+ * An alert: an icon, an optional divider, a bold header and lines of text, always on a surface
+ * (the theme's card background, as the other widgets' panels), so it follows the theme, dark
+ * mode and night mode.
  * Card variables in its options are filled by the card; `{va:...}` is filled here, from the live
  * device status.
  */
@@ -149,14 +155,15 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
     const layout = layoutOf(config);
     const { icon, iconColor, header, lines } = this._content();
     const align = isHorizontalAlign(config.align) ? config.align : defaultAlertAlign(layout);
-    const transparency = Math.min(Math.max(config.transparency ?? 0, 0), MAX_TRANSPARENCY);
     const empty = header === undefined && !lines.length;
 
     return html`
       <div
-        class="alert ${layout} ${icon ? 'has-icon' : ''}"
+        class="alert surface ${layout} ${icon ? 'has-icon' : ''} ${
+          isSolidSurface(config.transparency) ? 'solid' : ''
+        }"
         style=${styleMap({
-          '--alert-opacity': `${MAX_TRANSPARENCY - transparency}%`,
+          '--surface-background': surfaceBackground(config.transparency),
           '--alert-icon-color': iconColor,
           '--alert-text-em': String(alertTextHeightEm(header !== undefined, lines.length)),
           '--alert-align': FLEX_ALIGN[align],
@@ -189,6 +196,7 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
 
   static override styles = [
     VAWidget.styles,
+    surfaceStyles,
     css`
       /*
        * Sized to its box (a size container) both ways. Without a given height (masonry, editor
@@ -205,7 +213,7 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
       }
       /*
        * The same space (--alert-pad) between the box's edge and the icon, either side of the
-       * divider and round the text. Black at --alert-opacity (100% - transparency).
+       * divider and round the text. On the surface (--surface-background, from transparency).
        */
       .alert {
         --alert-pad: var(--va-alert-padding, min(4cqw, 8cqh));
@@ -217,14 +225,8 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
         display: flex;
         gap: var(--alert-pad);
         padding: var(--alert-pad);
-        background: color-mix(
-          in srgb,
-          var(--va-alert-background-color, #000) var(--alert-opacity, 100%),
-          transparent
-        );
-        border-radius: var(--ha-card-border-radius, 12px);
-        color: var(--va-alert-text-color, #fff);
-        text-shadow: none;
+        background: var(--va-alert-background-color, var(--surface-background));
+        color: var(--va-alert-text-color, var(--primary-text-color));
       }
       .icon {
         flex: none;
@@ -283,10 +285,7 @@ class AlertWidget extends VAWidget<AlertWidgetConfig> {
         font-weight: var(--alert-text-weight, var(--va-alert-text-font-weight, normal));
         line-height: 1.25;
         min-height: 1.25em;
-        color: var(
-          --va-alert-secondary-text-color,
-          color-mix(in srgb, currentColor 80%, transparent)
-        );
+        color: var(--va-alert-secondary-text-color, var(--secondary-text-color));
       }
       .header + .line {
         margin-top: calc(var(--alert-header-size, var(--alert-auto-size)) * 0.25);

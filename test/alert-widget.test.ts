@@ -161,6 +161,18 @@ describe('alert widget', () => {
     expect(root(el).style.getPropertyValue('--alert-text-align')).toBe('center');
   });
 
+  it("is on the theme's card background, solid by default", async () => {
+    const { el } = await createCard({ lines: ['A'] });
+    expect(root(el).classList.contains('surface')).toBe(true);
+    expect(root(el).classList.contains('solid')).toBe(true);
+    expect(root(el).style.getPropertyValue('--surface-background')).toBe(
+      'var(--va-card-base-background)',
+    );
+    // Over half see-through, the card's light text over the background image is kept.
+    const { el: clear } = await createCard({ lines: ['A'], transparency: 80 });
+    expect(root(clear).classList.contains('solid')).toBe(false);
+  });
+
   it('applies alignment, transparency, sizes and weights', async () => {
     const { el } = await createCard({
       lines: ['A'],
@@ -173,7 +185,11 @@ describe('alert widget', () => {
     });
     const style = root(el).style;
     expect(style.getPropertyValue('--alert-align')).toBe('flex-end');
-    expect(style.getPropertyValue('--alert-opacity')).toBe('70%');
+    // 30% transparency: the theme's card background mixed with transparent, still solid text.
+    expect(style.getPropertyValue('--surface-background')).toBe(
+      'color-mix(in srgb, var(--va-card-base-background) 70%, transparent)',
+    );
+    expect(root(el).classList.contains('solid')).toBe(true);
     expect(style.getPropertyValue('--alert-header-size')).toBe('40px');
     expect(style.getPropertyValue('--alert-text-size')).toBe('2rem');
     expect(style.getPropertyValue('--alert-header-weight')).toBe('900');

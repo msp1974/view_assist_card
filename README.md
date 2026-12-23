@@ -494,7 +494,7 @@ instead with `--va-card-panel-height`.
 | `weather`   | Current weather, optional hourly forecast and an N-day forecast                                   |
 | `timers`    | All View Assist timers, alarms, reminders and delayed commands with countdowns and cancel buttons |
 | `todo`      | A Home Assistant to-do list, with a button to tick off each item                                  |
-| `alert`     | An icon and lines of text (a bold header first) on a black background                             |
+| `alert`     | An icon, a bold header and lines of text on the theme's card background                           |
 | `html`      | Your own HTML, with View Assist values and card variables filled in                               |
 | `card`      | Any Home Assistant or custom card (`card:` holds its config)                                      |
 | `card_grid` | Several Home Assistant cards, arranged automatically by how many there are                        |
@@ -664,14 +664,14 @@ widgets:
   - type: alert
     layout: full # full | panel
     icon: mdi:alert-circle-outline # the default
-    icon_color: red # optional: any CSS colour (red, '#ff0000', rgb(255, 0, 0)); default white
+    icon_color: red # optional: any CSS colour (red, '#ff0000', rgb(255, 0, 0)); default the text colour
     show_divider: true # a line between the icon and the text
     header: Smoke detected # optional: larger and bold
     lines: # optional: the text under the header
       - Kitchen
       - '{var:alarm_time}'
     align: left # left | center | right; default left in full, center in panel
-    transparency: 0 # 0-100, how see-through the black background is
+    transparency: 0 # 0-100, how see-through the background is
     header_font_size: 48px # optional; empty fits the box
     header_font_weight: bold # the default
     text_font_size: 24px # optional; empty is 60% of the header
@@ -679,8 +679,9 @@ widgets:
 ```
 
 An alert box: an icon, an optional divider, a larger, bold `header` and the `lines` of text under
-it (either can be left out), on a black background with white text (the same on every theme). `transparency` makes the
-black see-through.
+it (either can be left out), on the theme's card background with the theme's text colours, like the other widgets' panels
+(so dark and night mode apply too). `transparency` makes the background see-through, e.g. over
+the View Assist background image.
 
 `icon_color` takes any CSS colour, used as written: a colour name (`crimson`), hex (`'#ff0000'`,
 quoted in YAML), `rgb(...)`, `hsl(...)`, or a theme colour such as `var(--primary-color)`. The icon, its colour, the header and each line can be a card variable (`{var:name}`) or a View Assist value

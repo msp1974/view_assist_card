@@ -208,13 +208,15 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   `icon_color` (Style; a `text` field: any CSS colour used as written, names / hex / `rgb()` /
   `var(--x)`, checked with `isCssColor()` in `utils/css.ts` (`CSS.supports`; a `{va:...}` value
   is checked at render and ignored if invalid; happy-dom accepts anything, so tests stub it);
-  `--alert-icon-color` wins over the theme's `--va-alert-icon-color`; unset is the white text),
+  `--alert-icon-color` wins over the theme's `--va-alert-icon-color`; unset is the text colour),
   `show_divider` (default true; only with an icon), `header` (the `.header`, bold,
   `role="heading"`; `alertHeader()`, none when empty) and `lines` (under it; a list, or one value
   such as a whole `{var:...}` holding a list; `alertLines()` makes text of them, skipping empty
-  rows). Either may be missing: without a header the lines size up to fill. Its own black background (`--va-alert-background-color`, white text), an
-  intended exception to "theme colours only" like notepaper: `transparency` mixes it with
-  `transparent` (`--alert-opacity`); no `show_background`, and no night code (already dark).
+  rows). Either may be missing: without a header the lines size up to fill. Always on a surface
+  (`utils/surface.ts`, as the other widgets' panels: the theme card background, `.solid` up to
+  50% `transparency`, so theme / dark / night mode apply with no night code); the header uses
+  `--primary-text-color`, the lines `--secondary-text-color`. `--va-alert-background-color` /
+  `--va-alert-text-color` still override for themes. No `show_background`.
   Icon, icon colour, header and lines take `{var:...}` (filled by the card as for any widget) and `{va:...}`, which
   only this widget fills itself in render (`resolvePlaceholdersDetailed` with `va`; a missing whole
   icon falls back to the default). Layouts: `full` (a row: the icon box `30cqw - 2 × pad`, a
