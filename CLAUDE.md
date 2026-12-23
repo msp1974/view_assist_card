@@ -103,7 +103,8 @@ src/
                               css (isCssSize/cssSize, FONT_WEIGHTS/cssFontWeight), clock (ClockController/withoutDayPeriod),
                               action (fireTapAction/hasAction/activateOnKey), cards (createCard),
                               lovelace (dashboard config cache, findView), surface (widget backgrounds),
-                              html (sanitizeHtml/escapeHtml for the HTML widget)
+                              html (sanitizeHtml/escapeHtml for the HTML widget),
+                              touch-scroll (TouchScrollController + touchScrollStyles)
 test/                         Vitest specs + mock hass helpers
 scripts/deploy.mjs            Copy bundle into View Assist
 ```
@@ -235,10 +236,12 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   (`defaultAlertAlign()`: left / center, through the field's `default`, dropped by `normalize()`,
   which keeps empty rows, since HA's list editor adds a row as `''`, and drops only an empty list; `alertLines()` skips empty rows). In preview, no header and no lines shows a `.hint` (`widgets.alert.empty`).
 - **HTML widget** (`widgets/html.ts`): `html` (HA's code editor: a `template` selector with
-  `preview: false`, as the core Markdown card's content but without the Jinja test rendering), full / panel as usual
+  `preview: false`, as the core Markdown card's content but without the Jinja test rendering;
+  a new widget's `stub` has `html: DEFAULT_HTML`, an example saved in the YAML (deliberately
+  not in `defaults`, which `stripDefaults` would drop); unset shows nothing), full / panel as usual
   (`show_background` full only, `transparency`, panel `title` with no default: empty shows none,
-  a deliberate exception since a generic "HTML" heading would be noise), `align` (`text-align`),
-  `font_size`. Safety: `utils/html.ts` `sanitizeHtml()` parses in an inert `<template>` and
+  a deliberate exception since a generic "HTML" heading would be noise), `align` (`text-align`);
+  no size option (sizes go in the HTML; `normalize()` drops an old `font_size`). Safety: `utils/html.ts` `sanitizeHtml()` parses in an inert `<template>` and
   removes `BLOCKED_ELEMENTS` (script, iframe, object, embed, base, link, meta, template, ...),
   `on*` / `srcdoc` attributes, script and non-image `data:` URLs in `URL_ATTRIBUTES`, and SVG
   animations targeting `href`. Placeholders: `fillTextPlaceholders()` (`placeholders.ts`) fills
@@ -248,7 +251,18 @@ manual`). The editor shows `size_mode` tiles (default via the field's `default`)
   `variables.pending` the content isn't built (first paint waits). `willUpdate` rebuilds the
   fragment only when the filled HTML string changes; `updated` (before paint) mounts it in the
   `.content` div's own shadow root after `CONTENT_BASE_STYLE`, so user `<style>` reaches only the
-  content and wins over the base. Overflow scrolls in `.scroller`.
+  content and wins over the base. Overflow scrolls in `.scroller`, a `.touch-scroll` box run by
+  `TouchScrollController` (`utils/touch-scroll.ts`, reusable for other widgets): no scrollbars,
+  no text selection, real touch scrolls natively (it flings already), any other pointer (kiosk
+  browsers / panels often report touch as a mouse) is dragged and flung in JS past
+  `DRAG_THRESHOLD` (pointer capture, momentum from the last `VELOCITY_WINDOW_MS`, none with
+  reduced motion; a press stops it), the click after a drag is swallowed, and `fade-top` /
+  `fade-bottom` mask the edges with more content (scroll + ResizeObserver on the box and its
+  first child; the widget calls `updateFades()` after mounting new content). Those classes also
+  show `renderScrollHints()`'s bare chevrons (no background) at the box's top / bottom right (siblings after the box in
+  a `.touch-scroll-area`, CSS `~` selectors; the down one nudges 3 times on appearing):
+  indicators only, the user's choice: `aria-hidden` spans with `pointer-events: none`, never
+  tappable (swipes over them scroll).
 - **View layout** (`layouts/view.ts`) shows an existing dashboard view. Dashboard configs come
   from `utils/lovelace.ts`: fetched once per page with `lovelace/config`, refetched on
   `lovelace_updated`, failures retried by the next subscriber. Cards are built with
@@ -909,7 +923,9 @@ Adding a layout works the same way in `src/layouts/` (`defineLayout`, `LAYOUT_LI
   in `utils/form-sections.ts`, only when `hasChooseSelector(hass)` (else a single selector).
   HA's element works on `{ active_choice, [way]: value }`; the option stays plain: the widget
   editor gives the form that shape (`active` = the definition's `choose_active`, matching the
-  saved value, or the way picked since, kept in `_chosen`, reset when another item opens),
+  saved value, or the way picked since, kept in `_chosen`, reset when another item opens; a
+  plain field, not `@state`: an editor render of its own before the new config comes back hands
+  fields their old value, and HA's code editor then undoes the edit),
   turns value changes back into the chosen way's value (a way not used yet has none, so
   switching clears the option), and labels the buttons through the form's `localizeValue`
   (`widgets.<type>.<translationKey>.choices.<way>`). The clock uses icon tiles for

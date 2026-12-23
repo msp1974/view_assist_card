@@ -725,13 +725,14 @@ widgets:
       <p>Mode: {va:mode}</p>
       <p class="room">{var:room}</p>
     align: left # left | center | right
-    font_size: 24px # optional; empty suits the box
     show_background: false # full only; the panel always has one
     transparency: 0 # 0-100, how see-through the background is
     title: Notes # panel only; empty for no title
 ```
 
-Shows your own HTML. `{va:path}` (a View Assist value) and `{var:name}` (a card variable) can go
+Shows your own HTML. A widget added in the visual editor starts with an example in `html`
+(`<div><span><ha-icon icon="mdi:star"/></span> Make something marvelous here!</div>`), ready to
+replace. `{va:path}` (a View Assist value) and `{var:name}` (a card variable) can go
 anywhere in it, in text or attributes. Their values are inserted as text, so a value containing
 `<b>` shows the characters instead of bold text, and a value can't add markup. A missing value is
 left empty. The content updates as the values change, and is only redrawn when the result
@@ -750,8 +751,15 @@ Layouts:
 - `panel`: a column for a narrow box, on the theme's card background, with an optional `title`
   above the content. Without a given height it is 3:4.
 
-Content longer than the box scrolls inside it. Text sizes follow the box unless `font_size` is
-set. It can be themed with `--va-html-font-size`, `--va-html-title-font-size`,
+Content longer than the box scrolls inside it the way a phone does, for touchscreens: no
+scrollbars, swipe (or drag) to scroll, with momentum after letting go. While there is more to
+see below (or above), a small arrow shows at the right of that edge, nudging a few times
+when it appears, and the edge fades out. The arrows only show that there is more: they can't be
+tapped, so a swipe over them still scrolls. A swipe never
+presses a link or button under it. Themable with `--va-scroll-hint-size`,
+`--va-scroll-hint-color` and `--va-scroll-fade-size` (by default
+48px or 15% of the box, whichever is smaller). Text sizes follow the box unless the HTML sets
+its own (in its `<style>` or inline). It can be themed with `--va-html-font-size`, `--va-html-title-font-size`,
 `--va-html-padding` and `--va-html-aspect-ratio`.
 
 #### Card Grid widget

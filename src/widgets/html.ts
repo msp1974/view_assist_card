@@ -5,9 +5,9 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { localize } from '../localize/localize';
 import { horizontalAlignField, isHorizontalAlign, validateHorizontalAlign } from '../utils/align';
 import type { HorizontalAlign } from '../utils/align';
-import { cssSize, isCssSize, type CssSize } from '../utils/css';
 import { formSection, numberedChoice } from '../utils/form-sections';
 import { escapeHtml, sanitizeHtml } from '../utils/html';
+import { renderScrollHints, TouchScrollController, touchScrollStyles } from '../utils/touch-scroll';
 import {
   isSolidSurface,
   surfaceBackground,
@@ -41,9 +41,11 @@ export interface HtmlWidgetConfig extends WidgetConfig {
   /** Full only: the theme's card background behind the content (the panel always has it). */
   show_background?: boolean;
   transparency?: number;
-  /** The content's base text size; unset is responsive to the box. */
-  font_size?: CssSize;
 }
+
+/** Example content a newly added widget starts with (its `stub`), saved in its `html`. */
+export const DEFAULT_HTML =
+  '<div><span><ha-icon icon="mdi:star"/></span> Make something marvelous here!</div>';
 
 const DEFAULTS: Partial<HtmlWidgetConfig> = {
   layout: 'full',
@@ -72,6 +74,10 @@ const CONTENT_BASE_STYLE =
  */
 class HtmlWidget extends VAWidget<HtmlWidgetConfig> {
   private _mount = createRef<HTMLDivElement>();
+  private _scroller = createRef<HTMLDivElement>();
+
+  /** Swipe / drag scrolling with momentum and edge fades instead of scrollbars (touchscreens). */
+  private _touchScroll = new TouchScrollController(this, () => this._scroller.value);
 
   /** The filled HTML last turned into content, and that content until it is mounted. */
   private _filled?: string;
@@ -128,7 +134,6 @@ class HtmlWidget extends VAWidget<HtmlWidgetConfig> {
         }"
         style=${styleMap({
           '--surface-background': background ? surfaceBackground(config.transparency) : undefined,
-          '--html-font-size': cssSize(config.font_size),
           '--html-align': align,
         })}
       >
@@ -138,7 +143,12 @@ class HtmlWidget extends VAWidget<HtmlWidgetConfig> {
             ? html`<div class="hint">${localize(this.hass, 'widgets.html.empty')}</div>`
             : nothing
         }
-        <div class="scroller"><div class="content" ${ref(this._mount)}></div></div>
+        <div class="touch-scroll-area">
+          <div class="scroller touch-scroll" ${ref(this._scroller)}>
+            <div class="content" ${ref(this._mount)}></div>
+          </div>
+          ${renderScrollHints()}
+        </div>
       </div>
     `;
   }
@@ -153,11 +163,14 @@ class HtmlWidget extends VAWidget<HtmlWidgetConfig> {
     const base = document.createElement('style');
     base.textContent = CONTENT_BASE_STYLE;
     root.replaceChildren(base, content);
+    // New content changes what is left to scroll.
+    this._touchScroll.updateFades();
   }
 
   static override styles = [
     VAWidget.styles,
     surfaceStyles,
+    touchScrollStyles,
     css`
       /*
        * Sized to its box (a size container) both ways. Without a given height (masonry, editor
@@ -184,11 +197,12 @@ class HtmlWidget extends VAWidget<HtmlWidgetConfig> {
         text-align: var(--html-align, left);
         line-height: 1.4;
       }
-      /* Content longer than the box scrolls inside it, so the card header stays put. */
-      .scroller {
+      /*
+       * Content longer than the box scrolls inside it (by swiping, with arrows at the right
+       * showing there is more; see touchScrollStyles), so the card header stays put.
+       */
+      .touch-scroll-area {
         flex: 1 1 auto;
-        min-height: 0;
-        overflow: auto;
       }
       .hint {
         color: var(--secondary-text-color);
@@ -197,7 +211,7 @@ class HtmlWidget extends VAWidget<HtmlWidgetConfig> {
 
       /* ---- Full layout: the content over the whole box ---- */
       .full .content {
-        font-size: var(--html-font-size, var(--va-html-font-size, max(14px, min(3cqw, 6cqh))));
+        font-size: var(--va-html-font-size, max(14px, min(3cqw, 6cqh)));
       }
       .full.surface {
         padding: var(--va-html-padding, max(12px, min(3cqw, 4cqh)));
@@ -219,7 +233,7 @@ class HtmlWidget extends VAWidget<HtmlWidgetConfig> {
         text-overflow: ellipsis;
       }
       .panel .content {
-        font-size: var(--html-font-size, var(--va-html-font-size, max(13px, min(5.5cqw, 3.5cqh))));
+        font-size: var(--va-html-font-size, max(13px, min(5.5cqw, 3.5cqh)));
       }
     `,
   ];
@@ -231,7 +245,7 @@ export const htmlWidget = defineWidget<HtmlWidgetConfig>(
     element: 'va-card-widget-html',
     icon: mdiLanguageHtml5,
     defaults: DEFAULTS,
-    stub: { type: 'html' },
+    stub: { type: 'html', html: DEFAULT_HTML },
     describe: (t, config) => {
       const title = config.layout === 'panel' ? config.title?.trim() : undefined;
       return [title || t('name'), t(`options.layout.${layoutOf(config)}`)].join(' · ');
@@ -239,6 +253,8 @@ export const htmlWidget = defineWidget<HtmlWidgetConfig>(
     // The panel always has its background; the title is the panel's only.
     normalize(config) {
       const next = { ...config };
+      // Removed: sizes belong in the HTML (its own <style> or inline styles).
+      delete (next as { font_size?: unknown }).font_size;
       if (next.layout === 'panel') delete next.show_background;
       else {
         delete next.title;
@@ -259,10 +275,6 @@ export const htmlWidget = defineWidget<HtmlWidgetConfig>(
       if (config.show_background !== undefined && typeof config.show_background !== 'boolean') {
         throw new Error('html: show_background must be true or false');
       }
-      const fontSize: unknown = config.font_size;
-      if (fontSize !== undefined && fontSize !== '' && !isCssSize(fontSize)) {
-        throw new Error('html: font_size must be a number (px) or a CSS size such as 2rem or 4cqi');
-      }
       validateHorizontalAlign(config.align, 'html');
       validateTransparency('html', config.transparency);
     },
@@ -280,7 +292,6 @@ export const htmlWidget = defineWidget<HtmlWidgetConfig>(
           ...(panel || config.show_background
             ? [{ name: 'transparency', selector: transparencySelector }]
             : []),
-          { name: 'font_size', selector: { text: {} } },
         ]),
         formSection('settings', [
           ...(panel ? [{ name: 'title', selector: { text: {} } }] : []),

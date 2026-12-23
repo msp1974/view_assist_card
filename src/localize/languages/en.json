@@ -546,7 +546,6 @@
         "layout": "Mode",
         "show_background": "Show background",
         "transparency": "Background transparency",
-        "font_size": "Font size",
         "title": "Title",
         "html": "HTML"
       },
@@ -554,7 +553,6 @@
         "layout": "Full page: the content over the whole area. Panel: a titled column on the card background.",
         "show_background": "The theme's card background behind the content.",
         "transparency": "Makes the background see-through, e.g. over the View Assist background.",
-        "font_size": "The base text size, e.g. 24px, 1.5rem or 4cqi. Leave empty to suit the box.",
         "title": "Shown above the content. Leave empty for none.",
         "html": "Any HTML, including a <style> block for it. Use {var:name} and {va:path} for values (shown as text). Scripts and event handlers are removed."
       },

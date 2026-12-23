@@ -269,6 +269,112 @@ describe('card editor', () => {
     expect(iconForm().data.icon).toEqual({ active_choice: 'placeholder', placeholder: '{var:i' });
   });
 
+  it('adds an HTML widget with the example HTML in its html key, kept on save', async () => {
+    const example =
+      '<div><span><ha-icon icon="mdi:star"/></span> Make something marvelous here!</div>';
+    const { editor, changed } = await createEditor({});
+    const list = shadow(editor, 'va-card-widget-list');
+    await (list as ViewAssistCardEditor).updateComplete;
+    pickToAdd(list, 'html');
+    expect(changed.mock.lastCall![0].widgets).toEqual([{ type: 'html', html: example }]);
+    await editor.updateComplete;
+
+    // Its options open with the example in the code box; another change keeps it.
+    const widgetEditor = shadow(editor, 'va-card-widget-editor') as Updatable;
+    await widgetEditor.updateComplete;
+    type Form = HTMLElement & { schema: { name: string }[]; data: Record<string, unknown> };
+    const form = (name: string) =>
+      [...widgetEditor.shadowRoot!.querySelectorAll('ha-form')].find((f) =>
+        (f as Form).schema.some((field) => field.name === name),
+      ) as Form;
+    expect(form('html').data.html).toBe(example);
+    formChange(form('show_background'), { ...form('show_background').data, show_background: true });
+    expect(changed.mock.lastCall![0].widgets).toEqual([
+      { type: 'html', html: example, show_background: true },
+    ]);
+  });
+
+  it('never hands a field its previous value after an edit (the code editor would undo it)', async () => {
+    const { editor, changed } = await createEditor({
+      widgets: [
+        { type: 'html', html: '<p>a</p>' },
+        { type: 'alert', icon: '{var:i}' },
+      ],
+    });
+    // HA with the choose selector (for the alert's icon).
+    editor.hass = { ...mockHass(), config: { time_zone: 'UTC', version: '2026.2.0' } } as never;
+    // As HA does, the saved config comes back through setConfig.
+    editor.addEventListener('config-changed', (ev) =>
+      editor.setConfig((ev as CustomEvent<{ config: ViewAssistCardConfig }>).detail.config),
+    );
+    type Form = HTMLElement & { schema: { name: string }[]; data: Record<string, unknown> };
+    const open = async (index: number) => {
+      const back = editor.shadowRoot!.querySelector('va-card-widget-editor') as Updatable | null;
+      if (back) {
+        back.dispatchEvent(new CustomEvent('go-back', { bubbles: true, composed: true }));
+        await editor.updateComplete;
+      }
+      shadow(editor, 'va-card-widget-list').dispatchEvent(
+        new CustomEvent('edit-widget', { detail: { index } }),
+      );
+      await editor.updateComplete;
+      const widgetEditor = shadow(editor, 'va-card-widget-editor') as Updatable;
+      await widgetEditor.updateComplete;
+      return widgetEditor;
+    };
+    const formFor = (widgetEditor: Element, name: string) =>
+      [...widgetEditor.shadowRoot!.querySelectorAll('ha-form')].find((form) =>
+        (form as Form).schema.some((field) => field.name === name),
+      ) as Form;
+    /** Every `data` the form is given from now on (as HA's ha-form would receive it). */
+    const record = (form: Form) => {
+      const seen: Record<string, unknown>[] = [];
+      let stored = form.data;
+      Object.defineProperty(form, 'data', {
+        configurable: true,
+        get: () => stored,
+        set: (value: Record<string, unknown>) => {
+          seen.push(value);
+          stored = value;
+        },
+      });
+      return seen;
+    };
+    const settle = async (widgetEditor: Updatable) => {
+      for (let i = 0; i < 3; i++) {
+        await editor.updateComplete;
+        await widgetEditor.updateComplete;
+      }
+    };
+
+    // Typing in the HTML code box.
+    let widgetEditor = await open(0);
+    const htmlForm = formFor(widgetEditor, 'html');
+    const htmlSeen = record(htmlForm);
+    formChange(htmlForm, { ...htmlForm.data, html: '<p>ab</p>' });
+    await settle(widgetEditor);
+    expect(changed.mock.lastCall![0].widgets[0]).toEqual({ type: 'html', html: '<p>ab</p>' });
+    expect(htmlSeen.length).toBeGreaterThan(0);
+    expect(htmlSeen.map((data) => data.html)).not.toContain('<p>a</p>');
+
+    // Switching the alert icon's way (HA's choose selector) is the same.
+    widgetEditor = await open(1);
+    const iconForm = formFor(widgetEditor, 'icon');
+    const iconSeen = record(iconForm);
+    formChange(iconForm, {
+      ...iconForm.data,
+      icon: { active_choice: 'builtin', placeholder: '{var:i}' },
+    });
+    await settle(widgetEditor);
+    expect(changed.mock.lastCall![0].widgets[1]).toEqual({ type: 'alert' });
+    expect(iconSeen.length).toBeGreaterThan(0);
+    expect(iconSeen.map((data) => data.icon)).not.toContainEqual({
+      active_choice: 'placeholder',
+      placeholder: '{var:i}',
+    });
+    expect(iconSeen.at(-1)!.icon).toEqual({ active_choice: 'builtin' });
+  });
+
   it('drops widget options that no longer apply', async () => {
     const { editor, changed } = await createEditor({
       widgets: [{ type: 'weather', show_hourly: true, hours: 8 }],

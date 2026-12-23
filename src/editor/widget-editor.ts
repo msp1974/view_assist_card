@@ -1,5 +1,5 @@
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
-import { property, state } from 'lit/decorators.js';
+import { property } from 'lit/decorators.js';
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js';
 import { localize, scopedLocalize, tryLocalize } from '../localize/localize';
 import type { HaFormSchema, HomeAssistant } from '../types/ha';
@@ -53,8 +53,13 @@ export class WidgetEditor extends LitElement {
    * The way picked in each `chooseField()` (HA's `choose` selector), which isn't saved: until
    * one is picked, the definition's `choose_active` (matching the saved value) is shown, so
    * reopening an item shows the right way.
+   *
+   * Deliberately not reactive: a pick always goes out as a config change, and the new config
+   * coming back re-renders with it. A render of its own would come first, with the config this
+   * editor still has, handing every field its previous value: HA's code editor then replaces its
+   * text with it (cursor to the start) and reports that as a change, undoing the edit.
    */
-  @state() private _chosen: Record<string, string> = {};
+  private _chosen: Record<string, string> = {};
 
   /** The current schema's `chooseField()`s and the way each shows. */
   private _chooseFields = new Map<string, string>();
@@ -254,17 +259,17 @@ export class WidgetEditor extends LitElement {
     const next = { ...ev.detail.value } as Record<string, unknown>;
     // A choose selector's `{ active_choice, [choice]: value }` back to the chosen way's value
     // (a way not used yet has none: switching clears the option); the way itself is kept here.
-    const chosen = { ...this._chosen };
-    for (const name of this._chooseFields.keys()) {
+    let chosen: Record<string, string> | undefined;
+    for (const [name, shown] of this._chooseFields) {
       const value = next[name];
       if (!value || typeof value !== 'object' || !('active_choice' in value)) continue;
       const choice = String((value as { active_choice: unknown }).active_choice);
-      chosen[name] = choice;
+      if (choice !== shown) chosen = { ...(chosen ?? this._chosen), [name]: choice };
       const picked = (value as Record<string, unknown>)[choice];
       if (picked === undefined) delete next[name];
       else next[name] = picked;
     }
-    this._chosen = chosen;
+    if (chosen) this._chosen = chosen;
     this._setValue(next as WidgetConfig);
   }
 

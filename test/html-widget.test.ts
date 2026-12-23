@@ -164,6 +164,41 @@ describe('html widget', () => {
     expect(el.shadowRoot!.querySelector('p')).toBeNull();
   });
 
+  it('scrolls like a touchscreen: no scrollbars, swipe / drag, edge fades', async () => {
+    const { el } = await createCard({ html: '<p>Long</p>' });
+    const scroller = el.shadowRoot!.querySelector('.scroller') as HTMLElement;
+    expect(scroller.classList.contains('touch-scroll')).toBe(true);
+    // happy-dom has no layout; with content taller than the box, the bottom edge fades.
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 300 });
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(scroller.classList.contains('fade-bottom')).toBe(true);
+    scroller.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerId: 1, pointerType: 'mouse', clientY: 200 }),
+    );
+    scroller.dispatchEvent(
+      new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', clientY: 120 }),
+    );
+    expect(scroller.scrollTop).toBe(80);
+  });
+
+  it('shows arrows at the right for more content above / below, as indicators only', async () => {
+    const { el } = await createCard({ html: '<p>Long</p>' });
+    const area = el.shadowRoot!.querySelector('.touch-scroll-area')!;
+    const scroller = area.querySelector('.scroller') as HTMLElement;
+    const hints = [...area.querySelectorAll('.scroll-hint')];
+    // After the box (CSS shows each from the box's fade classes); not buttons, and hidden from
+    // screen readers, since they only indicate.
+    expect(hints.map((hint) => hint.className)).toEqual(['scroll-hint up', 'scroll-hint down']);
+    expect(scroller.nextElementSibling).toBe(hints[0]);
+    for (const hint of hints) {
+      expect(hint.localName).toBe('span');
+      expect(hint.getAttribute('aria-hidden')).toBe('true');
+      expect(hint.hasAttribute('tabindex')).toBe(false);
+    }
+    expect(area.querySelector('button')).toBeNull();
+  });
+
   it('removes unsafe markup', async () => {
     const { el } = await createCard({
       html: '<p onclick="alert(1)">A</p><script>alert(1)</script>',
@@ -236,15 +271,33 @@ describe('html widget', () => {
     expect(el.shadowRoot!.querySelector('.title')).toBeNull();
   });
 
-  it('applies the font size and alignment', async () => {
-    const { el } = await createCard({ font_size: 24, align: 'center', html: 'x' });
-    expect(root(el).style.getPropertyValue('--html-font-size')).toBe('24px');
+  it('applies the alignment; sizes are left to the HTML', async () => {
+    const { el } = await createCard({ align: 'center', html: 'x' });
     expect(root(el).style.getPropertyValue('--html-align')).toBe('center');
+    expect(root(el).style.getPropertyValue('--html-font-size')).toBe('');
+  });
+
+  it('starts a new widget with example HTML, saved in its html key', () => {
+    expect(htmlWidget.stub).toEqual({
+      type: 'html',
+      html: '<div><span><ha-icon icon="mdi:star"/></span> Make something marvelous here!</div>',
+    });
+    // Not a default: it stays in the YAML, and a widget without html shows nothing.
+    expect(htmlWidget.defaults).not.toHaveProperty('html');
+  });
+
+  it('renders the example as HTML: a star icon, then the text', async () => {
+    const { el } = await createCard({ html: htmlWidget.stub.html });
+    // Parsed as HTML: the self-closing custom element is closed by its parent.
+    expect(contentHtml(el)).toBe(
+      '<div><span><ha-icon icon="mdi:star"></ha-icon></span> Make something marvelous here!</div>',
+    );
   });
 
   it('shows a hint without HTML only in the preview', async () => {
     const { el } = await createCard();
     expect(el.shadowRoot!.querySelector('.hint')).toBeNull();
+    expect(contentHtml(el)).toBe('');
     const { el: preview } = await createCard({}, { preview: true });
     expect(preview.shadowRoot!.querySelector('.hint')!.textContent).toBe(
       'Add the HTML in Settings.',
@@ -256,17 +309,21 @@ describe('html definition', () => {
   it('validates options', () => {
     const ok = (config: Partial<HtmlWidgetConfig>) => () =>
       htmlWidget.validate!({ type: 'html', ...config });
-    expect(ok({ html: '<p>x</p>', layout: 'panel', title: 'T', font_size: '2rem' })).not.toThrow();
+    expect(ok({ html: '<p>x</p>', layout: 'panel', title: 'T' })).not.toThrow();
+    // An old font_size is ignored (and dropped by the editor), not an error.
+    expect(ok({ font_size: 'huge' } as never)).not.toThrow();
     expect(ok({ layout: 'big' as never })).toThrow('html: layout must be one of full, panel');
     expect(ok({ html: 3 as never })).toThrow('html: html must be text');
     expect(ok({ title: 3 as never })).toThrow('html: title must be text');
-    expect(ok({ font_size: 'huge' })).toThrow('html: font_size must be');
     expect(ok({ align: 'up' as never })).toThrow('html: align must be one of');
     expect(ok({ transparency: 200 })).toThrow('html: transparency must be');
     expect(ok({ show_background: 'yes' as never })).toThrow('html: show_background must be');
   });
 
-  it("normalizes: drops the other mode's options", () => {
+  it("normalizes: drops the other mode's options and the removed font size", () => {
+    expect(htmlWidget.normalize!({ type: 'html', font_size: 24 } as never)).toEqual({
+      type: 'html',
+    });
     expect(
       htmlWidget.normalize!({ type: 'html', title: 'T', transparency: 20, html: 'x' }),
     ).toEqual({ type: 'html', html: 'x' });
@@ -286,20 +343,18 @@ describe('html definition', () => {
       expect(schema.map((s) => s.name)).toEqual(['layout', 'style', 'settings']);
       return flattenFormSections(schema).map((s) => s.name);
     };
-    expect(names({})).toEqual(['align', 'layout', 'show_background', 'font_size', 'html']);
+    expect(names({})).toEqual(['align', 'layout', 'show_background', 'html']);
     expect(names({ show_background: true })).toEqual([
       'align',
       'layout',
       'show_background',
       'transparency',
-      'font_size',
       'html',
     ]);
     expect(names({ layout: 'panel' })).toEqual([
       'align',
       'layout',
       'transparency',
-      'font_size',
       'title',
       'html',
     ]);
